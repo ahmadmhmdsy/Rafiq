@@ -37,6 +37,7 @@ import app.rafiq.ui.screens.TaskDetailScreen
 import app.rafiq.ui.screens.TaskDetailViewModel
 import app.rafiq.ui.screens.TaskTimelineMapper
 import app.rafiq.ui.screens.TimelineItem
+import app.rafiq.ui.screens.ToolCallStatus
 import app.rafiq.ui.theme.RafiqTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -237,6 +238,267 @@ class TaskDetailScreenTest {
         assertEquals(listOf("Read schema", "Patch route", "Run tests"), plan.steps.map { it.title })
         assertTrue(mapped[2] is TimelineItem.OutputMessage)
         assertEquals("All done.", (mapped[2] as TimelineItem.OutputMessage).markdown)
+    }
+
+    @Test
+    fun `streamed task_output chunks with the same part_id merge into one timeline item`() {
+        val events = listOf(
+            Event(
+                seq = 1L,
+                id = "e1",
+                ts = "2026-12-17T10:00:00Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("part_id", "prt_1")
+                    put("part", "thought")
+                    put("text", "Checking ")
+                },
+            ),
+            Event(
+                seq = 2L,
+                id = "e2",
+                ts = "2026-12-17T10:00:01Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("part_id", "prt_1")
+                    put("part", "thought")
+                    put("text", "the middleware.")
+                },
+            ),
+            Event(
+                seq = 3L,
+                id = "e3",
+                ts = "2026-12-17T10:00:02Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("part_id", "prt_2")
+                    put("part", "text")
+                    put("text", "First ")
+                },
+            ),
+            Event(
+                seq = 4L,
+                id = "e4",
+                ts = "2026-12-17T10:00:03Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("part_id", "prt_2")
+                    put("part", "text")
+                    put("text", "second.")
+                },
+            ),
+            Event(
+                seq = 5L,
+                id = "e5",
+                ts = "2026-12-17T10:00:04Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("part_id", "prt_3")
+                    put("part", "plan")
+                    put("text", "[pending] Write tests")
+                },
+            ),
+            Event(
+                seq = 6L,
+                id = "e6",
+                ts = "2026-12-17T10:00:05Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("part_id", "prt_4")
+                    put("part", "text")
+                    put("text", "After plan.")
+                },
+            ),
+        )
+
+        val mapped = TaskTimelineMapper.map(events, emptyMap(), emptyList())
+
+        assertEquals(4, mapped.size)
+        val thinking = mapped[0] as TimelineItem.ThinkingBlock
+        assertEquals("Checking the middleware.", thinking.text)
+        assertEquals(1L, thinking.seq)
+        val output = mapped[1] as TimelineItem.OutputMessage
+        assertEquals("First second.", output.markdown)
+        assertEquals(3L, output.seq)
+        assertEquals("evt_3_msg", output.key)
+        assertTrue(mapped[2] is TimelineItem.PlanChecklist)
+        assertEquals("After plan.", (mapped[3] as TimelineItem.OutputMessage).markdown)
+    }
+
+    @Test
+    fun `tool_call updates with the same tool_call_id update one row in place`() {
+        val events = listOf(
+            Event(
+                seq = 1L,
+                id = "e1",
+                ts = "2026-12-17T10:00:00Z",
+                kind = EventKinds.TASK_TOOL_CALL,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("tool_call_id", "tc_1")
+                    put("title", "Edit notes.md")
+                    put("kind", "edit")
+                    put("status", "pending")
+                },
+            ),
+            Event(
+                seq = 2L,
+                id = "e2",
+                ts = "2026-12-17T10:00:01Z",
+                kind = EventKinds.TASK_TOOL_CALL,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("tool_call_id", "tc_1")
+                    put("title", "Edit notes.md")
+                    put("kind", "edit")
+                    put("status", "in_progress")
+                },
+            ),
+            Event(
+                seq = 3L,
+                id = "e3",
+                ts = "2026-12-17T10:00:02Z",
+                kind = EventKinds.TASK_TOOL_CALL,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("tool_call_id", "tc_1")
+                    put("title", "Edit notes.md")
+                    put("kind", "edit")
+                    put("status", "completed")
+                },
+            ),
+            Event(
+                seq = 4L,
+                id = "e4",
+                ts = "2026-12-17T10:00:03Z",
+                kind = EventKinds.TASK_TOOL_CALL,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("tool_call_id", "tc_2")
+                    put("title", "Run tests")
+                    put("kind", "execute")
+                    put("status", "running")
+                },
+            ),
+        )
+
+        val mapped = TaskTimelineMapper.map(events, emptyMap(), emptyList())
+
+        assertEquals(2, mapped.size)
+        val first = mapped[0] as TimelineItem.ToolCallRow
+        assertEquals("tool_tc_1", first.key)
+        assertEquals("Edit notes.md", first.title)
+        assertEquals(ToolCallStatus.DONE, first.status)
+        assertEquals(3L, first.seq)
+        val second = mapped[1] as TimelineItem.ToolCallRow
+        assertEquals("tool_tc_2", second.key)
+        assertEquals("Run tests", second.title)
+        assertEquals(ToolCallStatus.RUNNING, second.status)
+    }
+
+    @Test
+    fun `plan snapshots replace the earlier checklist in place`() {
+        val events = listOf(
+            Event(
+                seq = 1L,
+                id = "e1",
+                ts = "2026-12-17T10:00:00Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("part_id", "prt_p1")
+                    put("part", "plan")
+                    put("text", "[in_progress] Step one\n[pending] Step two")
+                },
+            ),
+            Event(
+                seq = 2L,
+                id = "e2",
+                ts = "2026-12-17T10:00:01Z",
+                kind = EventKinds.TASK_TOOL_CALL,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("tool_call_id", "tc_1")
+                    put("title", "Step one")
+                    put("kind", "execute")
+                    put("status", "completed")
+                },
+            ),
+            Event(
+                seq = 3L,
+                id = "e3",
+                ts = "2026-12-17T10:00:02Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("part_id", "prt_p2")
+                    put("part", "plan")
+                    put("text", "[completed] Step one\n[in_progress] Step two")
+                },
+            ),
+            Event(
+                seq = 4L,
+                id = "e4",
+                ts = "2026-12-17T10:00:03Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("part_id", "prt_t")
+                    put("part", "text")
+                    put("text", "Waiting on step two.")
+                },
+            ),
+        )
+
+        val mapped = TaskTimelineMapper.map(events, emptyMap(), emptyList())
+
+        assertEquals(3, mapped.size)
+        val plan = mapped[0] as TimelineItem.PlanChecklist
+        assertEquals("evt_1_plan_text", plan.key)
+        assertEquals(1L, plan.seq)
+        assertEquals(
+            listOf(PlanStepStatus.COMPLETED, PlanStepStatus.IN_PROGRESS),
+            plan.steps.map { it.status },
+        )
+        assertEquals(listOf("Step one", "Step two"), plan.steps.map { it.title })
+        assertTrue(mapped[1] is TimelineItem.ToolCallRow)
+        assertTrue(mapped[2] is TimelineItem.OutputMessage)
+    }
+
+    @Test
+    fun `plan text keeps unmarked continuation lines inside the previous step`() {
+        val events = listOf(
+            Event(
+                seq = 1L,
+                id = "e1",
+                ts = "2026-12-17T10:00:00Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("part_id", "prt_1")
+                    put("part", "plan")
+                    put(
+                        "text",
+                        "[in_progress] Inspect the middleware\nand report findings\n[pending] Patch route",
+                    )
+                },
+            ),
+        )
+
+        val mapped = TaskTimelineMapper.map(events, emptyMap(), emptyList())
+
+        val plan = mapped.single() as TimelineItem.PlanChecklist
+        assertEquals(
+            listOf("Inspect the middleware\nand report findings", "Patch route"),
+            plan.steps.map { it.title },
+        )
+        assertEquals(listOf(PlanStepStatus.IN_PROGRESS, PlanStepStatus.PENDING), plan.steps.map { it.status })
     }
 
     @Test
