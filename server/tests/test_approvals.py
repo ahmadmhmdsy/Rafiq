@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from datetime import timedelta
 from pathlib import Path
 
@@ -140,6 +141,7 @@ def test_decision_after_expiry_time_is_gone_even_before_the_sweep(make_client):
     c = make_client(approval_timeout_min=1 / 600, approval_sweep_seconds=3600)
     task = new_task(c).json()
     card = pending(c, task["id"])
+    time.sleep(0.3)  # past the 0.1 s deadline; the sweeper (every hour) has not run
     r = decide(c, card["id"], "approve", "cid-slow")
     assert r.status_code == 410
     t = wait_state(c, task["id"], "done")

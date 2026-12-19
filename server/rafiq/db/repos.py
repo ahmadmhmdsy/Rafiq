@@ -315,13 +315,23 @@ def _chat(r: ChatMessageRow) -> ChatMessage:
 
 
 class ChatRepo(_Repo):
-    async def add(self, role: str, text: str, task_id: str | None = None, message_id: str | None = None
-                  ) -> ChatMessage:
+    async def add(
+        self, role: str, text: str, task_id: str | None = None, message_id: str | None = None,
+        client_msg_id: str | None = None,
+    ) -> ChatMessage:
         row = ChatMessageRow(id=message_id or new_id("msg"), role=role, text=text, task_id=task_id,
-                             created_at=now_iso())
+                             created_at=now_iso(), client_msg_id=client_msg_id)
         self.s.add(row)
         await self.s.flush()
         return _chat(row)
+
+    async def by_client_msg_id(self, client_msg_id: str) -> ChatMessage | None:
+        row = await self.s.scalar(select(ChatMessageRow).where(ChatMessageRow.client_msg_id == client_msg_id))
+        return _chat(row) if row is not None else None
+
+    async def recent(self, limit: int = 20) -> list[ChatMessage]:
+        """The last `limit` messages, oldest first (the coordinator's history)."""
+        return list(reversed(await self.list(limit=limit)))
 
     async def list(self, before: str | None = None, limit: int = 50) -> list[ChatMessage]:
         """Newest first. `before` is a message id (exclusive)."""

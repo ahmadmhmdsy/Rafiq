@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from rafiq import __version__
 from rafiq.agents import AgentRegistry, TaskService, WorktreeManager
 from rafiq.api.approvals import router as approvals_router
+from rafiq.api.chat import router as chat_router
 from rafiq.api.stream import debug_router
 from rafiq.api.stream import router as stream_router
 from rafiq.api.tasks import router as tasks_router
@@ -18,6 +19,8 @@ from rafiq.approvals import ApprovalService
 from rafiq.auth.pairing import PairingService
 from rafiq.auth.routes import router as auth_router
 from rafiq.config import Settings, get_settings
+from rafiq.coordinator import Coordinator
+from rafiq.coordinator.service import ensure_memory_dir
 from rafiq.db import Database
 from rafiq.db.migrate import upgrade_head
 from rafiq.errors import install_error_handlers
@@ -35,17 +38,20 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     approvals = ApprovalService(settings, db, events)
     tasks = TaskService(settings, db, events, registry=agents, worktrees=WorktreeManager(settings),
                         gate=approvals)
+    coordinator = Coordinator(settings, db, events, tasks, agents)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if migrate:
             await asyncio.to_thread(upgrade_head, settings.database_url)
+        await asyncio.to_thread(ensure_memory_dir, settings.data_dir)
         await approvals.recover()
         await tasks.recover()
         approvals.start()
         try:
             yield
         finally:
+            await coordinator.shutdown()
             await tasks.shutdown()
             await approvals.shutdown()
             await db.dispose()
@@ -59,6 +65,7 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     app.state.agents = agents
     app.state.tasks = tasks
     app.state.approvals = approvals
+    app.state.coordinator = coordinator
     app.state.pairing = PairingService(db, server_id, settings.server_name)
     install_error_handlers(app)
 
@@ -75,6 +82,7 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     app.include_router(stream_router)
     app.include_router(tasks_router)
     app.include_router(approvals_router)
+    app.include_router(chat_router)
     if settings.debug:
         app.include_router(debug_router)
     return app

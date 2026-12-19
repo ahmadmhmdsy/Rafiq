@@ -79,12 +79,16 @@ class ApprovalRow(Base):
 
 class ChatMessageRow(Base):
     __tablename__ = "chat_messages"
-    __table_args__ = (Index("ix_chat_messages_created_at", "created_at"),)
+    __table_args__ = (
+        Index("ix_chat_messages_created_at", "created_at"),
+        Index("ix_chat_messages_client_msg_id", "client_msg_id", unique=True),
+    )
     id: Mapped[str] = mapped_column(String, primary_key=True)
     role: Mapped[str] = mapped_column(String)
     text: Mapped[str] = mapped_column(Text)
     task_id: Mapped[str | None] = mapped_column(String)
     created_at: Mapped[str] = mapped_column(String)
+    client_msg_id: Mapped[str | None] = mapped_column(String)
 
 
 class EventRow(Base):
