@@ -489,6 +489,50 @@ class HttpAgentApiAndEventStreamTest {
         }
     }
 
+
+    @Test
+    fun `stock server without artifact routes shows no files and maps preview 404 to not_supported`() = runBlocking {
+        repeat(3) {
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(404)
+                    .setBody("""{"error":{"code":"not_found","message":"Not Found"}}"""),
+            )
+        }
+        val api = HttpAgentApi(sessionStore = sessionStore, log = log, isDebug = true, retryDelayMs = 0L)
+
+        // No /artifacts route on the stock server: the Files tab gets an empty list, not an error.
+        assertTrue(api.taskArtifacts("task_1").isEmpty())
+
+        var fileError: ApiException? = null
+        try {
+            api.taskFile("task_1", "docs/PLAN.md")
+        } catch (e: ApiException) {
+            fileError = e
+        }
+        assertEquals("not_supported", fileError?.code)
+        assertEquals(404, fileError?.httpStatus)
+
+        var rawError: ApiException? = null
+        try {
+            api.taskFileBytes("task_1", "docs/diagram.png")
+        } catch (e: ApiException) {
+            rawError = e
+        }
+        assertEquals("not_supported", rawError?.code)
+
+        val artifactsRequest = server.takeRequest(2, TimeUnit.SECONDS)
+        assertEquals("/v1/tasks/task_1/artifacts", artifactsRequest?.requestUrl?.encodedPath)
+        assertEquals("Bearer tok_secret_12345", artifactsRequest?.getHeader("Authorization"))
+        val fileRequest = server.takeRequest(2, TimeUnit.SECONDS)
+        assertEquals("/v1/tasks/task_1/file", fileRequest?.requestUrl?.encodedPath)
+        assertEquals("docs/PLAN.md", fileRequest?.requestUrl?.queryParameter("path"))
+        val rawRequest = server.takeRequest(2, TimeUnit.SECONDS)
+        assertEquals("/v1/tasks/task_1/file/raw", rawRequest?.requestUrl?.encodedPath)
+        assertEquals("docs/diagram.png", rawRequest?.requestUrl?.queryParameter("path"))
+        assertFalse(log.lastLines(50).any { it.contains("tok_secret_12345") })
+    }
+
     @Test
     fun `cleartext policy permits localhost 10_0_2_2 and private IPv4 only in debug`() {
         assertTrue(CleartextPolicy.isCleartextHostAllowed("localhost", isDebug = true))

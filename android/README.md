@@ -4,7 +4,7 @@ Kotlin + Jetpack Compose client for [Rafiq](../README.md), the self-hosted agent
 Package `app.rafiq`. Min SDK 29, compile/target SDK 36.
 
 The app pairs with your Rafiq server by QR code (or a pasted `rafiq://pair?...` link), keeps a local
-Room cache of tasks, approvals and chat in sync over REST catch-up plus the SSE stream, and lets you
+Room cache of tasks, approvals and chat in sync over REST catch-up plus the WebSocket stream, and lets you
 approve or deny agent actions from the phone. The blueprint and frozen contracts live in
 [`../docs/blueprint/`](../docs/blueprint/).
 
@@ -12,13 +12,37 @@ approve or deny agent actions from the phone. The blueprint and frozen contracts
 
 - Pairing link parser, session storage in Android Keystore, health check and pairing flow.
 - Tasks, approvals, chat, brief, costs, diagnostics, settings and fake scenarios (debug only).
-- Background sync: `GET /v1/events?since=` catch-up plus `/v1/events/stream`, cached in Room.
-- Day-one features: BYOK assistant chat, task file viewer/diff, scheduling, sub-agent runs.
+- Background sync: `GET /v1/events?since=` catch-up plus the WebSocket `/v1/stream?since=`
+  (the server also exposes `GET /v1/events` for polling), cached in Room.
+- Day-one features: BYOK assistant chat, task diff viewer, task file browser, scheduling and
+  sub-agent runs. The file browser, sub-agent grouping and artifact events are app-side features
+  beyond the frozen server contract; see [Server compatibility](#server-compatibility).
 - **Pairing with the camera** (CameraX + ZXing) and **push notifications** (UnifiedPush + ntfy)
   for approval requests, tasks that need you / are blocked / failed, and the morning brief —
   including approve/deny actions straight from the notification, on the lock screen and with the
   app closed. Push requires the server's B7 endpoints (`GET /v1/push/config`,
   `PUT /v1/devices/me/push`).
+
+## Server compatibility
+
+Everything in the frozen server contract works against the stock B0–B9 server: pairing/health,
+devices, tasks, task events, task messages/cancel/done, diff, approvals and decisions, coordinator
+chat and history, the event stream, agents, repos, costs and push registration. Push notifications
+and camera pairing use the same base URL and B7/B9 routes.
+
+A few extras have no route or field in `docs/blueprint/contracts.md`:
+
+- **Task file browser** — `GET /v1/tasks/{id}/artifacts`, `/file`, `/file/raw`. Against a stock
+  server `/artifacts` answers 404 and the Files tab shows its empty state; opening a preview maps
+  404 to `not_supported` ("File previews are not available on this server."). The fake backend and
+  in-app assistant tools still exercise these endpoints. If the server adds them later, the app
+  uses them unchanged.
+- **Sub-agent grouping** — `Task.parent_task_id` and `Task.agent_role` are optional app-side fields;
+  the stock server sends neither, so the Sub-agents tab stays empty and the UI falls back to the
+  Timeline tab.
+- **Artifact timeline chips** — only the fake backend emits `task.artifact`.
+
+`GET /v1/me` exists on the server and is not used by the app.
 
 ## Build and test
 
@@ -77,7 +101,7 @@ codes with ZXing and hands the `rafiq://pair?v=1&u=…&c=…&s=…` link to the 
 ## Project layout
 
 - `app/src/main/java/app/rafiq/core/contracts/` — frozen API/domain contracts and models.
-- `app/src/main/java/app/rafiq/data/` — HTTP/SSE clients, Room, push, pairing, repositories.
+- `app/src/main/java/app/rafiq/data/` — HTTP/WebSocket clients, Room, push, pairing, repositories.
 - `app/src/main/java/app/rafiq/domain/` — settings, session monitor, pairing link parser.
 - `app/src/main/java/app/rafiq/ui/` — Compose screens, theme, navigation.
 - `app/src/test/` — JUnit + Robolectric + MockWebServer tests.
