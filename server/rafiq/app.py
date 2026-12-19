@@ -2,20 +2,46 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from rafiq import __version__
+from rafiq.auth.pairing import PairingService
+from rafiq.auth.routes import router as auth_router
 from rafiq.config import Settings, get_settings
+from rafiq.db import Database
+from rafiq.db.migrate import upgrade_head
+from rafiq.errors import install_error_handlers
+from rafiq.events import EventBus, EventLog
 from rafiq.identity import load_or_create_server_id
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, migrate: bool = True) -> FastAPI:
     settings = settings or get_settings()
     server_id = load_or_create_server_id(settings.data_dir)
+    db = Database(settings.database_url)
+    bus = EventBus()
 
-    app = FastAPI(title="Rafiq", version=__version__)
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if migrate:
+            await asyncio.to_thread(upgrade_head, settings.database_url)
+        try:
+            yield
+        finally:
+            await db.dispose()
+
+    app = FastAPI(title="Rafiq", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.server_id = server_id
+    app.state.db = db
+    app.state.bus = bus
+    app.state.events = EventLog(db, bus)
+    app.state.pairing = PairingService(db, server_id, settings.server_name)
+    install_error_handlers(app)
 
     @app.get("/v1/health")
     async def health() -> dict[str, str]:
@@ -26,4 +52,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "server_name": settings.server_name,
         }
 
+    app.include_router(auth_router)
     return app

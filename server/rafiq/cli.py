@@ -3,11 +3,49 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import sys
+from collections.abc import Awaitable, Callable
 
 import typer
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
+devices_app = typer.Typer(no_args_is_help=True, help="List or revoke paired devices.")
+app.add_typer(devices_app, name="devices")
+
+LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+
+def _use_proactor() -> None:
+    if sys.platform == "win32":
+        # ACP agents are subprocesses: they need the Proactor loop on Windows.
+        asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
+
+
+def _with_db[T](fn: Callable[..., Awaitable[T]]) -> T:
+    """Migrate, open the database, run fn(db, settings), close."""
+    from rafiq.config import get_settings
+    from rafiq.db import Database
+    from rafiq.db.migrate import upgrade_head
+
+    _use_proactor()
+    settings = get_settings()
+    upgrade_head(settings.database_url)
+
+    async def run() -> T:
+        db = Database(settings.database_url)
+        try:
+            return await fn(db, settings)
+        finally:
+            await db.dispose()
+
+    return asyncio.run(run())
+
+
+def _utf8_stdout() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper) and (stream.encoding or "").lower() != "utf-8":
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 @app.callback()
@@ -16,19 +54,98 @@ def main() -> None:
 
 
 @app.command()
-def serve() -> None:
+def serve(
+    allow_lan: bool = typer.Option(False, "--allow-lan", help="Allow binding to a non-loopback address."),
+) -> None:
     """Start the API server on bind_host:port (default 127.0.0.1:8787)."""
     import uvicorn
 
     from rafiq.app import create_app
     from rafiq.config import get_settings
-
-    if sys.platform == "win32":
-        # ACP agents are subprocesses: they need the Proactor loop on Windows.
-        asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
+    from rafiq.logging_setup import configure_logging
 
     settings = get_settings()
+    if settings.bind_host not in LOOPBACK:
+        if not allow_lan:
+            typer.echo(
+                f"Refusing to bind {settings.bind_host}: Rafiq listens on 127.0.0.1 only. "
+                "Use `tailscale serve` to reach it from the phone, or pass --allow-lan.",
+                err=True,
+            )
+            raise typer.Exit(2)
+        typer.echo(
+            f"WARNING: binding {settings.bind_host}. Traffic on this port is NOT encrypted; "
+            "anyone on the network can see device tokens.",
+            err=True,
+        )
+    configure_logging()
+    _use_proactor()
     uvicorn.run(create_app(settings), host=settings.bind_host, port=settings.port, loop="asyncio")
+
+
+@app.command()
+def pair(
+    url: str = typer.Option(None, "--url", help="Base URL the phone uses to reach this server."),
+) -> None:
+    """Create a one-time pairing code (10 minutes) and show it as a QR code and a rafiq:// link."""
+    import qrcode
+
+    from rafiq.auth.pairing import EMULATOR_URL, PairingService
+    from rafiq.identity import load_or_create_server_id
+
+    _utf8_stdout()
+
+    async def issue(db, settings):  # type: ignore[no-untyped-def]
+        base = url or settings.public_url
+        if not base:
+            typer.echo(
+                f"WARNING: no --url and no public_url in config; using {EMULATOR_URL}. "
+                "This only works from the Android emulator on this PC.",
+                err=True,
+            )
+            base = EMULATOR_URL
+        service = PairingService(db, load_or_create_server_id(settings.data_dir), settings.server_name)
+        return await service.issue_code(base)
+
+    issued = _with_db(issue)
+    qr = qrcode.QRCode(border=2)
+    qr.add_data(issued.link)
+    qr.make(fit=True)
+    qr.print_ascii(out=sys.stdout, invert=True)
+    typer.echo(issued.link)
+    typer.echo(f"Single use, expires {issued.expires_at} (UTC).")
+
+
+@devices_app.command("list")
+def devices_list() -> None:
+    """List active (not revoked) devices."""
+    from rafiq.db import DeviceRepo
+
+    async def run(db, _settings):  # type: ignore[no-untyped-def]
+        async with db.session() as s:
+            return await DeviceRepo(s).list_active()
+
+    found = _with_db(run)
+    if not found:
+        typer.echo("No paired devices.")
+    for d in found:
+        seen = d.last_seen_at or "-"
+        typer.echo(f"{d.id}  {d.name}  {d.platform}  paired {d.created_at}  last seen {seen}")
+
+
+@devices_app.command("revoke")
+def devices_revoke(device_id: str) -> None:
+    """Revoke a device: its token stops working at once."""
+    from rafiq.db import DeviceRepo
+
+    async def run(db, _settings):  # type: ignore[no-untyped-def]
+        async with db.session() as s:
+            return await DeviceRepo(s).revoke(device_id)
+
+    if not _with_db(run):
+        typer.echo(f"No active device {device_id}.", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"Revoked {device_id}.")
 
 
 if __name__ == "__main__":

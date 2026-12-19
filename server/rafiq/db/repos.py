@@ -77,7 +77,10 @@ class DeviceRepo(_Repo):
 
     async def auth_by_token_hash(self, token_hash: str) -> DeviceAuth | None:
         row = (await self.s.execute(select(DeviceRow).where(DeviceRow.token_hash == token_hash))).scalar()
-        return DeviceAuth(id=row.id, revoked_at=row.revoked_at) if row else None
+        if row is None:
+            return None
+        return DeviceAuth(id=row.id, revoked_at=row.revoked_at, last_seen_at=row.last_seen_at,
+                          device=_device(row))
 
     async def list_active(self) -> list[Device]:
         rows = await self.s.scalars(
@@ -93,10 +96,10 @@ class DeviceRepo(_Repo):
         )
         return res.rowcount == 1
 
-    async def touch(self, device_id: str) -> None:
-        await self.s.execute(
-            update(DeviceRow).where(DeviceRow.id == device_id).values(last_seen_at=now_iso())
-        )
+    async def touch(self, device_id: str) -> str:
+        now = now_iso()
+        await self.s.execute(update(DeviceRow).where(DeviceRow.id == device_id).values(last_seen_at=now))
+        return now
 
     async def set_push(self, device_id: str, reg: PushRegistration) -> None:
         await self.s.execute(
@@ -119,6 +122,12 @@ class DeviceRepo(_Repo):
         ]
 
     # pairing codes (stored hashed)
+    async def record_pairing_failure(self, code_hash: str) -> None:
+        await self.s.execute(
+            update(PairingCodeRow).where(PairingCodeRow.code_hash == code_hash)
+            .values(failed_attempts=PairingCodeRow.failed_attempts + 1)
+        )
+
     async def add_pairing_code(self, code_hash: str, ttl: timedelta) -> PairingCode:
         now = datetime.now(UTC)
         row = PairingCodeRow(code_hash=code_hash, created_at=iso(now), expires_at=iso(now + ttl),

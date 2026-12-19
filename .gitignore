@@ -39,3 +39,6 @@ rafiq-step0/test repo/
 .claude/settings.local.json
 rafiq-docs.zip
 rafiqandroid.zip
+
+# Claude Code session handoffs (local only)
+**/.claude/handoffs/

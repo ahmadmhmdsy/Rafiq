@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     bind_host: str = "127.0.0.1"
     port: int = 8787
     server_name: str = Field(default_factory=socket.gethostname)
+    public_url: str | None = None  # base URL the phone uses, e.g. https://pc.tailnet.ts.net
     database_url: str = ""
     coordinator_model: str = "deepseek/deepseek-chat"
     approval_timeout_min: int = 30

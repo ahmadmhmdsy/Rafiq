@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
+from rafiq.contracts.models import Device
+
 
 class TaskRuntime(BaseModel):
     id: str
@@ -33,3 +35,5 @@ class DeviceAuth(BaseModel):
 
     id: str
     revoked_at: str | None
+    last_seen_at: str | None
+    device: Device
