@@ -32,6 +32,7 @@ import app.rafiq.domain.AppSettings
 import app.rafiq.domain.SettingsRepository
 import app.rafiq.domain.ThemePreset
 import app.rafiq.ui.components.firstStrongDirection
+import app.rafiq.ui.screens.PlanStepStatus
 import app.rafiq.ui.screens.TaskDetailScreen
 import app.rafiq.ui.screens.TaskDetailViewModel
 import app.rafiq.ui.screens.TaskTimelineMapper
@@ -180,6 +181,62 @@ class TaskDetailScreenTest {
         assertTrue(mapped[3] is TimelineItem.ToolCallRow)
         assertEquals(ApprovalKind.EXECUTE, (mapped[3] as TimelineItem.ToolCallRow).kind)
         assertTrue(mapped[4] is TimelineItem.ReportCard)
+    }
+
+    @Test
+    fun `server task_output part payloads map thought plan and text`() {
+        val events = listOf(
+            Event(
+                seq = 1L,
+                id = "e1",
+                ts = "2026-12-17T10:00:00Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("part_id", "prt_1")
+                    put("part", "thought")
+                    put("text", "Inspecting the repository.")
+                },
+            ),
+            Event(
+                seq = 2L,
+                id = "e2",
+                ts = "2026-12-17T10:00:05Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("part_id", "prt_2")
+                    put("part", "plan")
+                    put("text", "[pending] Read schema\n[in_progress] Patch route\n[completed] Run tests")
+                },
+            ),
+            Event(
+                seq = 3L,
+                id = "e3",
+                ts = "2026-12-17T10:00:10Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("part_id", "prt_3")
+                    put("part", "text")
+                    put("text", "All done.")
+                },
+            ),
+        )
+
+        val mapped = TaskTimelineMapper.map(events, emptyMap(), emptyList())
+
+        assertEquals(3, mapped.size)
+        assertTrue(mapped[0] is TimelineItem.ThinkingBlock)
+        assertEquals("Inspecting the repository.", (mapped[0] as TimelineItem.ThinkingBlock).text)
+        val plan = mapped[1] as TimelineItem.PlanChecklist
+        assertEquals(
+            listOf(PlanStepStatus.PENDING, PlanStepStatus.IN_PROGRESS, PlanStepStatus.COMPLETED),
+            plan.steps.map { it.status },
+        )
+        assertEquals(listOf("Read schema", "Patch route", "Run tests"), plan.steps.map { it.title })
+        assertTrue(mapped[2] is TimelineItem.OutputMessage)
+        assertEquals("All done.", (mapped[2] as TimelineItem.OutputMessage).markdown)
     }
 
     @Test

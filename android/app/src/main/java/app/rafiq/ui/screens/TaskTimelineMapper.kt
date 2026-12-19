@@ -285,7 +285,11 @@ object TaskTimelineMapper {
 
         val text = data.str("markdown") ?: data.str("text") ?: data.str("content")
         if (!text.isNullOrBlank()) {
-            val partKind = data.str("part_type")?.lowercase() ?: data.str("kind")?.lowercase()
+            // The server emits {part_id, part, text} where part is "text", "thought" or "plan".
+            // Older/fake payloads used part_type or kind; support all three.
+            val partKind = data.str("part")?.lowercase()
+                ?: data.str("part_type")?.lowercase()
+                ?: data.str("kind")?.lowercase()
             when (partKind) {
                 "thought", "thinking" -> out.add(
                     TimelineItem.ThinkingBlock(
@@ -295,6 +299,29 @@ object TaskTimelineMapper {
                         ts = event.ts,
                     ),
                 )
+                "plan" -> {
+                    val steps = parsePlanLines(text)
+                    if (steps.isNotEmpty()) {
+                        out.add(
+                            TimelineItem.PlanChecklist(
+                                key = "evt_${event.seq}_plan_text",
+                                seq = event.seq,
+                                steps = steps,
+                                ts = event.ts,
+                            ),
+                        )
+                    } else {
+                        out.add(
+                            TimelineItem.OutputMessage(
+                                key = "evt_${event.seq}_msg",
+                                seq = event.seq,
+                                role = role,
+                                markdown = text,
+                                ts = event.ts,
+                            ),
+                        )
+                    }
+                }
                 else -> out.add(
                     TimelineItem.OutputMessage(
                         key = "evt_${event.seq}_msg",
@@ -417,6 +444,23 @@ object TaskTimelineMapper {
             ),
         )
     }
+
+    /** Server plan updates arrive as one text block with ACP "[status] step" lines. */
+    private fun parsePlanLines(text: String): List<PlanStep> =
+        text.lineSequence().mapNotNull { raw ->
+            val line = raw.trim()
+            if (line.isEmpty()) return@mapNotNull null
+            val parsed = Regex("""^\[([A-Za-z_]+)]\s*(.*)${'$'}""").matchEntire(line)
+            val title = (parsed?.groupValues?.getOrNull(2) ?: line).trim()
+            if (title.isEmpty()) return@mapNotNull null
+            val status = when (parsed?.groupValues?.getOrNull(1)?.lowercase()) {
+                "completed", "done" -> PlanStepStatus.COMPLETED
+                "in_progress", "working", "running" -> PlanStepStatus.IN_PROGRESS
+                "cancelled", "skipped" -> PlanStepStatus.CANCELLED
+                else -> PlanStepStatus.PENDING
+            }
+            PlanStep(title = title, status = status)
+        }.toList()
 
     private fun parsePlanSteps(element: JsonElement?): List<PlanStep> {
         val array = element as? JsonArray ?: return emptyList()
