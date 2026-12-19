@@ -147,6 +147,32 @@ class SyncRepositoryTest {
     }
 
     @Test
+    fun `brief_posted follows the contract message payload and becomes a brief chat message`() = runTest {
+        val brief = ChatMessage(
+            id = "msg_brief_1",
+            role = "assistant",
+            text = "Good morning. Nothing changed in the last 24 hours.",
+            createdAt = "2026-12-19T05:00:00Z",
+        )
+        val event = Event(
+            seq = 1L,
+            id = "evt_brief",
+            ts = "2026-12-19T05:00:00Z",
+            kind = EventKinds.BRIEF_POSTED,
+            taskId = null,
+            data = buildJsonObject { put("message", RafiqJson.encodeToJsonElement(brief)) },
+        )
+
+        syncRepository.apply(listOf(event))
+
+        val stored = chatRepository.observeMessages().first().single().message
+        assertEquals("msg_brief_1", stored.id)
+        assertEquals(ChatRepository.ROLE_BRIEF, stored.role)
+        assertEquals("Good morning. Nothing changed in the last 24 hours.", stored.text)
+        assertEquals("2026-12-19T05:00:00Z", stored.createdAt)
+    }
+
+    @Test
     fun `task_updated after task_created keeps the newer updated_at`() = runTest {
         val created = sampleTask("t1", "Initial", TaskState.WORKING, "2026-12-17T10:00:00Z")
         val updatedNewer = created.copy(

@@ -35,6 +35,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.doubleOrNull
@@ -431,10 +432,14 @@ class SyncRepository(
     }
 
     private suspend fun applyBriefPostedEvent(event: Event) {
-        val payload = unwrapPayload(event.data, "brief")
+        // contracts.md section 3: brief.posted carries {message: ChatMessage}. Older AI Studio
+        // fixtures used a "brief" wrapper or flat fields, so keep those as fallbacks.
+        val payload = (event.data["message"] as? JsonObject)
+            ?: (event.data["brief"] as? JsonObject)
+            ?: event.data
         val text = payload.string("markdown")
             ?: payload.string("text")
-            ?: payload.string("message")
+            ?: (payload["message"] as? JsonPrimitive)?.contentOrNull
             ?: payload.string("summary")
             ?: payload.string("body")
             ?: return
