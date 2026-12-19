@@ -331,7 +331,7 @@ class PushNotificationsTest {
                 event(
                     50,
                     EventKinds.BRIEF_POSTED,
-                    buildJsonObject { putJsonObject("brief") { put("markdown", markdown) } },
+                    briefData(markdown),
                 ),
             ),
         )
@@ -356,7 +356,7 @@ class PushNotificationsTest {
                     event(
                         51,
                         EventKinds.BRIEF_POSTED,
-                        buildJsonObject { putJsonObject("brief") { put("markdown", "   ") } },
+                        briefData("   "),
                     ),
                 ),
             ).isEmpty(),
@@ -417,7 +417,7 @@ class PushNotificationsTest {
                 event(
                     71,
                     EventKinds.BRIEF_POSTED,
-                    buildJsonObject { putJsonObject("brief") { put("markdown", "Hello") } },
+                    briefData("Hello"),
                 ),
             ),
         )
@@ -586,6 +586,15 @@ class PushNotificationsTest {
     }
 
     // --- helpers ---
+
+    private fun briefData(markdown: String): JsonObject = buildJsonObject {
+        putJsonObject("message") {
+            put("id", "msg_brief")
+            put("role", "assistant")
+            put("text", markdown)
+            put("created_at", "2026-12-19T05:00:00Z")
+        }
+    }
 
     private fun event(seq: Long, kind: String, data: JsonObject, taskId: String? = null): Event = Event(
         seq = seq,

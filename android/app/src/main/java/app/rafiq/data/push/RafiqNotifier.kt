@@ -335,10 +335,14 @@ class RafiqNotifier(
     }
 
     private fun briefFrom(event: Event): String? {
-        val payload = unwrapPayload(event.data, "brief")
+        // contracts.md section 3: brief.posted is {message: ChatMessage}. Keep the old AI Studio
+        // "brief" wrapper and flat fields as fallbacks.
+        val payload = (event.data["message"] as? JsonObject)
+            ?: (event.data["brief"] as? JsonObject)
+            ?: event.data
         return payload.string("markdown")
             ?: payload.string("text")
-            ?: payload.string("message")
+            ?: (payload["message"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: payload.string("summary")
             ?: payload.string("body")
     }
