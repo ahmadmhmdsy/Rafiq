@@ -1,0 +1,32 @@
+{
+  "seq": 1042,
+  "id": "evt_01JFQ90C3D4E5F6G7H8J9K0M1N",
+  "ts": "2026-12-17T06:52:40Z",
+  "kind": "approval.requested",
+  "task_id": "tsk_01JFQ8Z3K4M5N6P7Q8R9S0T1V2",
+  "data": {
+    "approval": {
+      "id": "apr_01JFQ90A1B2C3D4E5F6G7H8J9K",
+      "task_id": "tsk_01JFQ8Z3K4M5N6P7Q8R9S0T1V2",
+      "agent": "dsh",
+      "title": "تعديل ملفين: Edit src/auth/login.py and tests/test_login.py",
+      "kind": "edit",
+      "raw_input": "{\n  \"path\": \"src/auth/login.py\",\n  \"old_string\": \"return redirect('/')\",\n  \"new_string\": \"return redirect(next_url or '/')\"\n}",
+      "locations": [
+        {
+          "path": "src/auth/login.py",
+          "line": 42
+        },
+        {
+          "path": "tests/test_login.py",
+          "line": null
+        }
+      ],
+      "state": "pending",
+      "created_at": "2026-12-17T06:52:40Z",
+      "expires_at": "2026-12-17T07:22:40Z",
+      "decided_at": null,
+      "decided_by": null
+    }
+  }
+}

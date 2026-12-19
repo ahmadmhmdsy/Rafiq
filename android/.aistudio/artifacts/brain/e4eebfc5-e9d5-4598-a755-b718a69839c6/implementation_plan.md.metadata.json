@@ -1,0 +1,6 @@
+{
+  "summary": "Implementation plan for adding Sub-Agent support (combined C tree in Tasks + A drill-in cards in TaskDetail) and the unified Task Files & Document Viewer (Markdown rendered/raw, syntax-highlighted code, zoomable image previews) backed by extended AgentApi contracts, non-destructive Room v1→v2 migration, and offline FakeAgentApi scenarios.",
+  "updatedAt": "2026-12-19T07:53:09.329926811Z",
+  "requestFeedback": true,
+  "userFacing": true
+}

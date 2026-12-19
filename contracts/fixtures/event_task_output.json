@@ -1,0 +1,12 @@
+{
+  "seq": 1041,
+  "id": "evt_01JFQ90B2C3D4E5F6G7H8J9K0M",
+  "ts": "2026-12-17T06:52:38Z",
+  "kind": "task.output",
+  "task_id": "tsk_01JFQ8Z3K4M5N6P7Q8R9S0T1V2",
+  "data": {
+    "part_id": "prt_01JFQ90B2C3D4E5F6G7H8J9K0N",
+    "part": "text",
+    "text": "وجدت الخطأ في login.py. The redirect ignores the `next` parameter; I'll fix it and add a test."
+  }
+}

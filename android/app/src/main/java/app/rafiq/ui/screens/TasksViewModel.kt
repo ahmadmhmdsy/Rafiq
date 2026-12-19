@@ -1,0 +1,367 @@
+package app.rafiq.ui.screens
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import app.rafiq.core.contracts.AgentApi
+import app.rafiq.core.contracts.AgentInfo
+import app.rafiq.core.contracts.NewTaskRequest
+import app.rafiq.core.contracts.RepoInfo
+import app.rafiq.core.contracts.Task
+import app.rafiq.core.contracts.TaskState
+import app.rafiq.data.SyncRepository
+import app.rafiq.data.repository.ApprovalsRepository
+import app.rafiq.data.repository.TasksRepository
+import app.rafiq.ui.components.isWithinLastDays
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+data class NewTaskSheetState(
+    val isOpen: Boolean = false,
+    val title: String = "",
+    val prompt: String = "",
+    val agents: List<AgentInfo> = emptyList(),
+    val repos: List<RepoInfo> = emptyList(),
+    val selectedAgentId: String? = null,
+    val selectedRepoPath: String? = null,
+    val isLoadingOptions: Boolean = false,
+    val optionsError: String? = null,
+    val isSubmitting: Boolean = false,
+    val submitError: String? = null,
+) {
+    val canSubmit: Boolean
+        get() = title.isNotBlank() &&
+            prompt.isNotBlank() &&
+            !selectedAgentId.isNullOrBlank() &&
+            !selectedRepoPath.isNullOrBlank() &&
+            !isSubmitting &&
+            !isLoadingOptions
+}
+
+enum class TaskFilter {
+    ALL,
+    NEEDS_YOU,
+    WORKING,
+    DONE,
+}
+
+data class TaskTreeNode(
+    val parent: Task,
+    val children: List<Task> = emptyList(),
+) {
+    val needsYouChildCount: Int
+        get() = children.count { it.state == TaskState.NEEDS_YOU }
+
+    val activeChildCount: Int
+        get() = children.count { it.state == TaskState.WORKING }
+}
+
+data class TasksUiState(
+    val needsYouNodes: List<TaskTreeNode> = emptyList(),
+    val workingNodes: List<TaskTreeNode> = emptyList(),
+    val blockedOrFailedNodes: List<TaskTreeNode> = emptyList(),
+    val doneRecentNodes: List<TaskTreeNode> = emptyList(),
+    val doneOlderNodes: List<TaskTreeNode> = emptyList(),
+    val cancelledNodes: List<TaskTreeNode> = emptyList(),
+    val expandedParentIds: Set<String> = emptySet(),
+    val pendingApprovalTaskIds: Set<String> = emptySet(),
+    val totalTaskCount: Int = 0,
+    val selectedFilter: TaskFilter = TaskFilter.ALL,
+    val showOlderDone: Boolean = false,
+    val cancelledExpanded: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val errorMessage: String? = null,
+    val newTaskSheet: NewTaskSheetState = NewTaskSheetState(),
+) {
+    val needsYou: List<Task> get() = needsYouNodes.map { it.parent }
+    val working: List<Task> get() = workingNodes.map { it.parent }
+    val blockedOrFailed: List<Task> get() = blockedOrFailedNodes.map { it.parent }
+    val doneRecent: List<Task> get() = doneRecentNodes.map { it.parent }
+    val doneOlder: List<Task> get() = doneOlderNodes.map { it.parent }
+    val cancelled: List<Task> get() = cancelledNodes.map { it.parent }
+
+    val isEmpty: Boolean
+        get() = totalTaskCount == 0
+
+    val isFilteredEmpty: Boolean
+        get() = totalTaskCount > 0 &&
+            needsYouNodes.isEmpty() &&
+            workingNodes.isEmpty() &&
+            blockedOrFailedNodes.isEmpty() &&
+            doneRecentNodes.isEmpty() &&
+            doneOlderNodes.isEmpty() &&
+            cancelledNodes.isEmpty()
+}
+
+private data class TasksUiControls(
+    val selectedFilter: TaskFilter = TaskFilter.ALL,
+    val showOlderDone: Boolean = false,
+    val cancelledExpanded: Boolean = false,
+    val expandedParentIds: Set<String> = emptySet(),
+    val isRefreshing: Boolean = false,
+    val errorMessage: String? = null,
+)
+
+class TasksViewModel(
+    private val tasksRepository: TasksRepository,
+    private val approvalsRepository: ApprovalsRepository,
+    private val syncRepository: SyncRepository,
+    private val agentApi: AgentApi,
+    private val nowProvider: () -> Instant = { Instant.now() },
+) : ViewModel() {
+
+    private val controls = MutableStateFlow(TasksUiControls(isRefreshing = true))
+    private val newTaskSheet = MutableStateFlow(NewTaskSheetState())
+
+    val uiState: StateFlow<TasksUiState> = combine(
+        tasksRepository.observeTasks(),
+        approvalsRepository.observePending(),
+        controls,
+        newTaskSheet,
+    ) { tasks, pendingApprovals, ctrl, sheet ->
+        val now = nowProvider()
+        val filter = ctrl.selectedFilter
+
+        val nodes = groupTasksIntoTree(tasks)
+        val needsYouNodes = when (filter) {
+            TaskFilter.ALL -> nodes.filter { it.parent.state == TaskState.NEEDS_YOU }
+            TaskFilter.NEEDS_YOU -> nodes.filter {
+                it.parent.state == TaskState.NEEDS_YOU || it.needsYouChildCount > 0
+            }
+            else -> emptyList()
+        }
+        val workingNodes = when (filter) {
+            TaskFilter.ALL -> nodes.filter { it.parent.state == TaskState.WORKING }
+            TaskFilter.WORKING -> nodes.filter {
+                it.parent.state == TaskState.WORKING || it.activeChildCount > 0
+            }
+            else -> emptyList()
+        }
+        val blockedOrFailedNodes = if (filter == TaskFilter.ALL) {
+            nodes.filter {
+                it.parent.state == TaskState.BLOCKED || it.parent.state == TaskState.FAILED
+            }
+        } else {
+            emptyList()
+        }
+        val allDoneNodes = if (filter == TaskFilter.ALL || filter == TaskFilter.DONE) {
+            nodes.filter { it.parent.state == TaskState.DONE }
+        } else {
+            emptyList()
+        }
+        val (doneRecentNodes, doneOlderNodes) = allDoneNodes.partition {
+            isWithinLastDays(it.parent.updatedAt, RECENT_DONE_DAYS, now)
+        }
+        val cancelledNodes = if (filter == TaskFilter.ALL) {
+            nodes.filter { it.parent.state == TaskState.CANCELLED }
+        } else {
+            emptyList()
+        }
+
+        TasksUiState(
+            needsYouNodes = needsYouNodes,
+            workingNodes = workingNodes,
+            blockedOrFailedNodes = blockedOrFailedNodes,
+            doneRecentNodes = doneRecentNodes,
+            doneOlderNodes = doneOlderNodes,
+            cancelledNodes = cancelledNodes,
+            expandedParentIds = ctrl.expandedParentIds,
+            pendingApprovalTaskIds = pendingApprovals.map { it.taskId }.toSet(),
+            totalTaskCount = tasks.size,
+            selectedFilter = filter,
+            showOlderDone = ctrl.showOlderDone,
+            cancelledExpanded = ctrl.cancelledExpanded,
+            isRefreshing = ctrl.isRefreshing,
+            errorMessage = ctrl.errorMessage,
+            newTaskSheet = sheet,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = TasksUiState(isRefreshing = true),
+    )
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            controls.value = controls.value.copy(isRefreshing = true, errorMessage = null)
+            runCatching {
+                syncRepository.refresh()
+            }.onFailure { throwable ->
+                controls.value = controls.value.copy(errorMessage = throwable.message)
+            }
+            controls.value = controls.value.copy(isRefreshing = false)
+        }
+    }
+
+    fun selectFilter(filter: TaskFilter) {
+        controls.value = controls.value.copy(selectedFilter = filter)
+    }
+
+    fun toggleShowOlderDone() {
+        controls.value = controls.value.copy(showOlderDone = !controls.value.showOlderDone)
+    }
+
+    fun toggleCancelledExpanded() {
+        controls.value = controls.value.copy(cancelledExpanded = !controls.value.cancelledExpanded)
+    }
+
+    fun toggleParentExpanded(parentId: String) {
+        val current = controls.value.expandedParentIds
+        val next = if (parentId in current) current - parentId else current + parentId
+        controls.value = controls.value.copy(expandedParentIds = next)
+    }
+
+    fun openNewTaskSheet() {
+        val current = newTaskSheet.value
+        newTaskSheet.value = current.copy(isOpen = true, submitError = null)
+        if (current.agents.isEmpty() || current.repos.isEmpty() || current.optionsError != null) {
+            loadNewTaskOptions()
+        }
+    }
+
+    fun closeNewTaskSheet() {
+        newTaskSheet.value = newTaskSheet.value.copy(isOpen = false, submitError = null)
+    }
+
+    fun loadNewTaskOptions() {
+        viewModelScope.launch {
+            newTaskSheet.value = newTaskSheet.value.copy(
+                isLoadingOptions = true,
+                optionsError = null,
+            )
+            runCatching {
+                coroutineScope {
+                    val agentsDeferred = async { agentApi.agents() }
+                    val reposDeferred = async { agentApi.repos() }
+                    agentsDeferred.await() to reposDeferred.await()
+                }
+            }.onSuccess { (agents, repos) ->
+                val current = newTaskSheet.value
+                val validAgent = current.selectedAgentId
+                    ?.takeIf { id -> agents.any { it.id == id && it.available } }
+                    ?: agents.firstOrNull { it.available }?.id
+                val validRepo = current.selectedRepoPath
+                    ?.takeIf { path -> repos.any { it.path == path } }
+                    ?: repos.firstOrNull()?.path
+                newTaskSheet.value = current.copy(
+                    agents = agents,
+                    repos = repos,
+                    selectedAgentId = validAgent,
+                    selectedRepoPath = validRepo,
+                    isLoadingOptions = false,
+                    optionsError = null,
+                )
+            }.onFailure { error ->
+                newTaskSheet.value = newTaskSheet.value.copy(
+                    isLoadingOptions = false,
+                    optionsError = error.message ?: "Failed to load options",
+                )
+            }
+        }
+    }
+
+    fun updateNewTaskTitle(title: String) {
+        newTaskSheet.value = newTaskSheet.value.copy(title = title, submitError = null)
+    }
+
+    fun updateNewTaskPrompt(prompt: String) {
+        newTaskSheet.value = newTaskSheet.value.copy(prompt = prompt, submitError = null)
+    }
+
+    fun selectNewTaskAgent(agentId: String) {
+        val agent = newTaskSheet.value.agents.firstOrNull { it.id == agentId } ?: return
+        if (!agent.available) return
+        newTaskSheet.value = newTaskSheet.value.copy(selectedAgentId = agentId, submitError = null)
+    }
+
+    fun selectNewTaskRepo(repoPath: String) {
+        newTaskSheet.value = newTaskSheet.value.copy(selectedRepoPath = repoPath, submitError = null)
+    }
+
+    fun submitNewTask() {
+        val sheet = newTaskSheet.value
+        val agent = sheet.selectedAgentId ?: return
+        val repo = sheet.selectedRepoPath ?: return
+        if (!sheet.canSubmit) return
+
+        viewModelScope.launch {
+            newTaskSheet.value = newTaskSheet.value.copy(isSubmitting = true, submitError = null)
+            runCatching {
+                agentApi.startTask(
+                    NewTaskRequest(
+                        title = sheet.title.trim(),
+                        prompt = sheet.prompt.trim(),
+                        agent = agent,
+                        repo = repo,
+                    ),
+                )
+                syncRepository.refresh()
+            }.onSuccess {
+                newTaskSheet.value = NewTaskSheetState(
+                    agents = newTaskSheet.value.agents,
+                    repos = newTaskSheet.value.repos,
+                    selectedAgentId = newTaskSheet.value.agents.firstOrNull { it.available }?.id,
+                    selectedRepoPath = newTaskSheet.value.repos.firstOrNull()?.path,
+                )
+            }.onFailure { error ->
+                newTaskSheet.value = newTaskSheet.value.copy(
+                    isSubmitting = false,
+                    submitError = error.message ?: "Failed to start task",
+                )
+            }
+        }
+    }
+
+    companion object {
+        private const val RECENT_DONE_DAYS = 7L
+
+        fun groupTasksIntoTree(tasks: List<Task>): List<TaskTreeNode> {
+            val taskIds = tasks.map { it.id }.toSet()
+            val childrenByParent = mutableMapOf<String, MutableList<Task>>()
+            val roots = mutableListOf<Task>()
+
+            for (task in tasks) {
+                val parentId = task.parentTaskId
+                if (!parentId.isNullOrBlank() && parentId != task.id && parentId in taskIds) {
+                    childrenByParent.getOrPut(parentId) { mutableListOf() }.add(task)
+                } else {
+                    roots.add(task)
+                }
+            }
+
+            return roots.map { root ->
+                val children = childrenByParent[root.id]
+                    ?.sortedBy { it.createdAt }
+                    .orEmpty()
+                TaskTreeNode(parent = root, children = children)
+            }
+        }
+
+        fun factory(
+            tasksRepository: TasksRepository,
+            approvalsRepository: ApprovalsRepository,
+            syncRepository: SyncRepository,
+            agentApi: AgentApi,
+        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                TasksViewModel(
+                    tasksRepository = tasksRepository,
+                    approvalsRepository = approvalsRepository,
+                    syncRepository = syncRepository,
+                    agentApi = agentApi,
+                ) as T
+        }
+    }
+}

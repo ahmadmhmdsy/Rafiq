@@ -1,0 +1,50 @@
+# Copy to ~/.rafiq/config.yaml and edit. Secrets never go here: list their *names* under env_keys
+# and set the values in the server's environment (e.g. ~/.rafiq/.env, filled in by you).
+# Every key can also be set as RAFIQ_<KEY> (nested: RAFIQ_AGENTS__DSH__COMMAND).
+
+# data_dir: ~/.rafiq
+bind_host: 127.0.0.1
+port: 8787
+server_name: my-pc
+coordinator_model: deepseek/deepseek-chat
+approval_timeout_min: 30
+timezone: Asia/Baghdad
+brief_time: "08:00"
+
+agents:
+  dsh:
+    # dsh source checkout, not on PATH (Step Zero NOTES.md). If `dsh` is on PATH use:
+    #   command: dsh
+    #   args: ["--profile", "acp"]
+    name: DeepSeek Harness
+    command: node
+    args:
+      - --import
+      - file:///D:/deepseek-harness_2/node_modules/tsx/dist/esm/index.mjs
+      - D:\deepseek-harness_2\apps\cli\src\bin.ts
+      - --profile
+      - acp
+    env:
+      TSX_TSCONFIG_PATH: D:\deepseek-harness_2\tsconfig.json
+    env_keys: [DEEPSEEK_API_KEY, DSH_HOME]
+
+  claude:
+    # npm package @agentclientprotocol/claude-agent-acp (bin claude-agent-acp = dist/index.js).
+    # Uses the local Claude login (`claude auth login --claudeai` for a subscription).
+    # Sessions start in the user's Claude Code default mode; "default" forces a prompt per action.
+    name: Claude Code
+    command: claude-agent-acp
+    args: []
+    env_keys: [ANTHROPIC_API_KEY]
+    session_mode: default
+
+  goose:
+    # Untested with Rafiq.
+    name: Goose
+    command: goose
+    args: [acp]
+    env_keys: []
+    untested: true
+
+repos:
+  rafiq: E:\antigravity_projects\Rafiq_app

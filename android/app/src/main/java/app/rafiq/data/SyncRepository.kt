@@ -1,0 +1,466 @@
+package app.rafiq.data
+
+import androidx.room.withTransaction
+import app.rafiq.core.contracts.AgentApi
+import app.rafiq.core.contracts.ApiException
+import app.rafiq.core.contracts.Approval
+import app.rafiq.core.contracts.ApprovalKind
+import app.rafiq.core.contracts.ApprovalState
+import app.rafiq.core.contracts.ChatMessage
+import app.rafiq.core.contracts.Event
+import app.rafiq.core.contracts.EventKinds
+import app.rafiq.core.contracts.EventStream
+import app.rafiq.core.contracts.Location
+import app.rafiq.core.contracts.Task
+import app.rafiq.core.contracts.TaskState
+import app.rafiq.data.local.EventDao
+import app.rafiq.data.local.RafiqDatabase
+import app.rafiq.data.local.RafiqJson
+import app.rafiq.data.local.toDomain
+import app.rafiq.data.local.toEntity
+import app.rafiq.domain.SettingsRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
+class SyncRepository(
+    private val database: RafiqDatabase,
+    private val settingsRepository: SettingsRepository,
+    private val agentApi: AgentApi,
+    private val eventStream: EventStream,
+    private val log: RafiqLog = RafiqLog(),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val taskDao = database.taskDao()
+    private val approvalDao = database.approvalDao()
+    private val chatMessageDao = database.chatMessageDao()
+    private val eventDao = database.eventDao()
+
+    private val applyMutex = Mutex()
+    private val refreshMutex = Mutex()
+    private val streamScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private var streamJob: Job? = null
+
+    private val _streamingDeltas = MutableStateFlow<Map<String, String>>(emptyMap())
+    val streamingDeltas: StateFlow<Map<String, String>> = _streamingDeltas.asStateFlow()
+
+    suspend fun apply(events: List<Event>) {
+        if (events.isEmpty()) return
+        withContext(ioDispatcher) {
+            applyMutex.withLock {
+                val currentLastSeq = settingsRepository.getLastSeq()
+                val sortedBatch = events
+                    .asSequence()
+                    .filter { it.seq > currentLastSeq }
+                    .sortedBy { it.seq }
+                    .distinctBy { it.seq }
+                    .toList()
+
+                val skippedCount = events.size - sortedBatch.size
+                if (skippedCount > 0) {
+                    log.info(
+                        TAG,
+                        "Skipped $skippedCount duplicate/stale event(s) (lastSeq=$currentLastSeq)",
+                    )
+                }
+                if (sortedBatch.isEmpty()) return@withLock
+
+                val nextDeltas = _streamingDeltas.value.toMutableMap()
+
+                database.withTransaction {
+                    eventDao.insertAll(sortedBatch.map { it.toEntity() })
+
+                    for (event in sortedBatch) {
+                        when (event.kind) {
+                            EventKinds.TASK_CREATED, EventKinds.TASK_UPDATED -> {
+                                applyTaskEvent(event)
+                            }
+
+                            EventKinds.APPROVAL_REQUESTED, EventKinds.APPROVAL_RESOLVED -> {
+                                applyApprovalEvent(event)
+                            }
+
+                            EventKinds.CHAT_MESSAGE -> {
+                                applyChatMessageEvent(event, nextDeltas)
+                            }
+
+                            EventKinds.CHAT_DELTA -> {
+                                applyChatDeltaEvent(event, nextDeltas)
+                            }
+
+                            EventKinds.BRIEF_POSTED -> {
+                                applyBriefPostedEvent(event)
+                            }
+
+                            else -> {
+                                // Stored in EventEntity; otherwise ignored.
+                            }
+                        }
+                    }
+
+                    eventDao.trimToLatest(EventDao.MAX_EVENT_ROWS)
+                }
+
+                _streamingDeltas.value = nextDeltas.toMap()
+                val newLastSeq = sortedBatch.last().seq
+                settingsRepository.setLastSeq(newLastSeq)
+                log.info(
+                    TAG,
+                    "Applied ${sortedBatch.size} event(s): seq ${sortedBatch.first().seq}..$newLastSeq",
+                )
+            }
+        }
+    }
+
+    suspend fun addPendingChatMessage(message: ChatMessage) {
+        withContext(ioDispatcher) {
+            applyMutex.withLock {
+                database.withTransaction {
+                    chatMessageDao.upsert(message.toEntity(pending = true))
+                }
+            }
+        }
+    }
+
+    suspend fun markPendingChatAccepted(pendingId: String, serverMessageId: String) {
+        withContext(ioDispatcher) {
+            applyMutex.withLock {
+                database.withTransaction {
+                    val existing = chatMessageDao.getPendingMessages()
+                        .firstOrNull { it.id == pendingId } ?: return@withTransaction
+                    if (pendingId != serverMessageId) {
+                        chatMessageDao.deleteById(pendingId)
+                    }
+                    chatMessageDao.upsert(
+                        existing.copy(
+                            id = serverMessageId,
+                            pending = false,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun upsertApproval(approval: Approval) {
+        withContext(ioDispatcher) {
+            applyMutex.withLock {
+                database.withTransaction {
+                    approvalDao.upsert(approval.toEntity())
+                }
+            }
+        }
+    }
+
+    suspend fun upsertChatMessages(messages: List<ChatMessage>) {
+        if (messages.isEmpty()) return
+        withContext(ioDispatcher) {
+            applyMutex.withLock {
+                database.withTransaction {
+                    val pendingIds = chatMessageDao.getPendingIds().toSet()
+                    val filtered = messages
+                        .filter { it.id !in pendingIds }
+                        .map { it.toEntity(pending = false) }
+                    if (filtered.isNotEmpty()) {
+                        chatMessageDao.upsertAll(filtered)
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun clearCacheForReset() {
+        withContext(ioDispatcher) {
+            stop()
+            applyMutex.withLock {
+                database.withTransaction {
+                    taskDao.clear()
+                    approvalDao.clear()
+                    chatMessageDao.clear()
+                    eventDao.clear()
+                }
+                _streamingDeltas.value = emptyMap()
+                settingsRepository.setLastSeq(0L)
+                log.info(TAG, "Cleared Room cache and reset lastSeq=0")
+            }
+        }
+    }
+
+    suspend fun refresh() {
+        withContext(ioDispatcher) {
+            refreshMutex.withLock {
+                streamJob?.cancel()
+
+                var since = settingsRepository.getLastSeq()
+                log.info(TAG, "Starting sync refresh from lastSeq=$since")
+                try {
+                    while (true) {
+                        val batch = agentApi.eventsSince(since)
+                        if (batch.isEmpty()) break
+                        apply(batch)
+                        val updatedSeq = settingsRepository.getLastSeq()
+                        if (updatedSeq <= since || batch.size < DEFAULT_EVENTS_PAGE_SIZE) break
+                        since = updatedSeq
+                    }
+                } catch (e: ApiException) {
+                    if (e.httpStatus == 401 || e.code == "unauthorized") {
+                        log.warn(TAG, "Sync refresh unauthorized (401)")
+                        eventStream.start(since)
+                    }
+                    throw e
+                }
+
+                val resumeFrom = settingsRepository.getLastSeq()
+                streamJob = streamScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    eventStream.events.collect { event ->
+                        apply(listOf(event))
+                    }
+                }
+                eventStream.start(resumeFrom)
+                log.info(TAG, "Subscribed to EventStream at seq=$resumeFrom")
+            }
+        }
+    }
+
+    suspend fun refreshOrStartStream() {
+        withContext(ioDispatcher) {
+            refreshMutex.withLock {
+                streamJob?.cancel()
+
+                var since = settingsRepository.getLastSeq()
+                log.info(TAG, "Starting foreground sync from lastSeq=$since")
+                try {
+                    while (true) {
+                        val batch = agentApi.eventsSince(since)
+                        if (batch.isEmpty()) break
+                        apply(batch)
+                        val updatedSeq = settingsRepository.getLastSeq()
+                        if (updatedSeq <= since || batch.size < DEFAULT_EVENTS_PAGE_SIZE) break
+                        since = updatedSeq
+                    }
+                } catch (c: CancellationException) {
+                    throw c
+                } catch (e: ApiException) {
+                    if (e.httpStatus == 401 || e.code == "unauthorized") {
+                        log.warn(TAG, "Foreground sync unauthorized (401)")
+                        eventStream.start(since)
+                        throw e
+                    }
+                    log.warn(TAG, "Foreground eventsSince failed (${e.code}); starting stream")
+                } catch (t: Throwable) {
+                    log.warn(
+                        TAG,
+                        "Foreground eventsSince unreachable (${t::class.simpleName}); starting stream",
+                    )
+                }
+
+                val resumeFrom = settingsRepository.getLastSeq()
+                streamJob = streamScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    eventStream.events.collect { event ->
+                        apply(listOf(event))
+                    }
+                }
+                eventStream.start(resumeFrom)
+                log.info(TAG, "Subscribed to EventStream at seq=$resumeFrom")
+            }
+        }
+    }
+
+    suspend fun awaitLastAppliedSeq(): Long = withContext(ioDispatcher) {
+        applyMutex.withLock {
+            settingsRepository.getLastSeq()
+        }
+    }
+
+    fun stop() {
+        streamJob?.cancel()
+        streamJob = null
+        eventStream.stop()
+        log.info(TAG, "Stopped EventStream")
+    }
+
+    private suspend fun applyTaskEvent(event: Event) {
+        val payload = unwrapPayload(event.data, "task")
+        val fullTask = decodeOrNull<Task>(payload)
+        if (fullTask != null) {
+            val existing = taskDao.getById(fullTask.id)
+            if (existing == null || fullTask.updatedAt >= existing.updatedAt) {
+                taskDao.upsert(fullTask.toEntity(lastEventSeq = event.seq))
+            } else {
+                taskDao.upsert(existing.copy(lastEventSeq = maxOf(existing.lastEventSeq, event.seq)))
+            }
+            return
+        }
+
+        val taskId = payload.string("id") ?: event.taskId ?: return
+        val existing = taskDao.getById(taskId)?.toDomain() ?: return
+        val incomingUpdatedAt = payload.string("updated_at") ?: event.ts
+        if (incomingUpdatedAt < existing.updatedAt) {
+            taskDao.upsert(existing.toEntity(lastEventSeq = event.seq))
+            return
+        }
+
+        val merged = existing.copy(
+            title = payload.string("title") ?: existing.title,
+            state = payload["state"]?.let { decodeOrNull<TaskState>(it) } ?: existing.state,
+            agent = payload.string("agent") ?: existing.agent,
+            repo = if (payload.containsKey("repo")) payload.string("repo") else existing.repo,
+            branch = if (payload.containsKey("branch")) payload.string("branch") else existing.branch,
+            updatedAt = incomingUpdatedAt,
+            needsYouReason = if (payload.containsKey("needs_you_reason")) {
+                payload.string("needs_you_reason")
+            } else {
+                existing.needsYouReason
+            },
+            summary = if (payload.containsKey("summary")) payload.string("summary") else existing.summary,
+            costUsd = payload["cost_usd"]?.jsonPrimitive?.doubleOrNull ?: existing.costUsd,
+            parentTaskId = if (payload.containsKey("parent_task_id")) {
+                payload.string("parent_task_id")
+            } else {
+                existing.parentTaskId
+            },
+            agentRole = if (payload.containsKey("agent_role")) {
+                payload.string("agent_role")
+            } else {
+                existing.agentRole
+            },
+        )
+        taskDao.upsert(merged.toEntity(lastEventSeq = event.seq))
+    }
+
+    private suspend fun applyApprovalEvent(event: Event) {
+        val payload = unwrapPayload(event.data, "approval")
+        val fullApproval = decodeOrNull<Approval>(payload)
+        if (fullApproval != null) {
+            approvalDao.upsert(fullApproval.toEntity())
+            return
+        }
+
+        val approvalId = payload.string("id") ?: payload.string("approval_id") ?: return
+        val existing = approvalDao.getById(approvalId)?.toDomain() ?: return
+        val merged = existing.copy(
+            title = payload.string("title") ?: existing.title,
+            kind = payload["kind"]?.let { decodeOrNull<ApprovalKind>(it) } ?: existing.kind,
+            rawInput = if (payload.containsKey("raw_input")) {
+                payload.string("raw_input")
+            } else {
+                existing.rawInput
+            },
+            locations = payload["locations"]?.let { decodeOrNull<List<Location>>(it) }
+                ?: existing.locations,
+            state = payload["state"]?.let { decodeOrNull<ApprovalState>(it) } ?: existing.state,
+            decidedAt = if (payload.containsKey("decided_at")) {
+                payload.string("decided_at")
+            } else {
+                existing.decidedAt
+            },
+            decidedBy = if (payload.containsKey("decided_by")) {
+                payload.string("decided_by")
+            } else {
+                existing.decidedBy
+            },
+        )
+        approvalDao.upsert(merged.toEntity())
+    }
+
+    private suspend fun applyChatMessageEvent(
+        event: Event,
+        deltas: MutableMap<String, String>,
+    ) {
+        val payload = unwrapPayload(event.data, "message")
+        val msg = decodeOrNull<ChatMessage>(payload) ?: return
+        val clientMsgId = payload.string("client_msg_id")
+
+        val pendingList = chatMessageDao.getPendingMessages()
+        val matchToClear = pendingList.firstOrNull { it.id == msg.id }
+            ?: clientMsgId?.let { cid -> pendingList.firstOrNull { it.id == cid } }
+            ?: pendingList.firstOrNull { it.role == msg.role && it.role == "user" && it.text == msg.text }
+
+        if (matchToClear != null) {
+            chatMessageDao.deleteById(matchToClear.id)
+        }
+
+        chatMessageDao.upsert(msg.toEntity(pending = false))
+
+        deltas.remove(msg.id)
+        clientMsgId?.let { deltas.remove(it) }
+        payload.string("message_id")?.let { deltas.remove(it) }
+    }
+
+    private fun applyChatDeltaEvent(
+        event: Event,
+        deltas: MutableMap<String, String>,
+    ) {
+        val messageId = event.data.string("message_id")
+            ?: event.data.string("id")
+            ?: return
+        val delta = event.data.string("delta")
+            ?: event.data.string("text")
+            ?: return
+        deltas[messageId] = (deltas[messageId] ?: "") + delta
+    }
+
+    private suspend fun applyBriefPostedEvent(event: Event) {
+        val payload = unwrapPayload(event.data, "brief")
+        val text = payload.string("markdown")
+            ?: payload.string("text")
+            ?: payload.string("message")
+            ?: payload.string("summary")
+            ?: payload.string("body")
+            ?: return
+        if (text.isBlank()) return
+
+        val createdAt = payload.string("created_at")
+            ?: payload.string("date")?.let { date ->
+                if (date.length == 10) "${date}T08:00:00Z" else date
+            }
+            ?: event.ts
+
+        val briefId = payload.string("id") ?: "brief_${event.id}"
+        val taskId = payload.string("task_id") ?: event.taskId
+
+        chatMessageDao.upsert(
+            ChatMessage(
+                id = briefId,
+                role = ROLE_BRIEF,
+                text = text,
+                createdAt = createdAt,
+                taskId = taskId,
+            ).toEntity(pending = false),
+        )
+    }
+
+    private fun unwrapPayload(data: JsonObject, key: String): JsonObject {
+        val nested = data[key]
+        return if (nested is JsonObject) nested else data
+    }
+
+    private fun JsonObject.string(key: String): String? =
+        this[key]?.jsonPrimitive?.contentOrNull
+
+    private inline fun <reified T> decodeOrNull(element: JsonElement): T? =
+        runCatching { RafiqJson.decodeFromJsonElement<T>(element) }.getOrNull()
+
+    companion object {
+        private const val TAG = "SyncRepository"
+        private const val DEFAULT_EVENTS_PAGE_SIZE = 500
+        const val ROLE_BRIEF = "brief"
+    }
+}

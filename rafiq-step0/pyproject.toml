@@ -1,0 +1,8 @@
+[project]
+name = "rafiq-step0"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "agent-client-protocol>=1.1.0",
+    "rich>=15.0.0",
+]

@@ -1,0 +1,20 @@
+{
+  "task_id": "tsk_01JFQ8Z3K4M5N6P7Q8R9S0T1V2",
+  "files": [
+    {
+      "path": "src/auth/login.py",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "patch": "@@ -40,3 +40,3 @@ def login(request):\n     user = authenticate(request)\n-    return redirect('/')\n+    return redirect(next_url or '/')\n"
+    },
+    {
+      "path": "tests/test_login.py",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,4 @@\n+def test_login_redirects_to_next(client):\n+    # يجب أن يعود إلى الصفحة المطلوبة\n+    r = client.post('/login?next=/inbox')\n+    assert r.headers['location'] == '/inbox'\n"
+    }
+  ],
+  "truncated": false
+}

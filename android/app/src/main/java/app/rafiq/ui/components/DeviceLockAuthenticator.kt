@@ -1,0 +1,120 @@
+package app.rafiq.ui.components
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.Build
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import app.rafiq.R
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+
+sealed interface DeviceAuthResult {
+    data object Authenticated : DeviceAuthResult
+    data object Cancelled : DeviceAuthResult
+    data class Error(val message: String) : DeviceAuthResult
+}
+
+interface DeviceLockAuthenticator {
+    suspend fun authenticate(
+        activity: FragmentActivity?,
+        title: String,
+        subtitle: String,
+    ): DeviceAuthResult
+}
+
+class BiometricDeviceLockAuthenticator : DeviceLockAuthenticator {
+    override suspend fun authenticate(
+        activity: FragmentActivity?,
+        title: String,
+        subtitle: String,
+    ): DeviceAuthResult {
+        if (activity == null) {
+            return DeviceAuthResult.Error("Unable to open device lock prompt")
+        }
+
+        val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        }
+
+        val biometricManager = BiometricManager.from(activity)
+        val canAuthenticate = biometricManager.canAuthenticate(authenticators)
+        if (canAuthenticate != BiometricManager.BIOMETRIC_SUCCESS) {
+            return DeviceAuthResult.Error(activity.getString(R.string.approval_auth_unavailable))
+        }
+
+        return suspendCancellableCoroutine { continuation ->
+            val executor = ContextCompat.getMainExecutor(activity)
+            val prompt = BiometricPrompt(
+                activity,
+                executor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(
+                        result: BiometricPrompt.AuthenticationResult,
+                    ) {
+                        if (continuation.isActive) {
+                            continuation.resume(DeviceAuthResult.Authenticated)
+                        }
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        if (!continuation.isActive) return
+                        when (errorCode) {
+                            BiometricPrompt.ERROR_USER_CANCELED,
+                            BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                            BiometricPrompt.ERROR_CANCELED,
+                            -> continuation.resume(DeviceAuthResult.Cancelled)
+
+                            BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL,
+                            BiometricPrompt.ERROR_NO_BIOMETRICS,
+                            BiometricPrompt.ERROR_HW_NOT_PRESENT,
+                            BiometricPrompt.ERROR_HW_UNAVAILABLE,
+                            -> continuation.resume(
+                                DeviceAuthResult.Error(
+                                    activity.getString(R.string.approval_auth_unavailable),
+                                ),
+                            )
+
+                            else -> continuation.resume(
+                                DeviceAuthResult.Error(
+                                    errString.toString().ifBlank {
+                                        activity.getString(R.string.approval_auth_unavailable)
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                },
+            )
+
+            val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                .setTitle(title)
+                .setSubtitle(subtitle)
+                .setAllowedAuthenticators(authenticators)
+                .build()
+
+            continuation.invokeOnCancellation {
+                runCatching { prompt.cancelAuthentication() }
+            }
+
+            prompt.authenticate(promptInfo)
+        }
+    }
+}
+
+tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
+}
+
+val LocalDeviceLockAuthenticator = staticCompositionLocalOf<DeviceLockAuthenticator> {
+    BiometricDeviceLockAuthenticator()
+}

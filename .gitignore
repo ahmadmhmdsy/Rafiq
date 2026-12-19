@@ -1,0 +1,41 @@
+# secrets — never commit
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+local.properties
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.db
+*.db-journal
+
+# rafiq data dir (normally ~/.rafiq, kept out of the repo if pointed here)
+.rafiq/
+
+# android build outputs
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/**/build/
+android/.idea/
+*.apk
+*.aab
+
+# node / scratch
+node_modules/
+rafiq-step0/logs/
+rafiq-step0/test repo/
+
+# local tool state and backups
+.dsh/
+.claude/handoffs/
+.claude/settings.local.json
+rafiq-docs.zip
+rafiqandroid.zip

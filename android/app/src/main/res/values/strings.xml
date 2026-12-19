@@ -1,0 +1,460 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rafiq</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_tasks">Tasks</string>
+    <string name="nav_approvals">Approvals</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Tasks tab & Task detail -->
+    <string name="tasks_title">Tasks</string>
+    <string name="tasks_empty_title">No tasks yet</string>
+    <string name="tasks_empty_subtitle">No tasks yet. Ask in Chat or start one here.</string>
+    <string name="tasks_filter_all">All</string>
+    <string name="tasks_filter_needs_you">Needs you</string>
+    <string name="tasks_filter_working">Working</string>
+    <string name="tasks_filter_done">Done</string>
+    <string name="tasks_filter_empty">No tasks match this filter.</string>
+    <string name="tasks_select_prompt">Select a task to view its timeline and changes.</string>
+    <string name="tasks_section_needs_you">Needs you</string>
+    <string name="tasks_section_working">Working</string>
+    <string name="tasks_section_blocked_failed">Blocked or failed</string>
+    <string name="tasks_section_done">Done</string>
+    <string name="tasks_section_cancelled">Cancelled</string>
+    <string name="tasks_section_cancelled_count">Cancelled (%1$d)</string>
+    <string name="tasks_show_older">Show older (%1$d)</string>
+    <string name="tasks_hide_older">Hide older</string>
+    <string name="tasks_new_task_fab">New task</string>
+    <string name="tasks_refresh_error">Unable to refresh tasks</string>
+
+    <string name="needs_you_approval_waiting">Approval waiting</string>
+    <string name="needs_you_ready_to_review">Ready to review</string>
+
+    <string name="new_task_sheet_title">New task</string>
+    <string name="new_task_title_label">Title</string>
+    <string name="new_task_title_placeholder">Short summary of what to do</string>
+    <string name="new_task_prompt_label">Prompt</string>
+    <string name="new_task_prompt_placeholder">Describe the task for the agent…</string>
+    <string name="new_task_agent_label">Agent</string>
+    <string name="new_task_agent_not_installed">not installed</string>
+    <string name="new_task_repo_label">Repository</string>
+    <string name="new_task_start_button">Start task</string>
+    <string name="new_task_starting_button">Starting…</string>
+    <string name="new_task_loading_options">Loading agents and repositories…</string>
+    <string name="new_task_load_error">Could not load agents or repositories.</string>
+    <string name="new_task_retry">Retry</string>
+    <string name="new_task_close_cd">Close</string>
+
+    <string name="relative_time_just_now">Just now</string>
+    <string name="relative_time_minutes_ago">%1$dm ago</string>
+    <string name="relative_time_hours_ago">%1$dh ago</string>
+    <string name="relative_time_days_ago">%1$dd ago</string>
+
+    <string name="task_state_working">Working</string>
+    <string name="task_state_needs_you">Needs you</string>
+    <string name="task_state_blocked">Blocked</string>
+    <string name="task_state_done">Done</string>
+    <string name="task_state_failed">Failed</string>
+    <string name="task_state_cancelled">Cancelled</string>
+    <string name="task_cost_format">$%1$.2f</string>
+
+    <string name="task_detail_back_cd">Back</string>
+    <string name="task_detail_not_found">Task not found</string>
+    <string name="task_detail_timeline_empty">Waiting for agent events…</string>
+    <string name="task_detail_thinking">Thinking</string>
+    <string name="task_detail_plan_title">Plan</string>
+    <string name="task_detail_report_badge">Report</string>
+    <string name="task_detail_approval_open">Open in Approvals</string>
+    <string name="task_detail_approval_pending">Pending</string>
+    <string name="task_detail_approval_approved">Approved</string>
+    <string name="task_detail_approval_denied">Denied</string>
+    <string name="task_detail_approval_expired">Expired</string>
+    <string name="task_detail_tool_running">Running</string>
+    <string name="task_detail_tool_done">Done</string>
+    <string name="task_detail_tool_failed">Failed</string>
+    <string name="task_detail_tool_pending">Pending</string>
+    <string name="task_detail_event_started">Task started</string>
+    <string name="task_detail_event_state_updated">State: %1$s</string>
+    <string name="task_detail_pending_reply">Sending…</string>
+    <string name="task_detail_action_cancel">Cancel</string>
+    <string name="task_detail_action_view_changes">View changes</string>
+    <string name="task_detail_action_reply">Reply</string>
+    <string name="task_detail_action_mark_done">Mark done</string>
+    <string name="task_detail_cancel_dialog_title">Cancel task?</string>
+    <string name="task_detail_cancel_dialog_body">This will stop the running agent for this task.</string>
+    <string name="task_detail_cancel_confirm">Cancel task</string>
+    <string name="task_detail_cancel_dismiss">Keep running</string>
+    <string name="task_detail_blocked_label">Blocked</string>
+    <string name="task_detail_reply_placeholder">Send a reply to the agent…</string>
+    <string name="task_detail_send_cd">Send reply</string>
+
+    <string name="task_diff_title">Changes</string>
+    <string name="task_diff_empty">No file changes recorded for this task.</string>
+    <string name="task_diff_truncated">Diff too big, showing the first 512 KB</string>
+    <string name="task_diff_error">Could not load task diff.</string>
+    <string name="task_diff_retry">Retry</string>
+    <string name="task_diff_summary_one_file">1 file changed</string>
+    <string name="task_diff_summary_files">%1$d files changed</string>
+    <string name="task_diff_status_added">added</string>
+    <string name="task_diff_status_modified">modified</string>
+    <string name="task_diff_status_deleted">deleted</string>
+    <string name="task_diff_status_renamed">renamed</string>
+    <string name="task_diff_show">Show</string>
+    <string name="task_diff_hide">Hide</string>
+    <string name="task_diff_binary_file">Binary file not shown</string>
+    <string name="task_diff_empty_file">Empty file (no changes in content)</string>
+    <string name="task_diff_renamed_from">Renamed from %1$s</string>
+    <string name="task_diff_expand_all">Expand all</string>
+    <string name="task_diff_collapse_all">Collapse all</string>
+    <string name="task_diff_line_added_cd">Added line %1$d: %2$s</string>
+    <string name="task_diff_line_removed_cd">Removed line %1$d: %2$s</string>
+
+    <string name="approvals_title">Approvals</string>
+    <string name="approvals_empty_title">No pending approvals</string>
+    <string name="approvals_empty_subtitle">Risky actions requested by coding agents will appear here for review.</string>
+    <string name="approvals_section_pending">Pending</string>
+    <string name="approvals_section_history">History</string>
+    <string name="approvals_new_pill">%1$d new</string>
+    <string name="approvals_new_pill_cd">Scroll to %1$d new approvals</string>
+    <string name="approvals_badge_overflow">99+</string>
+
+    <string name="approval_kind_read">read</string>
+    <string name="approval_kind_edit">edit</string>
+    <string name="approval_kind_delete">delete</string>
+    <string name="approval_kind_move">move</string>
+    <string name="approval_kind_search">search</string>
+    <string name="approval_kind_execute">execute</string>
+    <string name="approval_kind_think">think</string>
+    <string name="approval_kind_fetch">fetch</string>
+    <string name="approval_kind_other">other</string>
+
+    <string name="approval_show_all">Show all</string>
+    <string name="approval_show_less">Show less</string>
+    <string name="approval_deny">Deny</string>
+    <string name="approval_approve">Approve</string>
+    <string name="approval_expires_in_min">Denied automatically in %1$d min</string>
+    <string name="approval_expires_in_lt_min">Denied automatically in &lt; 1 min</string>
+    <string name="approval_expired_message">Expired, the agent was told no</string>
+    <string name="approval_decided_by">By %1$s</string>
+    <string name="approval_conflict_updated">Updated from server: %1$s</string>
+    <string name="approval_talkback_header">%1$s: %2$s</string>
+    <string name="approval_auth_title">Confirm approval</string>
+    <string name="approval_auth_subtitle">Verify with your device lock to approve: %1$s</string>
+    <string name="approval_auth_unavailable">Set a device PIN, pattern, or biometric lock first, or disable lock confirmation in Settings.</string>
+
+    <string name="chat_title">Chat</string>
+    <string name="chat_empty_title">Coordinator Chat</string>
+    <string name="chat_empty_subtitle">Converse with your self-hosted agent coordinator here.</string>
+    <string name="chat_input_placeholder">Message coordinator…</string>
+    <string name="chat_send_cd">Send message</string>
+    <string name="chat_sending">Sending…</string>
+    <string name="chat_not_sent_retry">Not sent, tap to retry</string>
+    <string name="chat_started_task">Started task: %1$s</string>
+    <string name="chat_morning_list_title">Morning list</string>
+    <string name="chat_loading_history">Loading earlier messages…</string>
+    <string name="chat_you_label">You</string>
+    <string name="chat_assistant_label">Coordinator</string>
+    <string name="chat_streaming_label">Typing…</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_label">Theme preset</string>
+    <string name="theme_night_desk">Night Desk</string>
+    <string name="theme_night_desk_desc">Dark slate terminal palette</string>
+    <string name="theme_day_desk">Day Desk</string>
+    <string name="theme_day_desk_desc">High-contrast warm paper light palette</string>
+    <string name="theme_system_dynamic">System dynamic</string>
+    <string name="theme_system_dynamic_desc">Follows Android wallpaper colors (Android 12+)</string>
+    <string name="theme_system_dynamic_fallback_desc">Falls back to Night/Day Desk on this Android version</string>
+
+    <string name="settings_section_language">Language</string>
+    <string name="settings_language_label">App language</string>
+    <string name="language_system">System</string>
+    <string name="language_english">English</string>
+    <string name="language_arabic">العربية</string>
+
+    <string name="settings_section_security">Security</string>
+    <string name="settings_confirm_before_approve_title">Confirm before approve</string>
+    <string name="settings_confirm_before_approve_subtitle">Ask for your device screen lock before approving agent actions</string>
+
+    <string name="settings_section_info">Project</string>
+    <string name="settings_about_title">About Rafiq</string>
+    <string name="settings_about_subtitle">Open source under Apache-2.0</string>
+    <string name="settings_mode_fake_badge">Local Preview Mode</string>
+    <string name="settings_mode_fake_desc">Using in-memory fake server.</string>
+
+    <!-- Settings > Server -->
+    <string name="settings_section_server">Server</string>
+    <string name="settings_server_name_label">Server name</string>
+    <string name="settings_server_base_url_label">Base URL</string>
+    <string name="settings_server_device_id_label">Device ID</string>
+    <string name="settings_server_not_paired">Not paired to any server</string>
+    <string name="settings_pair_again">Pair again</string>
+    <string name="settings_forget_server">Forget this server</string>
+    <string name="settings_forget_dialog_title">Forget this server?</string>
+    <string name="settings_forget_dialog_body">This clears cached tasks, approvals, chat history, and the pairing token from this phone. You will need to pair again to reconnect.</string>
+    <string name="settings_forget_confirm">Forget server</string>
+    <string name="settings_forget_dismiss">Cancel</string>
+
+    <!-- Settings > Devices -->
+    <string name="settings_devices_heading">Devices</string>
+    <string name="settings_devices_this_phone">This phone</string>
+    <string name="settings_devices_revoke">Revoke</string>
+    <string name="settings_devices_revoke_dialog_title">Revoke device?</string>
+    <string name="settings_devices_revoke_dialog_body">Remove %1$s from this server. It will need to pair again to reconnect.</string>
+    <string name="settings_devices_revoke_confirm">Revoke</string>
+    <string name="settings_devices_revoke_dismiss">Cancel</string>
+    <string name="settings_devices_empty">No paired devices found.</string>
+    <string name="settings_devices_error">Could not load devices.</string>
+    <string name="settings_devices_last_seen">%1$s · Last seen %2$s</string>
+    <string name="settings_devices_never_seen">%1$s</string>
+
+    <!-- Settings > Notifications -->
+    <string name="settings_section_notifications">Notifications</string>
+    <string name="settings_push_ntfy">ntfy (UnifiedPush)</string>
+    <string name="settings_push_ntfy_desc">Push arrives in a later build</string>
+    <string name="settings_push_telegram">Telegram alerts</string>
+    <string name="settings_push_telegram_desc">Alerts come from your own bot; set it up on the server</string>
+    <string name="settings_push_none">None</string>
+    <string name="settings_push_none_desc">The app checks for news when you open it</string>
+    <string name="settings_push_state_off">Off</string>
+    <string name="settings_push_state_registering">Setting up…</string>
+    <string name="settings_push_state_active">Active</string>
+    <string name="settings_push_state_failed">Failed: %1$s</string>
+    <string name="settings_push_register_error">Could not update notification mode on server.</string>
+
+    <!-- Settings > Costs -->
+    <string name="settings_section_costs">Costs</string>
+    <string name="settings_costs_last_7_days">Last 7 days</string>
+    <string name="settings_costs_total_label">Total</string>
+    <string name="settings_costs_empty">No usage recorded in the last 7 days.</string>
+    <string name="settings_costs_error">Could not load cost summary.</string>
+    <string name="settings_costs_bar_cd">%1$s: %2$s</string>
+
+    <!-- Pairing -->
+    <string name="pairing_title">Pair with server</string>
+    <string name="pairing_back_cd">Back</string>
+    <string name="pairing_instruction_line">Run rafiq pair on your computer, then paste the link below.</string>
+    <string name="pairing_scan_qr">Scan QR code</string>
+    <string name="pairing_link_label">Pairing link</string>
+    <string name="pairing_link_placeholder">rafiq://pair?v=1&amp;u=...&amp;c=...&amp;s=...</string>
+    <string name="pairing_button">Pair</string>
+    <string name="pairing_button_working">Pairing…</string>
+    <string name="pairing_paste_link">Paste</string>
+    <string name="pairing_fill_test_link">Fill test link</string>
+    <string name="pairing_error_invalid_link">Link not valid</string>
+    <string name="pairing_error_unreachable">Server not reachable</string>
+    <string name="pairing_error_wrong_server">Wrong server</string>
+    <string name="pairing_error_code_invalid">Code used or expired</string>
+    <string name="pairing_error_rate_limited">Too many tries (wait a minute)</string>
+
+    <!-- Unauthorized banner -->
+    <string name="unauthorized_banner_message">This phone was removed from the server</string>
+    <string name="unauthorized_pair_again">Pair again</string>
+    <string name="conn_status_connecting">Connecting</string>
+    <string name="conn_status_offline">Offline</string>
+    <string name="conn_status_unauthorized">Revoked</string>
+
+    <!-- Developer (debug builds only) -->
+    <string name="settings_section_developer">Developer</string>
+    <string name="settings_dev_use_fake_subtitle">Turn off to connect to your real server</string>
+    <string name="settings_dev_scenarios_title">Fake server scenarios</string>
+    <string name="settings_dev_scenarios_subtitle">Scripted event sequences for testing</string>
+    <string name="settings_dev_diagnostics_title">Diagnostics</string>
+    <string name="settings_dev_diagnostics_subtitle">Sync state, cache counts, and live logs</string>
+
+    <!-- Fake server scenarios -->
+    <string name="scenarios_title">Fake server scenarios</string>
+    <string name="scenarios_use_fake_toggle">Use fake server</string>
+    <string name="scenarios_disabled_notice">Turn on useFakeServer to run scripted scenarios.</string>
+    <string name="scenarios_running_label">Playing: %1$s</string>
+    <string name="scenarios_completed_label">Last run: %1$s</string>
+    <string name="scenarios_error_label">Status: %1$s</string>
+    <string name="scenarios_counts_format">Tasks: %1$d · Approvals: %2$d · Events: %3$d</string>
+    <string name="scenario_busy_day">Busy day</string>
+    <string name="scenario_busy_day_desc">6 tasks across all states, 3 pending approvals (6000-char raw_input, 4 locations)</string>
+    <string name="scenario_arabic_english">Arabic and English</string>
+    <string name="scenario_arabic_english_desc">Arabic, English, and mixed-direction tasks, chat, and code report</string>
+    <string name="scenario_big_diff">Big diff</string>
+    <string name="scenario_big_diff_desc">12 files (added, deleted, renamed), 3000-line patch, 400-char line</string>
+    <string name="scenario_approval_storm">Approval storm</string>
+    <string name="scenario_approval_storm_desc">10 approvals over 5 seconds across 3 tasks</string>
+    <string name="scenario_disconnects">Disconnects</string>
+    <string name="scenario_disconnects_desc">Drops stream every 20s, resumes from lastSeq, sends duplicate event</string>
+    <string name="scenario_server_revoked">Server revoked me</string>
+    <string name="scenario_server_revoked_desc">All calls return 401 unauthorized</string>
+
+    <!-- Diagnostics -->
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_copy_report">Copy report</string>
+    <string name="diagnostics_copied_msg">Diagnostics report copied</string>
+    <string name="diagnostics_section_connection">Server &amp; Session</string>
+    <string name="diagnostics_section_sync">Sync &amp; Cache</string>
+    <string name="diagnostics_section_push">Push &amp; Environment</string>
+    <string name="diagnostics_section_logs">Logs (last 300 lines)</string>
+    <string name="diagnostics_server_mode">Server mode</string>
+    <string name="diagnostics_mode_fake">Fake</string>
+    <string name="diagnostics_mode_real">Real</string>
+    <string name="diagnostics_base_url">Base URL</string>
+    <string name="diagnostics_server_id">Server ID</string>
+    <string name="diagnostics_server_name">Server name</string>
+    <string name="diagnostics_device_id">Device ID</string>
+    <string name="diagnostics_not_paired">Not paired</string>
+    <string name="diagnostics_event_stream">EventStream</string>
+    <string name="diagnostics_last_seq">lastSeq</string>
+    <string name="diagnostics_cached_tasks">Cached tasks</string>
+    <string name="diagnostics_cached_approvals">Cached approvals</string>
+    <string name="diagnostics_cached_events">Cached events</string>
+    <string name="diagnostics_push_mode">Push mode</string>
+    <string name="diagnostics_push_state">PushController</string>
+    <string name="diagnostics_push_off">Off</string>
+    <string name="diagnostics_push_registering">Registering</string>
+    <string name="diagnostics_push_active">Active (%1$s)</string>
+    <string name="diagnostics_push_failed">Failed (%1$s)</string>
+    <string name="diagnostics_app_version">App version</string>
+    <string name="diagnostics_android_version">Android version</string>
+    <string name="diagnostics_logs_empty">No log entries yet.</string>
+
+    <!-- About & License -->
+    <string name="about_title">About Rafiq</string>
+    <string name="about_back_cd">Back</string>
+    <string name="about_tagline">Self-hosted coding agent coordinator client</string>
+    <string name="about_version_label">Version %1$s</string>
+    <string name="about_privacy_note">No accounts, no analytics, no ads. Your only secret is a device token from pairing.</string>
+    <string name="about_license_heading">Open Source License</string>
+    <string name="about_license_name">Apache License, Version 2.0</string>
+    <string name="about_license_body">Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use this file except in compliance with the License. You may obtain a copy of the License at\n\n    http://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.</string>
+    <string name="about_github_heading">Source Code</string>
+    <string name="about_github_title">GitHub repository</string>
+    <string name="about_github_url">https://github.com/rafiq-app/rafiq-android</string>
+    <string name="about_open_link_error">Could not open link on this device.</string>
+    <string name="about_libraries_heading">Open-source libraries</string>
+
+    <!-- Friendly error fallback -->
+    <string name="error_screen_title">Something went wrong</string>
+    <string name="error_screen_body">Rafiq hit an unexpected error and stopped this screen safely. Restart to keep working.</string>
+    <string name="error_screen_restart">Restart app</string>
+    <string name="error_screen_copy_details">Copy details</string>
+    <string name="error_screen_copied">Error details copied</string>
+    <string name="error_screen_details_heading">Technical details</string>
+
+    <!-- Restyle & motion polish -->
+    <string name="conn_status_back_online">Back online · Live sync active</string>
+    <string name="tasks_summary_needs_you">%1$d need you</string>
+    <string name="tasks_summary_working">%1$d working</string>
+    <string name="tasks_elapsed_minutes_seconds">%1$d:%2$02d</string>
+    <string name="chat_jump_to_latest">Latest</string>
+    <string name="pairing_step_run">Run rafiq pair on your computer</string>
+    <string name="pairing_step_connect">Scan QR or paste the link</string>
+    <string name="pairing_step_done">Connected with live sync</string>
+    <string name="pairing_copy_command">Copy</string>
+    <string name="pairing_command_copied">Copied</string>
+    <string name="settings_reduced_motion_title">Reduce motion</string>
+    <string name="settings_reduced_motion_subtitle">Use calm fades instead of springs and pulses</string>
+    <string name="settings_costs_inspect_hint">Tap any day to inspect</string>
+    <string name="settings_costs_selected_day">%1$s · %2$s</string>
+    <string name="settings_theme_swatch_night">Night Desk</string>
+    <string name="settings_theme_swatch_day">Day Desk</string>
+    <string name="settings_theme_swatch_dynamic">Dynamic</string>
+
+    <!-- Sub-agents & File Viewer -->
+    <string name="tasks_sub_agents_one">1 sub-agent</string>
+    <string name="tasks_sub_agents_many">%1$d sub-agents</string>
+    <string name="tasks_sub_agents_needs_you">%1$d waiting</string>
+    <string name="tasks_sub_agents_expand_cd">Expand sub-agents for %1$s</string>
+    <string name="tasks_sub_agents_collapse_cd">Collapse sub-agents for %1$s</string>
+    <string name="task_detail_parent_breadcrumb">Parent: %1$s</string>
+    <string name="task_detail_tab_timeline">Timeline</string>
+    <string name="task_detail_tab_sub_agents">Sub-agents (%1$d)</string>
+    <string name="task_detail_tab_files">Files (%1$d)</string>
+    <string name="task_detail_tab_files_plain">Files</string>
+    <string name="task_detail_sub_agents_empty">No sub-agents for this task.</string>
+    <string name="task_detail_artifact_chip_cd">Open file %1$s</string>
+    <string name="task_files_filter_all">All</string>
+    <string name="task_files_filter_docs">Docs</string>
+    <string name="task_files_filter_code">Code</string>
+    <string name="task_files_filter_images">Images</string>
+    <string name="task_files_empty">No files or artifacts yet.</string>
+    <string name="task_files_filter_empty">No files match this filter.</string>
+    <string name="task_files_error">Could not load files.</string>
+    <string name="task_files_retry">Retry</string>
+    <string name="task_files_by_agent">by %1$s</string>
+    <string name="task_diff_preview">Preview</string>
+    <string name="task_diff_preview_cd">Preview %1$s</string>
+
+    <string name="file_viewer_mode_rendered">Rendered</string>
+    <string name="file_viewer_mode_raw">Raw</string>
+    <string name="file_viewer_copy_cd">Copy file contents</string>
+    <string name="file_viewer_copied">Copied</string>
+    <string name="file_viewer_truncated">Large file, showing the first 512 KB</string>
+    <string name="file_viewer_error">Could not load file preview.</string>
+    <string name="file_viewer_invalid_path">Invalid file path.</string>
+    <string name="file_viewer_binary_title">Binary file preview unavailable</string>
+    <string name="file_viewer_binary_subtitle">This format cannot be rendered inline on mobile.</string>
+    <string name="file_viewer_oversized_title">File too large to preview</string>
+    <string name="file_viewer_oversized_subtitle">Files larger than 5 MB are skipped to protect memory.</string>
+    <string name="file_viewer_svg_fallback">Vector SVG files cannot be previewed inline yet.</string>
+    <string name="file_viewer_reset_zoom_cd">Reset zoom</string>
+    <string name="file_viewer_image_dimensions">%1$d × %2$d</string>
+    <string name="file_viewer_image_cd">Preview image %1$s</string>
+
+    <string name="scenario_multi_agent">Multi-agent + artifacts</string>
+    <string name="scenario_multi_agent_desc">Parent task with 2 sub-agents, PLAN.md, bilingual SPEC.md, AuthService.kt, and auth-flow.png</string>
+
+    <!-- Hybrid Chat Assistant & BYOK AI Provider -->
+    <string name="settings_ai_provider_title">AI Provider (BYOK)</string>
+    <string name="settings_ai_provider_subtitle">Configure OpenAI-compatible or Anthropic key for Assistant mode</string>
+    <string name="ai_provider_title">AI Provider</string>
+    <string name="ai_provider_preset_label">Provider preset</string>
+    <string name="ai_preset_openai">OpenAI</string>
+    <string name="ai_preset_opencode_go">OpenCode Go</string>
+    <string name="ai_preset_openrouter">OpenRouter</string>
+    <string name="ai_preset_anthropic">Anthropic</string>
+    <string name="ai_preset_ollama">Ollama (local)</string>
+    <string name="ai_preset_custom">Custom</string>
+    <string name="ai_provider_base_url_label">Base URL</string>
+    <string name="ai_provider_model_label">Model ID</string>
+    <string name="ai_provider_api_key_label">API key</string>
+    <string name="ai_provider_api_key_optional_label">API key (optional)</string>
+    <string name="ai_provider_toggle_key_cd">Show or hide API key</string>
+    <string name="ai_provider_key_privacy_note">Encrypted on this phone with Android Keystore. Never sent to your Rafiq server or written to logs.</string>
+    <string name="ai_provider_default_mode_label">Default Chat mode</string>
+    <string name="ai_provider_test_button">Test connection</string>
+    <string name="ai_provider_test_ok">Connected: %1$s</string>
+    <string name="ai_provider_save_button">Save</string>
+    <string name="ai_provider_saved_msg">Provider settings saved</string>
+    <string name="ai_provider_remove_button">Remove key</string>
+    <string name="ai_provider_remove_dialog_title">Remove AI provider?</string>
+    <string name="ai_provider_remove_dialog_body">This deletes the saved API key and provider configuration from this phone.</string>
+
+    <string name="ai_error_unauthorized">Invalid API key (401)</string>
+    <string name="ai_error_forbidden">Access denied or tier required (403)</string>
+    <string name="ai_error_rate_limited">Rate limited by provider (429). Try again shortly.</string>
+    <string name="ai_error_cleartext">HTTPS is required in release builds.</string>
+    <string name="ai_error_invalid_url">Enter a valid http(s) base URL.</string>
+    <string name="ai_error_unreachable">Could not reach the AI provider.</string>
+
+    <string name="chat_mode_coordinator">Coordinator</string>
+    <string name="chat_mode_assistant">Assistant</string>
+    <string name="assistant_clear_cd">Clear assistant thread</string>
+    <string name="assistant_empty_title">Rafiq Assistant</string>
+    <string name="assistant_empty_subtitle">Ask about tasks, agents, diffs, or costs. Actions always ask you to confirm first.</string>
+    <string name="assistant_starter_needs_you">What needs my attention?</string>
+    <string name="assistant_starter_agents">List available agents</string>
+    <string name="assistant_starter_costs">Show last 7 days cost</string>
+    <string name="assistant_input_placeholder">Ask Assistant to inspect or act…</string>
+    <string name="assistant_stop_cd">Stop</string>
+    <string name="assistant_confirm_action_title">Confirm action</string>
+    <string name="assistant_confirm_approval_title">Approval decision required</string>
+    <string name="assistant_approval_lock_note">Device lock confirmation is required to approve.</string>
+    <string name="assistant_action_confirm">Confirm</string>
+    <string name="assistant_action_confirmed">Confirmed</string>
+    <string name="assistant_action_cancelled">Cancelled</string>
+
+    <string name="scheduled_tasks_title">Scheduled tasks</string>
+    <string name="scheduled_runs_on_phone">Runs on this phone</string>
+    <string name="scheduled_tasks_empty">No tasks scheduled locally yet.</string>
+</resources>

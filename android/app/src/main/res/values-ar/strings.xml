@@ -1,0 +1,460 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">رفيق</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_tasks">المهام</string>
+    <string name="nav_approvals">الموافقات</string>
+    <string name="nav_chat">المحادثة</string>
+    <string name="nav_settings">الإعدادات</string>
+
+    <!-- Tasks tab & Task detail -->
+    <string name="tasks_title">المهام</string>
+    <string name="tasks_empty_title">لا توجد مهام بعد</string>
+    <string name="tasks_empty_subtitle">لا توجد مهام بعد. اسأل في المحادثة أو ابدأ مهمة هنا.</string>
+    <string name="tasks_filter_all">الكل</string>
+    <string name="tasks_filter_needs_you">بانتظارك</string>
+    <string name="tasks_filter_working">قيد العمل</string>
+    <string name="tasks_filter_done">مكتملة</string>
+    <string name="tasks_filter_empty">لا توجد مهام مطابقة لهذا الفلتر.</string>
+    <string name="tasks_select_prompt">اختر مهمة لعرض سجلّها وتغييراتها.</string>
+    <string name="tasks_section_needs_you">بانتظارك</string>
+    <string name="tasks_section_working">قيد العمل</string>
+    <string name="tasks_section_blocked_failed">موقوفة أو فشلت</string>
+    <string name="tasks_section_done">مكتملة</string>
+    <string name="tasks_section_cancelled">ملغاة</string>
+    <string name="tasks_section_cancelled_count">ملغاة (%1$d)</string>
+    <string name="tasks_show_older">عرض الأقدم (%1$d)</string>
+    <string name="tasks_hide_older">إخفاء الأقدم</string>
+    <string name="tasks_new_task_fab">مهمة جديدة</string>
+    <string name="tasks_refresh_error">تعذّر تحديث المهام</string>
+
+    <string name="needs_you_approval_waiting">بانتظار الموافقة</string>
+    <string name="needs_you_ready_to_review">جاهزة للمراجعة</string>
+
+    <string name="new_task_sheet_title">مهمة جديدة</string>
+    <string name="new_task_title_label">العنوان</string>
+    <string name="new_task_title_placeholder">وصف مختصر لما يجب تنفيذه</string>
+    <string name="new_task_prompt_label">التعليمات</string>
+    <string name="new_task_prompt_placeholder">اشرح المهمة للوكيل…</string>
+    <string name="new_task_agent_label">الوكيل</string>
+    <string name="new_task_agent_not_installed">غير مثبّت</string>
+    <string name="new_task_repo_label">المستودع</string>
+    <string name="new_task_start_button">بدء المهمة</string>
+    <string name="new_task_starting_button">جارٍ البدء…</string>
+    <string name="new_task_loading_options">جارٍ تحميل الوكلاء والمستودعات…</string>
+    <string name="new_task_load_error">تعذّر تحميل الوكلاء أو المستودعات.</string>
+    <string name="new_task_retry">إعادة المحاولة</string>
+    <string name="new_task_close_cd">إغلاق</string>
+
+    <string name="relative_time_just_now">الآن</string>
+    <string name="relative_time_minutes_ago">منذ %1$d د</string>
+    <string name="relative_time_hours_ago">منذ %1$d س</string>
+    <string name="relative_time_days_ago">منذ %1$d ي</string>
+
+    <string name="task_state_working">قيد العمل</string>
+    <string name="task_state_needs_you">بانتظارك</string>
+    <string name="task_state_blocked">موقوفة</string>
+    <string name="task_state_done">مكتملة</string>
+    <string name="task_state_failed">فشلت</string>
+    <string name="task_state_cancelled">ملغاة</string>
+    <string name="task_cost_format">$%1$.2f</string>
+
+    <string name="task_detail_back_cd">رجوع</string>
+    <string name="task_detail_not_found">المهمة غير موجودة</string>
+    <string name="task_detail_timeline_empty">بانتظار أحداث الوكيل…</string>
+    <string name="task_detail_thinking">تفكير</string>
+    <string name="task_detail_plan_title">الخطة</string>
+    <string name="task_detail_report_badge">تقرير</string>
+    <string name="task_detail_approval_open">فتح في الموافقات</string>
+    <string name="task_detail_approval_pending">معلّقة</string>
+    <string name="task_detail_approval_approved">تمت الموافقة</string>
+    <string name="task_detail_approval_denied">مرفوضة</string>
+    <string name="task_detail_approval_expired">منتهية</string>
+    <string name="task_detail_tool_running">قيد التنفيذ</string>
+    <string name="task_detail_tool_done">تم</string>
+    <string name="task_detail_tool_failed">فشل</string>
+    <string name="task_detail_tool_pending">معلّق</string>
+    <string name="task_detail_event_started">بدأت المهمة</string>
+    <string name="task_detail_event_state_updated">الحالة: %1$s</string>
+    <string name="task_detail_pending_reply">جارٍ الإرسال…</string>
+    <string name="task_detail_action_cancel">إلغاء</string>
+    <string name="task_detail_action_view_changes">عرض التغييرات</string>
+    <string name="task_detail_action_reply">رد</string>
+    <string name="task_detail_action_mark_done">تحديد كمكتملة</string>
+    <string name="task_detail_cancel_dialog_title">إلغاء المهمة؟</string>
+    <string name="task_detail_cancel_dialog_body">سيؤدي هذا إلى إيقاف الوكيل العامل على هذه المهمة.</string>
+    <string name="task_detail_cancel_confirm">إلغاء المهمة</string>
+    <string name="task_detail_cancel_dismiss">إبقاء قيد العمل</string>
+    <string name="task_detail_blocked_label">موقوفة</string>
+    <string name="task_detail_reply_placeholder">أرسل رداً إلى الوكيل…</string>
+    <string name="task_detail_send_cd">إرسال الرد</string>
+
+    <string name="task_diff_title">التغييرات</string>
+    <string name="task_diff_empty">لا توجد تغييرات ملفات مسجّلة لهذه المهمة.</string>
+    <string name="task_diff_truncated">الفرق كبير جداً، يتم عرض أول 512 كيلوبايت</string>
+    <string name="task_diff_error">تعذّر تحميل فروقات المهمة.</string>
+    <string name="task_diff_retry">إعادة المحاولة</string>
+    <string name="task_diff_summary_one_file">ملف واحد متغيّر</string>
+    <string name="task_diff_summary_files">%1$d ملفات متغيّرة</string>
+    <string name="task_diff_status_added">مضاف</string>
+    <string name="task_diff_status_modified">معدّل</string>
+    <string name="task_diff_status_deleted">محذوف</string>
+    <string name="task_diff_status_renamed">مُعاد تسميته</string>
+    <string name="task_diff_show">عرض</string>
+    <string name="task_diff_hide">إخفاء</string>
+    <string name="task_diff_binary_file">ملف ثنائي غير معروض</string>
+    <string name="task_diff_empty_file">ملف فارغ (دون تغييرات في المحتوى)</string>
+    <string name="task_diff_renamed_from">أُعيدت تسميته من %1$s</string>
+    <string name="task_diff_expand_all">توسيع الكل</string>
+    <string name="task_diff_collapse_all">طي الكل</string>
+    <string name="task_diff_line_added_cd">سطر مضاف %1$d: %2$s</string>
+    <string name="task_diff_line_removed_cd">سطر محذوف %1$d: %2$s</string>
+
+    <string name="approvals_title">الموافقات</string>
+    <string name="approvals_empty_title">لا توجد موافقات معلّقة</string>
+    <string name="approvals_empty_subtitle">ستظهر هنا الإجراءات الحسّاسة التي تطلبها الوكلاء لمراجعتها.</string>
+    <string name="approvals_section_pending">معلّقة</string>
+    <string name="approvals_section_history">السجل</string>
+    <string name="approvals_new_pill">%1$d جديدة</string>
+    <string name="approvals_new_pill_cd">انتقال إلى %1$d موافقات جديدة</string>
+    <string name="approvals_badge_overflow">+99</string>
+
+    <string name="approval_kind_read">قراءة</string>
+    <string name="approval_kind_edit">تعديل</string>
+    <string name="approval_kind_delete">حذف</string>
+    <string name="approval_kind_move">نقل</string>
+    <string name="approval_kind_search">بحث</string>
+    <string name="approval_kind_execute">تنفيذ</string>
+    <string name="approval_kind_think">تفكير</string>
+    <string name="approval_kind_fetch">جلب</string>
+    <string name="approval_kind_other">أخرى</string>
+
+    <string name="approval_show_all">عرض الكل</string>
+    <string name="approval_show_less">عرض أقل</string>
+    <string name="approval_deny">رفض</string>
+    <string name="approval_approve">موافقة</string>
+    <string name="approval_expires_in_min">يُرفض تلقائياً خلال %1$d د</string>
+    <string name="approval_expires_in_lt_min">يُرفض تلقائياً خلال أقل من دقيقة</string>
+    <string name="approval_expired_message">انتهت المهلة، وتم إبلاغ الوكيل بالرفض</string>
+    <string name="approval_decided_by">بواسطة %1$s</string>
+    <string name="approval_conflict_updated">تم التحديث من الخادم: %1$s</string>
+    <string name="approval_talkback_header">%1$s: %2$s</string>
+    <string name="approval_auth_title">تأكيد الموافقة</string>
+    <string name="approval_auth_subtitle">تحقق بقفل الجهاز للموافقة على: %1$s</string>
+    <string name="approval_auth_unavailable">فعّل قفل الجهاز (PIN أو نقش أو بصمة) أولاً أو أوقف التأكيد من الإعدادات.</string>
+
+    <string name="chat_title">المحادثة</string>
+    <string name="chat_empty_title">محادثة المنسّق</string>
+    <string name="chat_empty_subtitle">تحدّث مع منسّق الوكلاء المستضاف لديك هنا.</string>
+    <string name="chat_input_placeholder">راسل المنسّق…</string>
+    <string name="chat_send_cd">إرسال الرسالة</string>
+    <string name="chat_sending">جارٍ الإرسال…</string>
+    <string name="chat_not_sent_retry">لم تُرسل، انقر لإعادة المحاولة</string>
+    <string name="chat_started_task">بدأت المهمة: %1$s</string>
+    <string name="chat_morning_list_title">قائمة الصباح</string>
+    <string name="chat_loading_history">جارٍ تحميل الرسائل الأقدم…</string>
+    <string name="chat_you_label">أنت</string>
+    <string name="chat_assistant_label">المنسّق</string>
+    <string name="chat_streaming_label">يكتب…</string>
+
+    <!-- Settings -->
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_section_appearance">المظهر</string>
+    <string name="settings_theme_label">سمة الواجهة</string>
+    <string name="theme_night_desk">مكتب ليلي</string>
+    <string name="theme_night_desk_desc">ألوان داكنة مريحة للطرفية</string>
+    <string name="theme_day_desk">مكتب نهاري</string>
+    <string name="theme_day_desk_desc">ألوان فاتحة عالية التباين</string>
+    <string name="theme_system_dynamic">ديناميكي من النظام</string>
+    <string name="theme_system_dynamic_desc">يتبع ألوان خلفية أندرويد (أندرويد 12+)</string>
+    <string name="theme_system_dynamic_fallback_desc">يعود إلى المكتب الليلي أو النهاري على هذا الإصدار</string>
+
+    <string name="settings_section_language">اللغة</string>
+    <string name="settings_language_label">لغة التطبيق</string>
+    <string name="language_system">النظام</string>
+    <string name="language_english">English</string>
+    <string name="language_arabic">العربية</string>
+
+    <string name="settings_section_security">الأمان</string>
+    <string name="settings_confirm_before_approve_title">التأكيد قبل الموافقة</string>
+    <string name="settings_confirm_before_approve_subtitle">طلب قفل شاشة الجهاز قبل الموافقة على إجراءات الوكيل</string>
+
+    <string name="settings_section_info">المشروع</string>
+    <string name="settings_about_title">حول رفيق</string>
+    <string name="settings_about_subtitle">مفتوح المصدر برخصة Apache-2.0</string>
+    <string name="settings_mode_fake_badge">وضع المعاينة المحلي</string>
+    <string name="settings_mode_fake_desc">يستخدم الخادم التجريبي في الذاكرة.</string>
+
+    <!-- Settings > Server -->
+    <string name="settings_section_server">الخادم</string>
+    <string name="settings_server_name_label">اسم الخادم</string>
+    <string name="settings_server_base_url_label">الرابط الأساسي</string>
+    <string name="settings_server_device_id_label">معرّف الجهاز</string>
+    <string name="settings_server_not_paired">غير مقترن بأي خادم</string>
+    <string name="settings_pair_again">إعادة الاقتران</string>
+    <string name="settings_forget_server">نسيان هذا الخادم</string>
+    <string name="settings_forget_dialog_title">نسيان هذا الخادم؟</string>
+    <string name="settings_forget_dialog_body">سيؤدي هذا إلى مسح المهام والموافقات وسجل المحادثة ورمز الاقتران المخزّن على هذا الهاتف. ستحتاج إلى الاقتران مجدداً للاتصال.</string>
+    <string name="settings_forget_confirm">نسيان الخادم</string>
+    <string name="settings_forget_dismiss">إلغاء</string>
+
+    <!-- Settings > Devices -->
+    <string name="settings_devices_heading">الأجهزة</string>
+    <string name="settings_devices_this_phone">هذا الهاتف</string>
+    <string name="settings_devices_revoke">إلغاء الوصول</string>
+    <string name="settings_devices_revoke_dialog_title">إلغاء وصول الجهاز؟</string>
+    <string name="settings_devices_revoke_dialog_body">إزالة %1$s من هذا الخادم. سيحتاج إلى الاقتران مجدداً للاتصال.</string>
+    <string name="settings_devices_revoke_confirm">إلغاء الوصول</string>
+    <string name="settings_devices_revoke_dismiss">إلغاء</string>
+    <string name="settings_devices_empty">لا توجد أجهزة مقترنة.</string>
+    <string name="settings_devices_error">تعذّر تحميل الأجهزة.</string>
+    <string name="settings_devices_last_seen">%1$s · آخر ظهور %2$s</string>
+    <string name="settings_devices_never_seen">%1$s</string>
+
+    <!-- Settings > Notifications -->
+    <string name="settings_section_notifications">الإشعارات</string>
+    <string name="settings_push_ntfy">ntfy (UnifiedPush)</string>
+    <string name="settings_push_ntfy_desc">الإشعارات الفورية قادمة في إصدار لاحق</string>
+    <string name="settings_push_telegram">تنبيهات تيليجرام</string>
+    <string name="settings_push_telegram_desc">تصلك التنبيهات من البوت الخاص بك؛ اضبطه على الخادم</string>
+    <string name="settings_push_none">بدون</string>
+    <string name="settings_push_none_desc">يتحقق التطبيق من المستجدات عند فتحه</string>
+    <string name="settings_push_state_off">متوقف</string>
+    <string name="settings_push_state_registering">جارٍ الإعداد…</string>
+    <string name="settings_push_state_active">نشط</string>
+    <string name="settings_push_state_failed">فشل: %1$s</string>
+    <string name="settings_push_register_error">تعذّر تحديث وضع الإشعارات على الخادم.</string>
+
+    <!-- Settings > Costs -->
+    <string name="settings_section_costs">التكاليف</string>
+    <string name="settings_costs_last_7_days">آخر 7 أيام</string>
+    <string name="settings_costs_total_label">الإجمالي</string>
+    <string name="settings_costs_empty">لا يوجد استخدام مسجّل في آخر 7 أيام.</string>
+    <string name="settings_costs_error">تعذّر تحميل ملخص التكاليف.</string>
+    <string name="settings_costs_bar_cd">%1$s: %2$s</string>
+
+    <!-- Pairing -->
+    <string name="pairing_title">الاقتران بالخادم</string>
+    <string name="pairing_back_cd">رجوع</string>
+    <string name="pairing_instruction_line">شغّل rafiq pair على حاسوبك ثم الصق الرابط أدناه.</string>
+    <string name="pairing_scan_qr">مسح رمز QR</string>
+    <string name="pairing_link_label">رابط الاقتران</string>
+    <string name="pairing_link_placeholder">rafiq://pair?v=1&amp;u=...&amp;c=...&amp;s=...</string>
+    <string name="pairing_button">اقتران</string>
+    <string name="pairing_button_working">جارٍ الاقتران…</string>
+    <string name="pairing_paste_link">لصق</string>
+    <string name="pairing_fill_test_link">تعبئة رابط تجريبي</string>
+    <string name="pairing_error_invalid_link">الرابط غير صالح</string>
+    <string name="pairing_error_unreachable">تعذّر الوصول إلى الخادم</string>
+    <string name="pairing_error_wrong_server">خادم غير مطابق</string>
+    <string name="pairing_error_code_invalid">الرمز مستخدم أو منتهي الصلاحية</string>
+    <string name="pairing_error_rate_limited">محاولات كثيرة جداً (انتظر دقيقة)</string>
+
+    <!-- Unauthorized banner -->
+    <string name="unauthorized_banner_message">تمت إزالة هذا الهاتف من الخادم</string>
+    <string name="unauthorized_pair_again">إعادة الاقتران</string>
+    <string name="conn_status_connecting">جارٍ الاتصال</string>
+    <string name="conn_status_offline">غير متصل</string>
+    <string name="conn_status_unauthorized">مُزال</string>
+
+    <!-- Developer (debug builds only) -->
+    <string name="settings_section_developer">المطوّر</string>
+    <string name="settings_dev_use_fake_subtitle">أوقفه للاتصال بالخادم الحقيقي</string>
+    <string name="settings_dev_scenarios_title">سيناريوهات الخادم التجريبي</string>
+    <string name="settings_dev_scenarios_subtitle">تسلسلات أحداث مبرمجة للاختبار</string>
+    <string name="settings_dev_diagnostics_title">التشخيص</string>
+    <string name="settings_dev_diagnostics_subtitle">حالة المزامنة وعدادات التخزين والسجلات</string>
+
+    <!-- Fake server scenarios -->
+    <string name="scenarios_title">سيناريوهات الخادم التجريبي</string>
+    <string name="scenarios_use_fake_toggle">استخدام الخادم التجريبي</string>
+    <string name="scenarios_disabled_notice">فعّل الخادم التجريبي لتشغيل السيناريوهات المبرمجة.</string>
+    <string name="scenarios_running_label">قيد التشغيل: %1$s</string>
+    <string name="scenarios_completed_label">آخر تشغيل: %1$s</string>
+    <string name="scenarios_error_label">الحالة: %1$s</string>
+    <string name="scenarios_counts_format">المهام: %1$d · الموافقات: %2$d · الأحداث: %3$d</string>
+    <string name="scenario_busy_day">يوم مزدحم</string>
+    <string name="scenario_busy_day_desc">6 مهام بجميع الحالات و3 موافقات معلّقة (إدخال 6000 حرف و4 مواقع)</string>
+    <string name="scenario_arabic_english">عربي وإنجليزي</string>
+    <string name="scenario_arabic_english_desc">مهام ومحادثات بالعربية والإنجليزية ومختلطة مع تقرير برمجي</string>
+    <string name="scenario_big_diff">تعديل ضخم</string>
+    <string name="scenario_big_diff_desc">12 ملفاً (مضاف ومحذوف ومُعاد تسميته)، 3000 سطر، وسطر 400 حرف</string>
+    <string name="scenario_approval_storm">عاصفة موافقات</string>
+    <string name="scenario_approval_storm_desc">10 موافقات خلال 5 ثوانٍ عبر 3 مهام</string>
+    <string name="scenario_disconnects">انقطاعات</string>
+    <string name="scenario_disconnects_desc">قطع الاتصال كل 20 ثانية والاستئناف من lastSeq مع حدث مكرر</string>
+    <string name="scenario_server_revoked">إلغاء الصلاحية من الخادم</string>
+    <string name="scenario_server_revoked_desc">جميع الطلبات تعيد 401 غير مصرح</string>
+
+    <!-- Diagnostics -->
+    <string name="diagnostics_title">التشخيص</string>
+    <string name="diagnostics_copy_report">نسخ التقرير</string>
+    <string name="diagnostics_copied_msg">تم نسخ تقرير التشخيص</string>
+    <string name="diagnostics_section_connection">الخادم والجلسة</string>
+    <string name="diagnostics_section_sync">المزامنة والذاكرة المؤقتة</string>
+    <string name="diagnostics_section_push">الإشعارات والبيئة</string>
+    <string name="diagnostics_section_logs">السجلات (آخر 300 سطر)</string>
+    <string name="diagnostics_server_mode">وضع الخادم</string>
+    <string name="diagnostics_mode_fake">تجريبي</string>
+    <string name="diagnostics_mode_real">حقيقي</string>
+    <string name="diagnostics_base_url">الرابط الأساسي</string>
+    <string name="diagnostics_server_id">معرّف الخادم</string>
+    <string name="diagnostics_server_name">اسم الخادم</string>
+    <string name="diagnostics_device_id">معرّف الجهاز</string>
+    <string name="diagnostics_not_paired">غير مقترن</string>
+    <string name="diagnostics_event_stream">تدفق الأحداث</string>
+    <string name="diagnostics_last_seq">آخر تسلسل (lastSeq)</string>
+    <string name="diagnostics_cached_tasks">المهام المخزنة</string>
+    <string name="diagnostics_cached_approvals">الموافقات المخزنة</string>
+    <string name="diagnostics_cached_events">الأحداث المخزنة</string>
+    <string name="diagnostics_push_mode">وضع الإشعارات</string>
+    <string name="diagnostics_push_state">حالة وحدة الإشعارات</string>
+    <string name="diagnostics_push_off">متوقف</string>
+    <string name="diagnostics_push_registering">جارٍ التسجيل</string>
+    <string name="diagnostics_push_active">نشط (%1$s)</string>
+    <string name="diagnostics_push_failed">فشل (%1$s)</string>
+    <string name="diagnostics_app_version">إصدار التطبيق</string>
+    <string name="diagnostics_android_version">إصدار أندرويد</string>
+    <string name="diagnostics_logs_empty">لا توجد سجلات بعد.</string>
+
+    <!-- About & License -->
+    <string name="about_title">حول رفيق</string>
+    <string name="about_back_cd">رجوع</string>
+    <string name="about_tagline">عميل أندرويد لمنسّق وكلاء البرمجة المستضاف ذاتياً</string>
+    <string name="about_version_label">الإصدار %1$s</string>
+    <string name="about_privacy_note">بلا حسابات، بلا تحليلات، بلا إعلانات. سرّك الوحيد هو رمز الجهاز الناتج عن الاقتران.</string>
+    <string name="about_license_heading">رخصة المصدر المفتوح</string>
+    <string name="about_license_name">رخصة أباتشي، الإصدار 2.0 (Apache-2.0)</string>
+    <string name="about_license_body">مرخّص بموجب رخصة أباتشي، الإصدار 2.0 (\"الرخصة\")؛ لا يجوز استخدام هذا الملف إلا وفقاً لشروط الرخصة. يمكنك الحصول على نسخة من الرخصة عبر:\n\n    http://www.apache.org/licenses/LICENSE-2.0\n\nما لم يقتضِ القانون المعمول به أو يتم الاتفاق كتابياً على خلاف ذلك، يُوزّع البرنامج بموجب الرخصة \"كما هو\" دون أي ضمانات أو شروط من أي نوع، صريحة كانت أم ضمنية.</string>
+    <string name="about_github_heading">الشيفرة المصدرية</string>
+    <string name="about_github_title">مستودع GitHub</string>
+    <string name="about_github_url">https://github.com/rafiq-app/rafiq-android</string>
+    <string name="about_open_link_error">تعذّر فتح الرابط على هذا الجهاز.</string>
+    <string name="about_libraries_heading">مكتبات المصدر المفتوح</string>
+
+    <!-- Friendly error fallback -->
+    <string name="error_screen_title">حدث خطأ غير متوقع</string>
+    <string name="error_screen_body">واجه تطبيق رفيق خطأً غير متوقع وأوقف هذه الشاشة بأمان. أعد التشغيل للمتابعة.</string>
+    <string name="error_screen_restart">إعادة تشغيل التطبيق</string>
+    <string name="error_screen_copy_details">نسخ التفاصيل</string>
+    <string name="error_screen_copied">تم نسخ تفاصيل الخطأ</string>
+    <string name="error_screen_details_heading">التفاصيل التقنية</string>
+
+    <!-- Restyle & motion polish -->
+    <string name="conn_status_back_online">عاد الاتصال · المزامنة نشطة</string>
+    <string name="tasks_summary_needs_you">%1$d تنتظرك</string>
+    <string name="tasks_summary_working">%1$d تعمل</string>
+    <string name="tasks_elapsed_minutes_seconds">%1$d:%2$02d</string>
+    <string name="chat_jump_to_latest">الأحدث</string>
+    <string name="pairing_step_run">شغّل rafiq pair على حاسوبك</string>
+    <string name="pairing_step_connect">امسح رمز QR أو الصق الرابط</string>
+    <string name="pairing_step_done">متصل مع المزامنة المباشرة</string>
+    <string name="pairing_copy_command">نسخ</string>
+    <string name="pairing_command_copied">تم النسخ</string>
+    <string name="settings_reduced_motion_title">تقليل الحركة</string>
+    <string name="settings_reduced_motion_subtitle">استخدم انتقالات هادئة دون نبضات</string>
+    <string name="settings_costs_inspect_hint">اضغط أي يوم للتفاصيل</string>
+    <string name="settings_costs_selected_day">%1$s · %2$s</string>
+    <string name="settings_theme_swatch_night">ليلي</string>
+    <string name="settings_theme_swatch_day">نهاري</string>
+    <string name="settings_theme_swatch_dynamic">ديناميكي</string>
+
+    <!-- Sub-agents & File Viewer -->
+    <string name="tasks_sub_agents_one">وكيل فرعي واحد</string>
+    <string name="tasks_sub_agents_many">%1$d وكلاء فرعيين</string>
+    <string name="tasks_sub_agents_needs_you">%1$d بانتظارك</string>
+    <string name="tasks_sub_agents_expand_cd">توسيع الوكلاء الفرعيين للمهمة %1$s</string>
+    <string name="tasks_sub_agents_collapse_cd">طي الوكلاء الفرعيين للمهمة %1$s</string>
+    <string name="task_detail_parent_breadcrumb">الأصل: %1$s</string>
+    <string name="task_detail_tab_timeline">السجل</string>
+    <string name="task_detail_tab_sub_agents">الوكلاء (%1$d)</string>
+    <string name="task_detail_tab_files">الملفات (%1$d)</string>
+    <string name="task_detail_tab_files_plain">الملفات</string>
+    <string name="task_detail_sub_agents_empty">لا يوجد وكلاء فرعيون لهذه المهمة.</string>
+    <string name="task_detail_artifact_chip_cd">فتح الملف %1$s</string>
+    <string name="task_files_filter_all">الكل</string>
+    <string name="task_files_filter_docs">المستندات</string>
+    <string name="task_files_filter_code">الكود</string>
+    <string name="task_files_filter_images">الصور</string>
+    <string name="task_files_empty">لا توجد ملفات أو مخرجات بعد.</string>
+    <string name="task_files_filter_empty">لا توجد ملفات مطابقة لهذا الفلتر.</string>
+    <string name="task_files_error">تعذّر تحميل الملفات.</string>
+    <string name="task_files_retry">إعادة المحاولة</string>
+    <string name="task_files_by_agent">بواسطة %1$s</string>
+    <string name="task_diff_preview">معاينة</string>
+    <string name="task_diff_preview_cd">معاينة %1$s</string>
+
+    <string name="file_viewer_mode_rendered">منسّق</string>
+    <string name="file_viewer_mode_raw">خام</string>
+    <string name="file_viewer_copy_cd">نسخ محتوى الملف</string>
+    <string name="file_viewer_copied">تم النسخ</string>
+    <string name="file_viewer_truncated">ملف كبير، يتم عرض أول 512 كيلوبايت</string>
+    <string name="file_viewer_error">تعذّر تحميل معاينة الملف.</string>
+    <string name="file_viewer_invalid_path">مسار ملف غير صالح.</string>
+    <string name="file_viewer_binary_title">معاينة الملف الثنائي غير متاحة</string>
+    <string name="file_viewer_binary_subtitle">لا يمكن عرض هذه الصيغة مباشرة على الهاتف.</string>
+    <string name="file_viewer_oversized_title">الملف أكبر من حد المعاينة</string>
+    <string name="file_viewer_oversized_subtitle">تُتخطّى الملفات الأكبر من 5 ميجابايت حفاظاً على الذاكرة.</string>
+    <string name="file_viewer_svg_fallback">لا يمكن معاينة ملفات SVG داخل التطبيق حالياً.</string>
+    <string name="file_viewer_reset_zoom_cd">إعادة ضبط التكبير</string>
+    <string name="file_viewer_image_dimensions">%1$d × %2$d</string>
+    <string name="file_viewer_image_cd">معاينة الصورة %1$s</string>
+
+    <string name="scenario_multi_agent">وكلاء متعددون + ملفات</string>
+    <string name="scenario_multi_agent_desc">مهمة أصلية مع وكيلين فرعيين وملفات PLAN.md وSPEC.md وAuthService.kt وauth-flow.png</string>
+
+    <!-- Hybrid Chat Assistant & BYOK AI Provider -->
+    <string name="settings_ai_provider_title">مزوّد الذكاء الاصطناعي (BYOK)</string>
+    <string name="settings_ai_provider_subtitle">أضف مفتاح OpenAI أو Anthropic أو مزوّد متوافق لوضع المساعد</string>
+    <string name="ai_provider_title">مزوّد الذكاء الاصطناعي</string>
+    <string name="ai_provider_preset_label">الإعداد المسبق للمزوّد</string>
+    <string name="ai_preset_openai">OpenAI</string>
+    <string name="ai_preset_opencode_go">OpenCode Go</string>
+    <string name="ai_preset_openrouter">OpenRouter</string>
+    <string name="ai_preset_anthropic">Anthropic</string>
+    <string name="ai_preset_ollama">Ollama (محلي)</string>
+    <string name="ai_preset_custom">مخصّص</string>
+    <string name="ai_provider_base_url_label">رابط API الأساسي</string>
+    <string name="ai_provider_model_label">معرّف النموذج</string>
+    <string name="ai_provider_api_key_label">مفتاح API</string>
+    <string name="ai_provider_api_key_optional_label">مفتاح API (اختياري)</string>
+    <string name="ai_provider_toggle_key_cd">إظهار أو إخفاء مفتاح API</string>
+    <string name="ai_provider_key_privacy_note">مشفّر على هذا الهاتف عبر Android Keystore. لا يُرسل إلى خادم رفيق ولا يُسجّل في السجلات.</string>
+    <string name="ai_provider_default_mode_label">وضع الدردشة الافتراضي</string>
+    <string name="ai_provider_test_button">اختبار الاتصال</string>
+    <string name="ai_provider_test_ok">تم الاتصال: %1$s</string>
+    <string name="ai_provider_save_button">حفظ</string>
+    <string name="ai_provider_saved_msg">تم حفظ إعدادات المزوّد</string>
+    <string name="ai_provider_remove_button">إزالة المفتاح</string>
+    <string name="ai_provider_remove_dialog_title">إزالة مزوّد الذكاء الاصطناعي؟</string>
+    <string name="ai_provider_remove_dialog_body">سيؤدي ذلك إلى حذف مفتاح API وإعدادات المزوّد المحفوظة من هذا الهاتف.</string>
+
+    <string name="ai_error_unauthorized">مفتاح API غير صالح (401)</string>
+    <string name="ai_error_forbidden">الوصول مرفوض أو يتطلب خطة مدفوعة (403)</string>
+    <string name="ai_error_rate_limited">تم تجاوز حد الطلبات (429). حاول بعد قليل.</string>
+    <string name="ai_error_cleartext">يُشترط استخدام HTTPS في نسخ الإصدار.</string>
+    <string name="ai_error_invalid_url">أدخل رابط http(s) صحيحاً.</string>
+    <string name="ai_error_unreachable">تعذّر الوصول إلى مزوّد الذكاء الاصطناعي.</string>
+
+    <string name="chat_mode_coordinator">المنسّق</string>
+    <string name="chat_mode_assistant">المساعد</string>
+    <string name="assistant_clear_cd">مسح محادثة المساعد</string>
+    <string name="assistant_empty_title">مساعد رفيق</string>
+    <string name="assistant_empty_subtitle">اسأل عن المهام والوكلاء والفروقات والتكاليف. كل إجراء يتطلب تأكيدك أولاً.</string>
+    <string name="assistant_starter_needs_you">ما الذي ينتظر موافقتي؟</string>
+    <string name="assistant_starter_agents">اعرض الوكلاء المتاحين</string>
+    <string name="assistant_starter_costs">اعرض تكلفة آخر 7 أيام</string>
+    <string name="assistant_input_placeholder">اطلب من المساعد الفحص أو التنفيذ…</string>
+    <string name="assistant_stop_cd">إيقاف</string>
+    <string name="assistant_confirm_action_title">تأكيد الإجراء</string>
+    <string name="assistant_confirm_approval_title">قرار موافقة مطلوب</string>
+    <string name="assistant_approval_lock_note">يتطلب تأكيد قفل الهاتف للموافقة.</string>
+    <string name="assistant_action_confirm">تأكيد</string>
+    <string name="assistant_action_confirmed">تم التأكيد</string>
+    <string name="assistant_action_cancelled">أُلغي</string>
+
+    <string name="scheduled_tasks_title">المهام المجدولة</string>
+    <string name="scheduled_runs_on_phone">تعمل من هذا الهاتف</string>
+    <string name="scheduled_tasks_empty">لا توجد مهام مجدولة محلياً بعد.</string>
+</resources>

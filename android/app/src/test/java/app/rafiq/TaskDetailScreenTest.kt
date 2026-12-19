@@ -1,0 +1,455 @@
+package app.rafiq
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.rafiq.core.contracts.ApprovalKind
+import app.rafiq.core.contracts.ApprovalState
+import app.rafiq.core.contracts.Event
+import app.rafiq.core.contracts.EventKinds
+import app.rafiq.core.contracts.PushMode
+import app.rafiq.core.contracts.Task
+import app.rafiq.core.contracts.TaskState
+import app.rafiq.data.SyncRepository
+import app.rafiq.data.fake.FakeAgentApi
+import app.rafiq.data.fake.FakeBackendState
+import app.rafiq.data.fake.FakeEventStream
+import app.rafiq.data.local.RafiqDatabase
+import app.rafiq.data.repository.ApprovalsRepository
+import app.rafiq.data.repository.TaskEventsRepository
+import app.rafiq.data.repository.TasksRepository
+import app.rafiq.domain.AppLanguage
+import app.rafiq.domain.AppSettings
+import app.rafiq.domain.SettingsRepository
+import app.rafiq.domain.ThemePreset
+import app.rafiq.ui.components.firstStrongDirection
+import app.rafiq.ui.screens.TaskDetailScreen
+import app.rafiq.ui.screens.TaskDetailViewModel
+import app.rafiq.ui.screens.TaskTimelineMapper
+import app.rafiq.ui.screens.TimelineItem
+import app.rafiq.ui.theme.RafiqTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class TaskDetailScreenTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private lateinit var database: RafiqDatabase
+    private lateinit var backend: FakeBackendState
+    private lateinit var api: FakeAgentApi
+    private lateinit var syncRepository: SyncRepository
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, RafiqDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        backend = FakeBackendState()
+        api = FakeAgentApi(backend, Dispatchers.Unconfined)
+        val stream = FakeEventStream(backend, Dispatchers.Unconfined)
+        syncRepository = SyncRepository(
+            database = database,
+            settingsRepository = InMemorySettings(),
+            agentApi = api,
+            eventStream = stream,
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+    }
+
+    @After
+    fun tearDown() {
+        syncRepository.stop()
+        database.close()
+    }
+
+    @Test
+    fun `firstStrongDirection detects rtl and ltr across mixed arabic and english text`() {
+        assertEquals(
+            LayoutDirection.Rtl,
+            firstStrongDirection("أصلح الـ crash في MainActivity.kt"),
+        )
+        assertEquals(
+            LayoutDirection.Ltr,
+            firstStrongDirection("Fix the crash in MainActivity.kt"),
+        )
+        assertEquals(
+            LayoutDirection.Rtl,
+            firstStrongDirection("123 - تحديث الملف"),
+        )
+        assertEquals(
+            LayoutDirection.Ltr,
+            firstStrongDirection("123 - Update file"),
+        )
+    }
+
+    @Test
+    fun `timeline mapper extracts output thought plan tool_call approval and report`() {
+        val events = listOf(
+            Event(
+                seq = 1L,
+                id = "e1",
+                ts = "2026-12-17T10:00:00Z",
+                kind = EventKinds.TASK_OUTPUT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("parts", buildJsonArray {
+                        add(buildJsonObject {
+                            put("type", "thought")
+                            put("text", "Checking middleware chain first.")
+                        })
+                        add(buildJsonObject {
+                            put("type", "plan")
+                            put("steps", buildJsonArray {
+                                add(buildJsonObject {
+                                    put("title", "Inspect middleware")
+                                    put("status", "done")
+                                })
+                                add(buildJsonObject {
+                                    put("title", "Run tests")
+                                    put("status", "in_progress")
+                                })
+                            })
+                        })
+                        add(buildJsonObject {
+                            put("type", "text")
+                            put("text", "# Summary\n- Updated `auth.go`")
+                        })
+                    })
+                },
+            ),
+            Event(
+                seq = 2L,
+                id = "e2",
+                ts = "2026-12-17T10:01:00Z",
+                kind = EventKinds.TASK_TOOL_CALL,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("kind", "execute")
+                    put("title", "go test ./...")
+                    put("status", "done")
+                },
+            ),
+            Event(
+                seq = 3L,
+                id = "e3",
+                ts = "2026-12-17T10:02:00Z",
+                kind = EventKinds.TASK_REPORT,
+                taskId = "t1",
+                data = buildJsonObject {
+                    put("title", "Final Report")
+                    put("markdown", "All checks passed.")
+                },
+            ),
+        )
+
+        val mapped = TaskTimelineMapper.map(events, emptyMap(), emptyList())
+        assertTrue(mapped[0] is TimelineItem.ThinkingBlock)
+        assertTrue(mapped[1] is TimelineItem.PlanChecklist)
+        assertTrue(mapped[2] is TimelineItem.OutputMessage)
+        assertTrue(mapped[3] is TimelineItem.ToolCallRow)
+        assertEquals(ApprovalKind.EXECUTE, (mapped[3] as TimelineItem.ToolCallRow).kind)
+        assertTrue(mapped[4] is TimelineItem.ReportCard)
+    }
+
+    @Test
+    fun `task detail renders timeline items and links inline approval to approvals tab`() = runTest {
+        syncRepository.refresh()
+        backend.emitEvent(
+            kind = EventKinds.TASK_OUTPUT,
+            taskId = "task_2",
+            data = buildJsonObject {
+                put("parts", buildJsonArray {
+                    add(buildJsonObject {
+                        put("type", "thought")
+                        put("text", "Hidden reasoning trace")
+                    })
+                    add(buildJsonObject {
+                        put("type", "text")
+                        put("text", "Migration script prepared.")
+                    })
+                })
+            },
+        )
+        backend.emitEvent(
+            kind = EventKinds.TASK_TOOL_CALL,
+            taskId = "task_2",
+            data = buildJsonObject {
+                put("kind", "read")
+                put("title", "migrations/004_events_seq.sql")
+                put("status", "done")
+            },
+        )
+        backend.emitEvent(
+            kind = EventKinds.TASK_REPORT,
+            taskId = "task_2",
+            data = buildJsonObject {
+                put("title", "Migration Check")
+                put("markdown", "Ready for approval.")
+            },
+        )
+
+        var openedDiffTaskId: String? = null
+        var openedApprovals = false
+        val vm = TaskDetailViewModel(
+            taskId = "task_2",
+            tasksRepository = TasksRepository(database.taskDao()),
+            taskEventsRepository = TaskEventsRepository(database.eventDao(), Dispatchers.Unconfined),
+            approvalsRepository = ApprovalsRepository(database.approvalDao()),
+            agentApi = api,
+            syncRepository = syncRepository,
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+
+        composeTestRule.setContent {
+            RafiqTheme {
+                TaskDetailScreen(
+                    viewModel = vm,
+                    onBack = {},
+                    onOpenDiff = { openedDiffTaskId = it },
+                    onOpenApprovals = { openedApprovals = true },
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("timeline_report_8"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+
+        // Needs you actions visible
+        composeTestRule.onNodeWithTag("task_detail_view_changes_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_detail_reply_action_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_detail_mark_done_button").assertIsDisplayed()
+
+        // Thinking is collapsed until clicked
+        composeTestRule.onNodeWithTag("task_detail_timeline")
+            .performScrollToNode(hasTestTag("timeline_thinking_6"))
+        composeTestRule.onNodeWithText("Hidden reasoning trace").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Thinking").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Hidden reasoning trace").assertIsDisplayed()
+
+        // Inline approval links to Approvals tab
+        composeTestRule.onNodeWithTag("task_detail_timeline")
+            .performScrollToNode(hasTestTag("timeline_approval_appr_1"))
+        composeTestRule.onNodeWithTag("timeline_approval_appr_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("timeline_approval_appr_1").performClick()
+        assertTrue(openedApprovals)
+
+        // View changes triggers diff navigation
+        composeTestRule.onNodeWithTag("task_detail_view_changes_button").performClick()
+        assertEquals("task_2", openedDiffTaskId)
+    }
+
+    @Test
+    fun `working task shows cancel confirmation and cancels task`() = runTest {
+        syncRepository.refresh()
+        val vm = TaskDetailViewModel(
+            taskId = "task_1",
+            tasksRepository = TasksRepository(database.taskDao()),
+            taskEventsRepository = TaskEventsRepository(database.eventDao(), Dispatchers.Unconfined),
+            approvalsRepository = ApprovalsRepository(database.approvalDao()),
+            agentApi = api,
+            syncRepository = syncRepository,
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+
+        composeTestRule.setContent {
+            RafiqTheme {
+                TaskDetailScreen(
+                    viewModel = vm,
+                    onBack = {},
+                    onOpenDiff = {},
+                    onOpenApprovals = {},
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("task_detail_cancel_button"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithTag("task_detail_cancel_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("task_detail_cancel_confirm").performClick()
+
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("task_detail_cancel_button"))
+                .fetchSemanticsNodes()
+                .isEmpty()
+        }
+        assertEquals(TaskState.CANCELLED, api.task("task_1").state)
+    }
+
+    @Test
+    fun `reply shows pending bubble until next event arrives`() = runTest {
+        syncRepository.refresh()
+        val releaseSend = CompletableDeferred<Unit>()
+        val gatingApi = object : app.rafiq.core.contracts.AgentApi by api {
+            override suspend fun sendToTask(taskId: String, text: String) {
+                releaseSend.await()
+                api.sendToTask(taskId, text)
+            }
+        }
+        val vm = TaskDetailViewModel(
+            taskId = "task_3",
+            tasksRepository = TasksRepository(database.taskDao()),
+            taskEventsRepository = TaskEventsRepository(database.eventDao(), Dispatchers.Unconfined),
+            approvalsRepository = ApprovalsRepository(database.approvalDao()),
+            agentApi = gatingApi,
+            syncRepository = syncRepository,
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+
+        composeTestRule.setContent {
+            RafiqTheme {
+                TaskDetailScreen(
+                    viewModel = vm,
+                    onBack = {},
+                    onOpenDiff = {},
+                    onOpenApprovals = {},
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("task_detail_reply_input"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithTag("task_detail_reply_input").performTextInput("Please verify headers")
+        composeTestRule.onNodeWithTag("task_detail_send_button").performClick()
+
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("timeline_pending_reply"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("timeline_pending_reply").assertIsDisplayed()
+
+        // Release send -> next event arrives and clears pending bubble
+        releaseSend.complete(Unit)
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("timeline_pending_reply"))
+                .fetchSemanticsNodes()
+                .isEmpty()
+        }
+        composeTestRule.onNodeWithText("Please verify headers").assertIsDisplayed()
+    }
+
+    @Test
+    fun `blocked task displays blocked reason banner`() = runTest {
+        backend.clearAll()
+        backend.upsertTaskAndEmit(
+            Task(
+                id = "blocked_1",
+                title = "Deploy staging",
+                state = TaskState.BLOCKED,
+                agent = "dsh",
+                repo = "~/projects/rafiq-ops",
+                createdAt = "2026-12-17T08:00:00Z",
+                updatedAt = "2026-12-17T08:30:00Z",
+                needsYouReason = "Missing staging deploy lock",
+            ),
+            EventKinds.TASK_CREATED,
+        )
+        syncRepository.refresh()
+
+        val vm = TaskDetailViewModel(
+            taskId = "blocked_1",
+            tasksRepository = TasksRepository(database.taskDao()),
+            taskEventsRepository = TaskEventsRepository(database.eventDao(), Dispatchers.Unconfined),
+            approvalsRepository = ApprovalsRepository(database.approvalDao()),
+            agentApi = api,
+            syncRepository = syncRepository,
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+
+        composeTestRule.setContent {
+            RafiqTheme {
+                TaskDetailScreen(
+                    viewModel = vm,
+                    onBack = {},
+                    onOpenDiff = {},
+                    onOpenApprovals = {},
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("task_detail_blocked_reason"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Missing staging deploy lock").assertIsDisplayed()
+    }
+
+    private class InMemorySettings : SettingsRepository {
+        private val flow = MutableStateFlow(AppSettings())
+        override val settings: Flow<AppSettings> = flow.asStateFlow()
+        override suspend fun getLastSeq(): Long = flow.value.lastSeq
+        override suspend fun setLastSeq(seq: Long) {
+            flow.value = flow.value.copy(lastSeq = seq)
+        }
+        override suspend fun setThemePreset(preset: ThemePreset) {
+            flow.value = flow.value.copy(themePreset = preset)
+        }
+        override suspend fun syncLanguageFromSystem(language: AppLanguage) {
+            flow.value = flow.value.copy(language = language)
+        }
+        override suspend fun setPushMode(mode: PushMode) {
+            flow.value = flow.value.copy(pushMode = mode)
+        }
+        override suspend fun setUseFakeServer(enabled: Boolean) {
+            flow.value = flow.value.copy(useFakeServer = enabled)
+        }
+        override suspend fun setConfirmBeforeApprove(confirm: Boolean) {
+            flow.value = flow.value.copy(confirmBeforeApprove = confirm)
+        }
+    }
+}

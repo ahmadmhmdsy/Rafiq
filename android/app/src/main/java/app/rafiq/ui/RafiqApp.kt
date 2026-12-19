@@ -1,0 +1,614 @@
+package app.rafiq.ui
+
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import app.rafiq.BuildConfig
+import app.rafiq.R
+import app.rafiq.core.contracts.ConnState
+import app.rafiq.di.AppContainer
+import app.rafiq.ui.navigation.RafiqRoute
+import app.rafiq.ui.screens.AboutScreen
+import app.rafiq.ui.screens.AiProviderSettingsScreen
+import app.rafiq.ui.screens.AiProviderSettingsViewModel
+import app.rafiq.ui.screens.ApprovalsScreen
+import app.rafiq.ui.screens.ApprovalsViewModel
+import app.rafiq.ui.screens.AssistantViewModel
+import app.rafiq.ui.screens.ChatScreen
+import app.rafiq.ui.screens.ChatViewModel
+import app.rafiq.ui.screens.DiagnosticsScreen
+import app.rafiq.ui.screens.DiagnosticsViewModel
+import app.rafiq.ui.screens.EmptyTabPlaceholder
+import app.rafiq.ui.screens.FakeScenariosScreen
+import app.rafiq.ui.screens.FakeScenariosViewModel
+import app.rafiq.ui.screens.PairingScreen
+import app.rafiq.ui.screens.PairingViewModel
+import app.rafiq.ui.screens.SettingsScreen
+import app.rafiq.ui.screens.SettingsViewModel
+import app.rafiq.ui.screens.TaskDetailScreen
+import app.rafiq.ui.screens.TaskDetailViewModel
+import app.rafiq.ui.screens.TaskDiffScreen
+import app.rafiq.ui.screens.TaskDiffViewModel
+import app.rafiq.ui.screens.TaskFileViewerScreen
+import app.rafiq.ui.screens.TaskFileViewerViewModel
+import app.rafiq.ui.screens.TasksScreen
+import app.rafiq.ui.screens.TasksViewModel
+import app.rafiq.ui.components.rafiqAtmosphereWash
+import app.rafiq.ui.theme.LocalReducedMotion
+import app.rafiq.ui.theme.RafiqMotionTokens
+import app.rafiq.ui.theme.RafiqTheme
+import app.rafiq.ui.theme.RafiqWindowSize
+import app.rafiq.ui.theme.rafiqWindowSizeFor
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RafiqApp(container: AppContainer) {
+    val settingsViewModel: SettingsViewModel = viewModel(
+        factory = SettingsViewModel.factory(
+            settingsRepository = container.settingsRepository,
+            sessionMonitor = container.sessionMonitor,
+            syncRepository = container.syncRepository,
+            agentApi = container.agentApi,
+            pushController = container.pushController,
+            aiProviderStore = container.aiProviderStore,
+        ),
+    )
+    val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val pendingApprovalsCount by remember(container) {
+        container.approvalsRepository.observePending().map { it.size }
+    }.collectAsStateWithLifecycle(initialValue = 0)
+    val connState by container.eventStream.state.collectAsStateWithLifecycle()
+    val sessionInitialized by container.sessionMonitor.initialized.collectAsStateWithLifecycle()
+    val isUnauthorized by container.sessionMonitor.isUnauthorized.collectAsStateWithLifecycle()
+    var isPaired by remember { mutableStateOf<Boolean?>(null) }
+
+    LaunchedEffect(container) {
+        val loaded = container.sessionMonitor.load()
+        if (isPaired == null) {
+            isPaired = loaded != null
+        }
+    }
+
+    var previousConnState by remember { mutableStateOf<ConnState?>(null) }
+    var showBackOnlineToast by remember { mutableStateOf(false) }
+
+    LaunchedEffect(connState) {
+        if (connState == ConnState.UNAUTHORIZED) {
+            container.sessionMonitor.reportUnauthorized()
+        }
+        val prev = previousConnState
+        if (prev != null &&
+            (prev == ConnState.DISCONNECTED || prev == ConnState.CONNECTING) &&
+            connState == ConnState.CONNECTED
+        ) {
+            showBackOnlineToast = true
+        }
+        previousConnState = connState
+    }
+
+    LaunchedEffect(showBackOnlineToast) {
+        if (showBackOnlineToast) {
+            delay(RafiqMotionTokens.RECONNECT_TOAST_MS)
+            showBackOnlineToast = false
+        }
+    }
+
+    RafiqTheme(
+        preset = settingsUiState.appSettings.themePreset,
+        reducedMotion = settingsUiState.appSettings.reducedMotion,
+    ) {
+        val tokens = RafiqTheme.tokens
+        val reducedMotion = LocalReducedMotion.current
+        val paired = isPaired
+        if (!sessionInitialized || paired == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(tokens.background),
+            )
+            return@RafiqTheme
+        }
+
+        if (!paired) {
+            val pairingViewModel: PairingViewModel = viewModel(
+                key = "root_pairing",
+                factory = PairingViewModel.factory(
+                    parser = container.pairingLinkParser,
+                    pairingScanner = container.pairingScanner,
+                    agentApi = container.agentApi,
+                    sessionStore = container.sessionStore,
+                    syncRepository = container.syncRepository,
+                    settingsRepository = container.settingsRepository,
+                ),
+            )
+            PairingScreen(
+                viewModel = pairingViewModel,
+                canNavigateBack = false,
+                onBack = {},
+                onPaired = { isPaired = true },
+            )
+            return@RafiqTheme
+        }
+
+        val navController = rememberNavController()
+        val backStackEntry by navController.currentBackStackEntryAsState()
+        val currentDestination = backStackEntry?.destination
+        val activeTab = TopLevelTabs.firstOrNull { tab ->
+            currentDestination?.hasRoute(tab.route::class) == true
+        }
+        val isOnPairing = currentDestination?.hasRoute(RafiqRoute.Pairing::class) == true
+        val showChrome = activeTab != null
+        var expandedSelectedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+
+        val onSelectTab: (TopLevelTab) -> Unit = { tab ->
+            navController.navigate(tab.route) {
+                popUpTo<RafiqRoute.Tasks> {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val windowSize = rafiqWindowSizeFor(maxWidth)
+            val useRail = windowSize != RafiqWindowSize.COMPACT
+            val useListDetail = windowSize == RafiqWindowSize.EXPANDED
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (showChrome && useRail) {
+                    RafiqNavigationRail(
+                        currentDestination = currentDestination,
+                        pendingApprovalsCount = pendingApprovalsCount,
+                        onSelectTab = onSelectTab,
+                    )
+                }
+
+                Scaffold(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag("rafiq_root_scaffold"),
+                    containerColor = tokens.background,
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    topBar = {
+                        if (showChrome) {
+                            TopAppBar(
+                                title = {
+                                    Crossfade(
+                                        targetState = activeTab!!.headerRes,
+                                        animationSpec = tween(160),
+                                        label = "top_bar_title",
+                                    ) { headerRes ->
+                                        Text(
+                                            text = stringResource(headerRes),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = tokens.text,
+                                        )
+                                    }
+                                },
+                                actions = {
+                                    ConnectionStatusPill(connState = connState)
+                                },
+                                colors = TopAppBarDefaults.topAppBarColors(
+                                    containerColor = tokens.background,
+                                    titleContentColor = tokens.text,
+                                ),
+                            )
+                        }
+                    },
+                    bottomBar = {
+                        if (showChrome && !useRail) {
+                            RafiqBottomBar(
+                                currentDestination = currentDestination,
+                                pendingApprovalsCount = pendingApprovalsCount,
+                                onSelectTab = onSelectTab,
+                            )
+                        }
+                    },
+                ) { innerPadding ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .rafiqAtmosphereWash(tokens.atmosphereGlow)
+                            .padding(innerPadding),
+                    ) {
+                        if (isUnauthorized && !isOnPairing) {
+                            UnauthorizedBanner(
+                                onPairAgain = {
+                                    navController.navigate(RafiqRoute.Pairing(canNavigateBack = true)) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                            )
+                        }
+
+                        Box(modifier = Modifier.weight(1f)) {
+                            val fadeMs = if (reducedMotion) 0 else RafiqMotionTokens.STANDARD_FADE_MS
+                            val exitMs = if (reducedMotion) 0 else RafiqMotionTokens.EXIT_FADE_MS
+                            val slideMs = if (reducedMotion) 0 else RafiqMotionTokens.PUSH_SLIDE_MS
+                            NavHost(
+                                navController = navController,
+                                startDestination = RafiqRoute.Tasks,
+                                enterTransition = {
+                                    if (reducedMotion) {
+                                        fadeIn(tween(0))
+                                    } else {
+                                        slideIntoContainer(
+                                            towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                            animationSpec = tween(slideMs),
+                                            initialOffset = { it / 6 },
+                                        ) + fadeIn(tween(fadeMs))
+                                    }
+                                },
+                                exitTransition = { fadeOut(tween(exitMs)) },
+                                popEnterTransition = { fadeIn(tween(fadeMs)) },
+                                popExitTransition = {
+                                    if (reducedMotion) {
+                                        fadeOut(tween(0))
+                                    } else {
+                                        slideOutOfContainer(
+                                            towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                            animationSpec = tween(slideMs),
+                                            targetOffset = { it / 6 },
+                                        ) + fadeOut(tween(exitMs))
+                                    }
+                                },
+                            ) {
+                                composable<RafiqRoute.Pairing> { entry ->
+                                    val args = entry.toRoute<RafiqRoute.Pairing>()
+                                    val pairingViewModel: PairingViewModel = viewModel(
+                                        factory = PairingViewModel.factory(
+                                            parser = container.pairingLinkParser,
+                                            pairingScanner = container.pairingScanner,
+                                            agentApi = container.agentApi,
+                                            sessionStore = container.sessionStore,
+                                            syncRepository = container.syncRepository,
+                                            settingsRepository = container.settingsRepository,
+                                        ),
+                                    )
+                                    PairingScreen(
+                                        viewModel = pairingViewModel,
+                                        canNavigateBack = args.canNavigateBack,
+                                        onBack = { navController.popBackStack() },
+                                        onPaired = {
+                                            navController.navigate(RafiqRoute.Tasks) {
+                                                popUpTo<RafiqRoute.Tasks> { inclusive = true }
+                                                launchSingleTop = true
+                                            }
+                                        },
+                                    )
+                                }
+                                composable<RafiqRoute.Tasks> {
+                                    val tasksViewModel: TasksViewModel = viewModel(
+                                        factory = TasksViewModel.factory(
+                                            tasksRepository = container.tasksRepository,
+                                            approvalsRepository = container.approvalsRepository,
+                                            syncRepository = container.syncRepository,
+                                            agentApi = container.agentApi,
+                                        ),
+                                    )
+                                    if (useListDetail) {
+                                        Row(modifier = Modifier.fillMaxSize()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(0.44f)
+                                                    .fillMaxHeight(),
+                                            ) {
+                                                TasksScreen(
+                                                    viewModel = tasksViewModel,
+                                                    selectedTaskId = expandedSelectedTaskId,
+                                                    onTaskClick = { taskId ->
+                                                        expandedSelectedTaskId = taskId
+                                                    },
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(1.dp)
+                                                    .fillMaxHeight()
+                                                    .background(tokens.border),
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(0.56f)
+                                                    .fillMaxHeight(),
+                                            ) {
+                                                val selectedId = expandedSelectedTaskId
+                                                if (selectedId != null) {
+                                                    val detailVm: TaskDetailViewModel = viewModel(
+                                                        key = "pane_task_detail_$selectedId",
+                                                        factory = TaskDetailViewModel.factory(
+                                                            taskId = selectedId,
+                                                            tasksRepository = container.tasksRepository,
+                                                            taskEventsRepository = container.taskEventsRepository,
+                                                            approvalsRepository = container.approvalsRepository,
+                                                            agentApi = container.agentApi,
+                                                            syncRepository = container.syncRepository,
+                                                            settingsRepository = container.settingsRepository,
+                                                        ),
+                                                    )
+                                                    TaskDetailScreen(
+                                                        viewModel = detailVm,
+                                                        onBack = { expandedSelectedTaskId = null },
+                                                        onOpenDiff = { taskId ->
+                                                            navController.navigate(RafiqRoute.TaskDiff(taskId))
+                                                        },
+                                                        onOpenApprovals = {
+                                                            navController.navigate(RafiqRoute.Approvals) {
+                                                                popUpTo<RafiqRoute.Tasks> { saveState = true }
+                                                                launchSingleTop = true
+                                                                restoreState = true
+                                                            }
+                                                        },
+                                                        onOpenTask = { taskId ->
+                                                            expandedSelectedTaskId = taskId
+                                                        },
+                                                        onOpenFile = { taskId, path ->
+                                                            navController.navigate(RafiqRoute.TaskFile(taskId, path))
+                                                        },
+                                                    )
+                                                } else {
+                                                    EmptyTabPlaceholder(
+                                                        icon = Icons.Outlined.Terminal,
+                                                        title = stringResource(R.string.tasks_title),
+                                                        subtitle = stringResource(R.string.tasks_select_prompt),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        TasksScreen(
+                                            viewModel = tasksViewModel,
+                                            onTaskClick = { taskId ->
+                                                navController.navigate(RafiqRoute.TaskDetail(taskId))
+                                            },
+                                        )
+                                    }
+                                }
+                                composable<RafiqRoute.TaskDetail> { entry ->
+                                    val args = entry.toRoute<RafiqRoute.TaskDetail>()
+                                    val focusReplyRequest by entry.savedStateHandle
+                                        .getStateFlow("focus_reply", false)
+                                        .collectAsStateWithLifecycle()
+                                    val detailViewModel: TaskDetailViewModel = viewModel(
+                                        key = "task_detail_${args.taskId}",
+                                        factory = TaskDetailViewModel.factory(
+                                            taskId = args.taskId,
+                                            tasksRepository = container.tasksRepository,
+                                            taskEventsRepository = container.taskEventsRepository,
+                                            approvalsRepository = container.approvalsRepository,
+                                            agentApi = container.agentApi,
+                                            syncRepository = container.syncRepository,
+                                            settingsRepository = container.settingsRepository,
+                                        ),
+                                    )
+                                    TaskDetailScreen(
+                                        viewModel = detailViewModel,
+                                        onBack = { navController.popBackStack() },
+                                        onOpenDiff = { taskId ->
+                                            navController.navigate(RafiqRoute.TaskDiff(taskId))
+                                        },
+                                        onOpenApprovals = {
+                                            navController.navigate(RafiqRoute.Approvals) {
+                                                popUpTo<RafiqRoute.Tasks> { saveState = true }
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
+                                        },
+                                        focusReplyRequest = focusReplyRequest,
+                                        onFocusReplyHandled = {
+                                            entry.savedStateHandle["focus_reply"] = false
+                                        },
+                                        onOpenTask = { taskId ->
+                                            navController.navigate(RafiqRoute.TaskDetail(taskId))
+                                        },
+                                        onOpenFile = { taskId, path ->
+                                            navController.navigate(RafiqRoute.TaskFile(taskId, path))
+                                        },
+                                    )
+                                }
+                                composable<RafiqRoute.TaskDiff> { entry ->
+                                    val args = entry.toRoute<RafiqRoute.TaskDiff>()
+                                    val diffViewModel: TaskDiffViewModel = viewModel(
+                                        key = "task_diff_${args.taskId}",
+                                        factory = TaskDiffViewModel.factory(
+                                            taskId = args.taskId,
+                                            agentApi = container.agentApi,
+                                            syncRepository = container.syncRepository,
+                                        ),
+                                    )
+                                    TaskDiffScreen(
+                                        viewModel = diffViewModel,
+                                        onBack = { navController.popBackStack() },
+                                        onReply = {
+                                            navController.previousBackStackEntry
+                                                ?.savedStateHandle
+                                                ?.set("focus_reply", true)
+                                            navController.popBackStack()
+                                        },
+                                        onMarkedDone = { navController.popBackStack() },
+                                        onPreviewFile = { path ->
+                                            navController.navigate(RafiqRoute.TaskFile(args.taskId, path))
+                                        },
+                                    )
+                                }
+                                composable<RafiqRoute.TaskFile> { entry ->
+                                    val args = entry.toRoute<RafiqRoute.TaskFile>()
+                                    val fileViewerViewModel: TaskFileViewerViewModel = viewModel(
+                                        key = "task_file_${args.taskId}_${args.path}",
+                                        factory = TaskFileViewerViewModel.factory(
+                                            taskId = args.taskId,
+                                            path = args.path,
+                                            agentApi = container.agentApi,
+                                        ),
+                                    )
+                                    TaskFileViewerScreen(
+                                        viewModel = fileViewerViewModel,
+                                        onBack = { navController.popBackStack() },
+                                    )
+                                }
+                                composable<RafiqRoute.Approvals> {
+                                    val approvalsViewModel: ApprovalsViewModel = viewModel(
+                                        factory = ApprovalsViewModel.factory(
+                                            approvalsRepository = container.approvalsRepository,
+                                            tasksRepository = container.tasksRepository,
+                                            settingsRepository = container.settingsRepository,
+                                            agentApi = container.agentApi,
+                                            syncRepository = container.syncRepository,
+                                        ),
+                                    )
+                                    ApprovalsScreen(viewModel = approvalsViewModel)
+                                }
+                                composable<RafiqRoute.Chat> {
+                                    val chatViewModel: ChatViewModel = viewModel(
+                                        factory = ChatViewModel.factory(
+                                            chatRepository = container.chatRepository,
+                                            tasksRepository = container.tasksRepository,
+                                            agentApi = container.agentApi,
+                                            syncRepository = container.syncRepository,
+                                        ),
+                                    )
+                                    val assistantViewModel: AssistantViewModel = viewModel(
+                                        factory = AssistantViewModel.factory(
+                                            dao = container.database.assistantMessageDao(),
+                                            providerStore = container.aiProviderStore,
+                                            settingsRepository = container.settingsRepository,
+                                            llmClient = container.llmClient,
+                                            toolRegistry = container.appToolRegistry,
+                                        ),
+                                    )
+                                    ChatScreen(
+                                        viewModel = chatViewModel,
+                                        assistantViewModel = assistantViewModel,
+                                        onOpenTask = { taskId ->
+                                            navController.navigate(RafiqRoute.TaskDetail(taskId))
+                                        },
+                                    )
+                                }
+                                composable<RafiqRoute.Settings> {
+                                    SettingsScreen(
+                                        viewModel = settingsViewModel,
+                                        onPairAgain = {
+                                            navController.navigate(RafiqRoute.Pairing(canNavigateBack = true))
+                                        },
+                                        onServerForgotten = {
+                                            expandedSelectedTaskId = null
+                                            isPaired = false
+                                        },
+                                        onOpenAbout = { navController.navigate(RafiqRoute.About) },
+                                        onOpenFakeScenarios = { navController.navigate(RafiqRoute.FakeScenarios) },
+                                        onOpenDiagnostics = { navController.navigate(RafiqRoute.Diagnostics) },
+                                        onOpenAiProvider = { navController.navigate(RafiqRoute.AiProviderSettings) },
+                                    )
+                                }
+                                composable<RafiqRoute.AiProviderSettings> {
+                                    val aiProviderViewModel: AiProviderSettingsViewModel = viewModel(
+                                        factory = AiProviderSettingsViewModel.factory(
+                                            store = container.aiProviderStore,
+                                            llmClient = container.llmClient,
+                                            taskScheduler = container.taskScheduler,
+                                        ),
+                                    )
+                                    AiProviderSettingsScreen(
+                                        viewModel = aiProviderViewModel,
+                                        onBack = { navController.popBackStack() },
+                                        onOpenTask = { taskId ->
+                                            navController.navigate(RafiqRoute.TaskDetail(taskId))
+                                        },
+                                    )
+                                }
+                                composable<RafiqRoute.About> {
+                                    AboutScreen(
+                                        onBack = { navController.popBackStack() },
+                                    )
+                                }
+                                if (BuildConfig.DEBUG) {
+                                    composable<RafiqRoute.FakeScenarios> {
+                                        val scenariosViewModel: FakeScenariosViewModel = viewModel(
+                                            factory = FakeScenariosViewModel.factory(
+                                                settingsRepository = container.settingsRepository,
+                                                scenarioRunner = container.fakeScenarioRunner,
+                                                database = container.database,
+                                            ),
+                                        )
+                                        FakeScenariosScreen(
+                                            viewModel = scenariosViewModel,
+                                            onBack = { navController.popBackStack() },
+                                        )
+                                    }
+                                    composable<RafiqRoute.Diagnostics> {
+                                        val diagnosticsViewModel: DiagnosticsViewModel = viewModel(
+                                            factory = DiagnosticsViewModel.factory(
+                                                settingsRepository = container.settingsRepository,
+                                                sessionStore = container.sessionStore,
+                                                eventStream = container.eventStream,
+                                                pushController = container.pushController,
+                                                database = container.database,
+                                                rafiqLog = container.rafiqLog,
+                                                fakeBackend = container.fakeBackend,
+                                            ),
+                                        )
+                                        DiagnosticsScreen(
+                                            viewModel = diagnosticsViewModel,
+                                            onBack = { navController.popBackStack() },
+                                        )
+                                    }
+                                }
+                            }
+                            BackOnlineToast(
+                                visible = showBackOnlineToast && !isOnPairing,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

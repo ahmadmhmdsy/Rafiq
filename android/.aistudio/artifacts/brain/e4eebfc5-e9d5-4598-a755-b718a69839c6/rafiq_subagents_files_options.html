@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Rafiq — Sub-Agents & File Viewer Options</title>
+<style>
+  :root {
+    --bg: #0F1416;
+    --bg-outer: #090C0E;
+    --surface: #172024;
+    --elevated: #1E292E;
+    --border: #2B3940;
+    --border-strong: #5E7580;
+    --primary: #3DDC97;
+    --on-primary: #00201A;
+    --primary-container: #0D3829;
+    --on-primary-container: #9DF4C9;
+    --warning: #F2B84B;
+    --warning-container: #2B2210;
+    --on-warning-container: #F6C96E;
+    --danger: #F2685B;
+    --danger-container: rgba(242, 104, 91, 0.14);
+    --text: #E6EDF0;
+    --muted: #8FA3AB;
+    --syn-kw: #7CC7FF;
+    --syn-str: #9DF4C9;
+    --syn-num: #F6C96E;
+    --syn-com: #7A949E;
+    --glow: rgba(61, 220, 151, 0.10);
+    --sheen: rgba(255, 255, 255, 0.06);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Arabic", sans-serif;
+  }
+
+  [data-theme="day"] {
+    --bg: #F7F8F6;
+    --bg-outer: #E7EBE7;
+    --surface: #FFFFFF;
+    --elevated: #EEF1EE;
+    --border: #D5DDD9;
+    --border-strong: #7B8C85;
+    --primary: #0B7A55;
+    --on-primary: #FFFFFF;
+    --primary-container: #D4F3E5;
+    --on-primary-container: #053826;
+    --warning: #8A5500;
+    --warning-container: #FFF3DC;
+    --on-warning-container: #5E3A00;
+    --danger: #B3261E;
+    --danger-container: rgba(179, 38, 30, 0.10);
+    --text: #1A1F21;
+    --muted: #56656B;
+    --syn-kw: #0B5394;
+    --syn-str: #0B7A55;
+    --syn-num: #8A5500;
+    --syn-com: #6A7A80;
+    --glow: rgba(11, 122, 85, 0.07);
+    --sheen: rgba(255, 255, 255, 0.85);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg-outer);
+    color: var(--text);
+    line-height: 1.45;
+    transition: background 0.25s ease, color 0.25s ease;
+  }
+
+  header.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--primary);
+    box-shadow: 0 0 12px var(--primary);
+  }
+  .brand h1 {
+    font-size: 16px;
+    margin: 0;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .brand p {
+    font-size: 12px;
+    margin: 0;
+    color: var(--muted);
+  }
+
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  button.pill {
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    background: var(--elevated);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 7px 13px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  button.pill:hover { border-color: var(--primary); }
+  button.pill.active {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    border-color: var(--primary);
+  }
+
+  main {
+    max-width: 1260px;
+    margin: 0 auto;
+    padding: 24px 20px 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+  }
+
+  section.block {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 22px;
+    box-shadow: inset 0 1px 0 var(--sheen);
+  }
+
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .section-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--primary);
+    margin-bottom: 4px;
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: 20px;
+    letter-spacing: -0.02em;
+  }
+  .section-head p {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+    max-width: 680px;
+  }
+
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+  @media (max-width: 1020px) {
+    .grid-3 { grid-template-columns: 1fr; }
+  }
+
+  .option-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 14px;
+    background: color-mix(in srgb, var(--bg) 55%, var(--surface));
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .option-col.chosen {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 28%, transparent);
+  }
+
+  .opt-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .opt-title {
+    font-weight: 700;
+    font-size: 14px;
+    margin: 0;
+  }
+  .opt-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    white-space: nowrap;
+  }
+  .opt-desc {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .pick-btn {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+    background: var(--elevated);
+    color: var(--text);
+    transition: all 0.16s ease;
+  }
+  .pick-btn:hover { border-color: var(--primary); }
+  .option-col.chosen .pick-btn {
+    background: var(--primary);
+    color: var(--on-primary);
+    border-color: var(--primary);
+  }
+
+  /* Phone frame */
+  .phone {
+    background: var(--bg);
+    background-image: radial-gradient(circle at 50% 0%, var(--glow), transparent 60%);
+    border: 2px solid var(--border);
+    border-radius: 26px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 460px;
+    font-size: 12px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+  }
+
+  .phone-status {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 16px 4px;
+    font-size: 10px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+
+  .phone-topbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    font-weight: 700;
+    font-size: 13px;
+  }
+  .phone-topbar .sub {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--muted);
+    display: block;
+  }
+
+  .phone-body {
+    flex: 1;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: auto;
+  }
+
+  .card {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 11px;
+    box-shadow: inset 0 1px 0 var(--sheen);
+  }
+  .card.stripe-primary { border-inline-start: 3.5px solid var(--primary); }
+  .card.stripe-warn { border-inline-start: 3.5px solid var(--warning); }
+  .card.stripe-muted { border-inline-start: 3.5px solid var(--border-strong); }
+  .card.clickable { cursor: pointer; transition: transform 0.14s ease, border-color 0.16s ease; }
+  .card.clickable:hover { border-color: var(--primary); transform: translateY(-1px); }
+
+  .row { display: flex; align-items: center; gap: 6px; }
+  .between { justify-content: space-between; }
+  .wrap { flex-wrap: wrap; }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .dot.working {
+    background: var(--primary);
+    animation: pulse 1.3s ease-in-out infinite;
+  }
+  .dot.warn { background: var(--warning); }
+  .dot.done { background: var(--muted); }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--elevated);
+    color: var(--muted);
+    border: 1px solid transparent;
+  }
+  .chip.primary {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+  }
+  .chip.warn {
+    background: var(--warning-container);
+    color: var(--on-warning-container);
+  }
+  .chip.mono { font-family: var(--mono); direction: ltr; unicode-bidi: isolate; }
+  .chip.tap { cursor: pointer; border-color: var(--border); }
+  .chip.tap.active {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    border-color: var(--primary);
+  }
+
+  .seg-tabs {
+    display: flex;
+    background: var(--elevated);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 3px;
+  }
+  .seg-tab {
+    flex: 1;
+    text-align: center;
+    padding: 5px 6px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    font-family: inherit;
+    transition: all 0.16s ease;
+  }
+  .seg-tab.active {
+    background: var(--surface);
+    color: var(--primary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  }
+
+  .bubble {
+    border-radius: 12px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+    max-width: 92%;
+    line-height: 1.4;
+  }
+  .bubble.agent {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    align-self: flex-start;
+  }
+  .bubble.user {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+    align-self: flex-end;
+  }
+
+  .composer {
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .composer-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .composer-input {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 7px 10px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .send-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    border: none;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 700;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+
+  .bottom-nav {
+    display: flex;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    padding: 6px 4px;
+  }
+  .nav-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 9.5px;
+    color: var(--muted);
+    padding: 3px 0;
+    cursor: pointer;
+    border-radius: 8px;
+  }
+  .nav-item.active {
+    color: var(--primary);
+    font-weight: 700;
+  }
+  .nav-pill {
+    padding: 2px 10px;
+    border-radius: 999px;
+  }
+  .nav-item.active .nav-pill {
+    background: var(--primary-container);
+  }
+
+  .tree-line {
+    border-inline-start: 2px solid var(--border);
+    margin-inline-start: 14px;
+    padding-inline-start: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  /* Viewer section */
+  .viewer-shell {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 860px) {
+    .viewer-shell { grid-template-columns: 1fr; }
+  }
+
+  .code-box {
+    direction: ltr;
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    line-height: 1.55;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 0;
+    overflow-x: auto;
+  }
+  .code-line {
+    display: flex;
+    padding: 0 10px;
+    white-space: pre;
+  }
+  .code-ln {
+    width: 24px;
+    color: var(--muted);
+    user-select: none;
+    text-align: right;
+    padding-inline-end: 10px;
+    opacity: 0.7;
+  }
+  .kw { color: var(--syn-kw); font-weight: 600; }
+  .str { color: var(--syn-str); }
+  .num { color: var(--syn-num); }
+  .com { color: var(--syn-com); font-style: italic; }
+
+  .md-preview h4 { margin: 2px 0 4px; font-size: 13px; color: var(--text); }
+  .md-preview p { margin: 0 0 6px; font-size: 11.5px; color: var(--text); }
+  .md-preview ul { margin: 0 0 6px; padding-inline-start: 16px; font-size: 11.5px; }
+  .md-preview li { margin-bottom: 3px; }
+  .md-preview code {
+    font-family: var(--mono);
+    font-size: 10px;
+    background: var(--elevated);
+    padding: 1px 4px;
+    border-radius: 4px;
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  .pros-cons {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .pros-cons li b { color: var(--text); }
+
+  .summary-bar {
+    position: sticky;
+    bottom: 12px;
+    background: var(--surface);
+    border: 1px solid var(--primary);
+    border-radius: 16px;
+    padding: 14px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+  .summary-text {
+    font-size: 13px;
+  }
+  .summary-text strong { color: var(--primary); }
+  .copy-btn {
+    background: var(--primary);
+    color: var(--on-primary);
+    border: none;
+    border-radius: 10px;
+    padding: 9px 14px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .hidden { display: none !important; }
+  .fade-in { animation: fadeUp 0.2s ease; }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .img-preview-box {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg);
+    padding: 12px;
+    text-align: center;
+  }
+  .img-preview-box svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 8px;
+  }
+  .zoom-controls {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .back-link {
+    background: transparent;
+    border: none;
+    color: var(--primary);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .target-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--on-primary-container);
+    background: var(--primary-container);
+    border: 1px solid color-mix(in srgb, var(--primary) 50%, transparent);
+    border-radius: 999px;
+    padding: 3px 9px;
+    cursor: pointer;
+    align-self: flex-start;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-dot"></span>
+    <div>
+      <h1 data-en="Rafiq — Interactive Design Options" data-ar="رفيق — خيارات التصميم التفاعلية">Rafiq — Interactive Design Options</h1>
+      <p data-en="Click through each phone mock, pick A/B/C and 1/2/3, then tell me your choices." data-ar="تفاعل مع النماذج أدناه، واختر A/B/C و 1/2/3 ثم أخبرني باختياراتك.">Click through each phone mock, pick A/B/C and 1/2/3, then tell me your choices.</p>
+    </div>
+  </div>
+  <div class="toolbar">
+    <button class="pill active" id="btn-night" onclick="setTheme('night')">Night Desk</button>
+    <button class="pill" id="btn-day" onclick="setTheme('day')">Day Desk</button>
+    <button class="pill active" id="btn-en" onclick="setLang('en')">EN</button>
+    <button class="pill" id="btn-ar" onclick="setLang('ar')">العربية</button>
+  </div>
+</header>
+
+<main>
+  <!-- SECTION 1: SUB-AGENTS -->
+  <section class="block">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker" data-en="Decision 1 of 2" data-ar="القرار ١ من ٢">Decision 1 of 2</div>
+        <h2 data-en="How should users interact with & message sub-agents?" data-ar="كيف يتفاعل المستخدم مع الوكلاء الفرعيين ويراسلهم؟">How should users interact with &amp; message sub-agents?</h2>
+        <p data-en="Try tapping the sub-agent cards, filter chips, or reply recipient selector inside each phone." data-ar="جرّب النقر على بطاقات الوكلاء الفرعيين أو فلاتر الرسائل أو محدد المستلم داخل كل هاتف.">Try tapping the sub-agent cards, filter chips, or reply recipient selector inside each phone.</p>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <!-- OPTION A -->
+      <div class="option-col chosen" id="sub-col-A">
+        <div class="opt-header">
+          <p class="opt-title" data-en="A. Drill-in Sub-Agent Cards" data-ar="A. بطاقات دخول مستقل لكل وكيل">A. Drill-in Sub-Agent Cards</p>
+          <span class="opt-badge" data-en="Recommended" data-ar="موصى به">Recommended</span>
+        </div>
+        <p class="opt-desc" data-en="Parent task shows compact sub-agent cards. Tap one to open its dedicated thread and reply bar." data-ar="تظهر بطاقات مدمجة للوكلاء الفرعيين داخل المهمة الرئيسية، والنقر يفتح محادثة كل وكيل مستقلة.">Parent task shows compact sub-agent cards. Tap one to open its dedicated thread and reply bar.</p>
+
+        <div class="phone">
+          <div class="phone-status"><span>9:41</span><span>● live</span></div>
+          <!-- Parent view -->
+          <div id="optA-parent" style="display:flex;flex-direction:column;flex:1;">
+            <div class="phone-topbar">
+              <span>←</span>
+              <div>
+                <span data-en="Refactor Auth Flow" data-ar="إعادة هيكلة المصادقة">Refactor Auth Flow</span>
+                <span class="sub">claude-code · 2 sub-agents</span>
+              </div>
+            </div>
+            <div class="phone-body">
+              <div class="card stripe-primary clickable" onclick="openOptAChild('architect')">
+                <div class="row between">
+                  <div class="row"><span class="dot done"></span><b>architect</b></div>
+                  <span class="chip mono">PLAN.md ›</span>
+                </div>
+                <div style="font-size:11px;color:var(--muted);margin-top:4px;" data-en="Done · Produced PLAN.md & architecture diagram" data-ar="مكتمل · أنشأ PLAN.md ومخطط البنية">Done · Produced PLAN.md &amp; architecture diagram</div>
+              </div>
+              <div class="card stripe-warn clickable" onclick="openOptAChild('test-runner')">
+                <div class="row between">
+                  <div class="row"><span class="dot working"></span><b>test-runner</b></div>
+                  <span class="chip warn">Needs you ›</span>
+                </div>
+                <div style="font-size:11px;color:var(--muted);margin-top:4px;" data-en="Waiting · 2 failing token refresh tests" data-ar="ينتظر ردك · اختباران فاشلان لتجديد الرمز">Waiting · 2 failing token refresh tests</div>
+              </div>
+              <div class="bubble agent" data-en="Delegated planning to @architect and verification to @test-runner." data-ar="تم تفويض التخطيط إلى @architect والتحقق إلى @test-runner.">Delegated planning to <b>@architect</b> and verification to <b>@test-runner</b>.</div>
+            </div>
+            <div class="composer">
+              <div class="composer-row">
+                <div class="composer-input" data-en="Reply to parent task…" data-ar="رد على المهمة الرئيسية…">Reply to parent task…</div>
+                <button class="send-btn">↑</button>
+              </div>
+            </div>
+          </div>
+          <!-- Child view -->
+          <div id="optA-child" class="hidden fade-in" style="display:flex;flex-direction:column;flex:1;">
+            <div class="phone-topbar">
+              <button class="back-link" onclick="closeOptAChild()">←</button>
+              <div>
+                <span id="optA-child-name">architect</span>
+                <span class="sub" data-en="Sub-agent of Refactor Auth Flow" data-ar="وكيل فرعي من إعادة هيكلة المصادقة">Sub-agent of Refactor Auth Flow</span>
+              </div>
+            </div>
+            <div class="phone-body">
+              <div id="optA-child-msg" class="bubble agent"></div>
+              <div class="card stripe-primary" style="padding:8px 10px;">
+                <div class="row between">
+                  <span class="chip mono" id="optA-child-file">PLAN.md</span>
+                  <span style="color:var(--primary);font-size:10.5px;font-weight:700;" data-en="Open ›" data-ar="فتح ›">Open ›</span>
+                </div>
+              </div>
+              <div class="bubble user" id="optA-child-user" data-en="Can you add rollback steps?" data-ar="هل يمكنك إضافة خطوات التراجع؟">Can you add rollback steps?</div>
+            </div>
+            <div class="composer">
+              <div class="composer-row">
+                <div class="composer-input" id="optA-child-ph">Message architect…</div>
+                <button class="send-btn">↑</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pros-cons">
+          <li data-en="✓ Cleanest thread isolation & zero mix-ups" data-ar="✓ عزل كامل للمحادثات ومنع التشتيت">✓ Cleanest thread isolation &amp; zero mix-ups</li>
+          <li data-en="✓ Reuses TaskDetail screen & diff/files logic" data-ar="✓ يعيد استخدام شاشة تفاصيل المهمة">✓ Reuses TaskDetail screen &amp; diff/files logic</li>
+          <li data-en="– One extra tap to switch between sub-agents" data-ar="– نقرة إضافية للتبديل بين الوكلاء">– One extra tap to switch between sub-agents</li>
+        </ul>
+        <button class="pick-btn" onclick="selectSub('A')" id="pick-sub-A" data-en="Selected: Option A" data-ar="المختار: الخيار A">Selected: Option A</button>
+      </div>
+
+      <!-- OPTION B -->
+      <div class="option-col" id="sub-col-B">
+        <div class="opt-header">
+          <p class="opt-title" data-en="B. Inline Target Selector" data-ar="B. محدد مستلم داخل شريط الرد">B. Inline Target Selector</p>
+        </div>
+        <p class="opt-desc" data-en="One shared timeline with filter chips and a recipient pill in the reply bar to pick who gets your message." data-ar="خط زمني واحد مع شرائح تصفية وزر لاختيار الوكيل المستلم للرسالة من نفس الشاشة.">One shared timeline with filter chips and a recipient pill in the reply bar to pick who gets your message.</p>
+
+        <div class="phone">
+          <div class="phone-status"><span>9:41</span><span>● live</span></div>
+          <div class="phone-topbar">
+            <span>←</span>
+            <div>
+              <span data-en="Refactor Auth Flow" data-ar="إعادة هيكلة المصادقة">Refactor Auth Flow</span>
+              <span class="sub">claude-code · unified stream</span>
+            </div>
+          </div>
+          <div class="phone-body">
+            <div class="row wrap">
+              <span class="chip tap active" onclick="filterOptB('all', this)">All</span>
+              <span class="chip tap" onclick="filterOptB('lead', this)">lead</span>
+              <span class="chip tap" onclick="filterOptB('architect', this)">architect</span>
+              <span class="chip tap" onclick="filterOptB('test-runner', this)">test-runner</span>
+            </div>
+            <div class="bubble agent" data-agent="lead">
+              <div class="row"><span class="chip primary">lead</span></div>
+              <div style="margin-top:4px;" data-en="Splitting work across architect and test-runner." data-ar="تم تقسيم العمل بين architect و test-runner.">Splitting work across architect and test-runner.</div>
+            </div>
+            <div class="bubble agent" data-agent="architect">
+              <div class="row between"><span class="chip mono">architect</span><span class="chip mono">PLAN.md</span></div>
+              <div style="margin-top:4px;" data-en="Drafted OAuth PKCE migration plan." data-ar="تم إعداد خطة الترحيل إلى OAuth PKCE.">Drafted OAuth PKCE migration plan.</div>
+            </div>
+            <div class="bubble agent" data-agent="test-runner">
+              <div class="row"><span class="chip warn">test-runner</span></div>
+              <div style="margin-top:4px;" data-en="2 refresh tests failing. Should I stub clock?" data-ar="اختباران فاشلان. هل أثبت الساعة؟">2 refresh tests failing. Should I stub clock?</div>
+            </div>
+          </div>
+          <div class="composer">
+            <button class="target-pill" onclick="cycleOptBTarget()">
+              <span data-en="To:" data-ar="إلى:">To:</span>
+              <span id="optB-target">test-runner</span> ▾
+            </button>
+            <div class="composer-row">
+              <div class="composer-input" id="optB-ph">Ask test-runner…</div>
+              <button class="send-btn">↑</button>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pros-cons">
+          <li data-en="✓ Fastest switching — never leave the screen" data-ar="✓ أسرع تبديل دون مغادرة الشاشة">✓ Fastest switching — never leave the screen</li>
+          <li data-en="✓ Full chronological picture across all agents" data-ar="✓ رؤية زمنية واحدة لكل الوكلاء معاً">✓ Full chronological picture across all agents</li>
+          <li data-en="– Can feel noisy with 4+ active sub-agents" data-ar="– قد يزدحم عند وجود ٤ وكلاء أو أكثر">– Can feel noisy with 4+ active sub-agents</li>
+        </ul>
+        <button class="pick-btn" onclick="selectSub('B')" id="pick-sub-B" data-en="Choose Option B" data-ar="اختر الخيار B">Choose Option B</button>
+      </div>
+
+      <!-- OPTION C -->
+      <div class="option-col" id="sub-col-C">
+        <div class="opt-header">
+          <p class="opt-title" data-en="C. Tree Inside Tasks List" data-ar="C. شجرة مهام داخل القائمة الرئيسية">C. Tree Inside Tasks List</p>
+        </div>
+        <p class="opt-desc" data-en="Sub-agents appear directly under their parent task in the main Tasks tab as indented child rows." data-ar="تظهر الوكلاء الفرعية مباشرة تحت المهمة الأم في تبويب المهام كصفوف متداخلة.">Sub-agents appear directly under their parent task in the main Tasks tab as indented child rows.</p>
+
+        <div class="phone">
+          <div class="phone-status"><span>9:41</span><span>● live</span></div>
+          <div class="phone-topbar">
+            <div><span data-en="Tasks" data-ar="المهام">Tasks</span></div>
+          </div>
+          <div class="phone-body">
+            <div class="card stripe-warn clickable" onclick="toggleOptCTree()">
+              <div class="row between">
+                <span class="chip warn"><span class="dot warn"></span> Needs you</span>
+                <span style="color:var(--muted);font-size:10px;" id="optC-caret">▾ 2 sub-agents</span>
+              </div>
+              <div style="font-weight:700;margin-top:5px;" data-en="Refactor Auth Flow" data-ar="إعادة هيكلة المصادقة">Refactor Auth Flow</div>
+              <div class="row" style="margin-top:5px;"><span class="chip mono">claude-code</span><span class="chip mono">rafiq-app</span></div>
+            </div>
+            <div class="tree-line" id="optC-children">
+              <div class="card stripe-muted">
+                <div class="row between">
+                  <div class="row"><span class="dot done"></span><b style="font-size:11px;">architect</b></div>
+                  <span class="chip">Done</span>
+                </div>
+                <div style="font-size:10.5px;color:var(--muted);margin-top:2px;" data-en="Write OAuth migration spec" data-ar="كتابة مواصفة ترحيل OAuth">Write OAuth migration spec</div>
+              </div>
+              <div class="card stripe-primary">
+                <div class="row between">
+                  <div class="row"><span class="dot working"></span><b style="font-size:11px;">test-runner</b></div>
+                  <span class="chip primary">Working</span>
+                </div>
+                <div style="font-size:10.5px;color:var(--muted);margin-top:2px;" data-en="Fix token refresh unit tests" data-ar="إصلاح اختبارات تجديد الرمز">Fix token refresh unit tests</div>
+              </div>
+            </div>
+            <div class="card stripe-primary">
+              <div class="row between">
+                <span class="chip primary"><span class="dot working"></span> Working</span>
+                <span class="chip mono">0:42</span>
+              </div>
+              <div style="font-weight:700;margin-top:5px;" data-en="Optimize diff scrolling" data-ar="تحسين تمرير الفروقات">Optimize diff scrolling</div>
+            </div>
+          </div>
+          <div class="bottom-nav">
+            <div class="nav-item active"><span class="nav-pill">≡</span><span data-en="Tasks" data-ar="المهام">Tasks</span></div>
+            <div class="nav-item"><span class="nav-pill">✓</span><span data-en="Approvals" data-ar="الموافقات">Approvals</span></div>
+            <div class="nav-item"><span class="nav-pill">💬</span><span data-en="Chat" data-ar="محادثة">Chat</span></div>
+            <div class="nav-item"><span class="nav-pill">⚙</span><span data-en="Settings" data-ar="إعدادات">Settings</span></div>
+          </div>
+        </div>
+
+        <ul class="pros-cons">
+          <li data-en="✓ See every running sub-agent from home screen" data-ar="✓ رؤية جميع الوكلاء الفرعيين من الشاشة الرئيسية">✓ See every running sub-agent from home screen</li>
+          <li data-en="✓ Familiar expandable tree pattern" data-ar="✓ نمط شجرة مألوف وقابل للطي">✓ Familiar expandable tree pattern</li>
+          <li data-en="– Makes the main Tasks list taller on mobile" data-ar="– يطيل قائمة المهام على الهاتف">– Makes the main Tasks list taller on mobile</li>
+        </ul>
+        <button class="pick-btn" onclick="selectSub('C')" id="pick-sub-C" data-en="Choose Option C" data-ar="اختر الخيار C">Choose Option C</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: WHERE TO OPEN FILES -->
+  <section class="block">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker" data-en="Decision 2 of 2" data-ar="القرار ٢ من ٢">Decision 2 of 2</div>
+        <h2 data-en="Where should users open agent files like PLAN.md?" data-ar="من أين يفتح المستخدم ملفات الوكلاء مثل PLAN.md؟">Where should users open agent files like PLAN.md?</h2>
+        <p data-en="Click the sub-tabs, inline file cards, or bottom nav tab inside each preview." data-ar="انقر على التبويبات الفرعية أو بطاقات الملفات أو شريط التنقل السفلي داخل كل نموذج.">Click the sub-tabs, inline file cards, or bottom nav tab inside each preview.</p>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <!-- OPTION 1 -->
+      <div class="option-col chosen" id="file-col-1">
+        <div class="opt-header">
+          <p class="opt-title" data-en="1. Task Sub-Tabs + Chips + Diff" data-ar="١. تبويبات داخل المهمة + شرائح + فروقات">1. Task Sub-Tabs + Chips + Diff</p>
+          <span class="opt-badge" data-en="Recommended" data-ar="موصى به">Recommended</span>
+        </div>
+        <p class="opt-desc" data-en="Adds a clean Timeline | Files tab switcher inside TaskDetail, plus tappable timeline chips & a Preview button in Diff." data-ar="تبويب ملفات داخل المهمة مع شرائح قابلة للنقر في الخط الزمني وزر معاينة في شاشة الفروقات.">Adds a clean Timeline | Files tab switcher inside TaskDetail, plus tappable timeline chips &amp; a Preview button in Diff.</p>
+
+        <div class="phone">
+          <div class="phone-status"><span>9:41</span><span>● live</span></div>
+          <div class="phone-topbar">
+            <span>←</span>
+            <div>
+              <span data-en="Refactor Auth Flow" data-ar="إعادة هيكلة المصادقة">Refactor Auth Flow</span>
+              <span class="sub">claude-code · 4 files</span>
+            </div>
+          </div>
+          <div class="phone-body">
+            <div class="seg-tabs">
+              <button class="seg-tab" id="f1-tab-tl" onclick="switchF1('tl')" data-en="Timeline" data-ar="السجل">Timeline</button>
+              <button class="seg-tab active" id="f1-tab-files" onclick="switchF1('files')" data-en="Files (4)" data-ar="الملفات (٤)">Files (4)</button>
+            </div>
+            <div id="f1-pane-files" style="display:flex;flex-direction:column;gap:7px;">
+              <div class="card stripe-primary clickable" onclick="jumpToViewer('md')">
+                <div class="row between"><b style="font-family:var(--mono);font-size:11px;">PLAN.md</b><span class="chip primary">MD</span></div>
+                <div style="font-size:10.5px;color:var(--muted);margin-top:3px;">12 KB · architect · 2m ago</div>
+              </div>
+              <div class="card stripe-warn clickable" onclick="jumpToViewer('md')">
+                <div class="row between"><b style="font-family:var(--mono);font-size:11px;">SPEC.md</b><span class="chip warn">MD</span></div>
+                <div style="font-size:10.5px;color:var(--muted);margin-top:3px;">8 KB · architect · 5m ago</div>
+              </div>
+              <div class="card clickable" onclick="jumpToViewer('code')">
+                <div class="row between"><b style="font-family:var(--mono);font-size:11px;">AuthService.kt</b><span class="chip mono">KT</span></div>
+                <div style="font-size:10.5px;color:var(--muted);margin-top:3px;">+42 −11 · View code ›</div>
+              </div>
+              <div class="card clickable" onclick="jumpToViewer('img')">
+                <div class="row between"><b style="font-family:var(--mono);font-size:11px;">auth-flow.png</b><span class="chip">IMG</span></div>
+                <div style="font-size:10.5px;color:var(--muted);margin-top:3px;">1280×720 · 184 KB</div>
+              </div>
+            </div>
+            <div id="f1-pane-tl" class="hidden" style="display:flex;flex-direction:column;gap:7px;">
+              <div class="bubble agent">
+                <div data-en="Created implementation plan:" data-ar="تم إنشاء خطة التنفيذ:">Created implementation plan:</div>
+                <div class="card stripe-primary clickable" style="margin-top:6px;padding:7px 9px;" onclick="jumpToViewer('md')">
+                  <div class="row between"><span class="chip mono">PLAN.md</span><span style="color:var(--primary);font-size:10px;font-weight:700;" data-en="Read ›" data-ar="قراءة ›">Read ›</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="composer">
+            <div class="composer-row">
+              <div class="composer-input" data-en="View changes · Reply · Mark done" data-ar="عرض التغييرات · رد · إنهاء">View changes · Reply · Mark done</div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pros-cons">
+          <li data-en="✓ Keeps bottom nav clean at 4 tabs" data-ar="✓ يحافظ على بساطة شريط التنقل (٤ تبويبات)">✓ Keeps bottom nav clean at 4 tabs</li>
+          <li data-en="✓ Every task's plans & images in one place" data-ar="✓ كل ملفات المهمة ومخططاتها في مكان واحد">✓ Every task's plans &amp; images in one place</li>
+          <li data-en="✓ Works seamlessly with Option A or B" data-ar="✓ يتكامل بسهولة مع الخيار A أو B">✓ Works seamlessly with Option A or B</li>
+        </ul>
+        <button class="pick-btn" onclick="selectFile('1')" id="pick-file-1" data-en="Selected: Option 1" data-ar="المختار: الخيار ١">Selected: Option 1</button>
+      </div>
+
+      <!-- OPTION 2 -->
+      <div class="option-col" id="file-col-2">
+        <div class="opt-header">
+          <p class="opt-title" data-en="2. Timeline Chips + Diff Only" data-ar="٢. شرائح السجل وشاشة الفروقات فقط">2. Timeline Chips + Diff Only</p>
+        </div>
+        <p class="opt-desc" data-en="No extra tabs. Files appear inline as tappable cards when created, plus a Preview icon on Diff file headers." data-ar="دون تبويبات إضافية؛ تظهر الملفات كبطاقات قابلة للنقر في السجل مع زر معاينة في الفروقات.">No extra tabs. Files appear inline as tappable cards when created, plus a Preview icon on Diff file headers.</p>
+
+        <div class="phone">
+          <div class="phone-status"><span>9:41</span><span>● live</span></div>
+          <div class="phone-topbar">
+            <span>←</span>
+            <div>
+              <span data-en="View changes" data-ar="عرض التغييرات">View changes</span>
+              <span class="sub">3 files · +64 −12</span>
+            </div>
+          </div>
+          <div class="phone-body">
+            <div class="card clickable" onclick="jumpToViewer('md')">
+              <div class="row between">
+                <div class="row"><span class="chip primary">A</span><b style="font-family:var(--mono);font-size:11px;">docs/PLAN.md</b></div>
+                <span class="chip primary" data-en="Preview ›" data-ar="معاينة ›">Preview ›</span>
+              </div>
+              <div style="font-size:10px;color:var(--muted);margin-top:4px;font-family:var(--mono);direction:ltr;">+142 −0 · Tap Preview to render Markdown</div>
+            </div>
+            <div class="card clickable" onclick="jumpToViewer('code')">
+              <div class="row between">
+                <div class="row"><span class="chip warn">M</span><b style="font-family:var(--mono);font-size:11px;">AuthService.kt</b></div>
+                <span class="chip" data-en="Open ›" data-ar="فتح ›">Open ›</span>
+              </div>
+              <div style="font-size:10px;color:var(--muted);margin-top:4px;font-family:var(--mono);direction:ltr;">+42 −11 · Full file viewer</div>
+            </div>
+            <div class="bubble agent" style="margin-top:8px;">
+              <div style="font-size:10px;color:var(--muted);margin-bottom:4px;" data-en="In Timeline:" data-ar="في السجل الزمني:">In Timeline:</div>
+              <div class="row between">
+                <span class="chip mono">📄 SPEC.md</span>
+                <span style="color:var(--primary);font-size:10.5px;font-weight:700;" onclick="jumpToViewer('md')" data-en="Open ›" data-ar="فتح ›">Open ›</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pros-cons">
+          <li data-en="✓ Smallest UI change & minimal chrome" data-ar="✓ أقل تعديل في الواجهة وأكثر بساطة">✓ Smallest UI change &amp; minimal chrome</li>
+          <li data-en="– Older files require scrolling the timeline" data-ar="– الملفات القديمة تتطلب التمرير في السجل">– Older files require scrolling the timeline</li>
+          <li data-en="– No central list of all task artifacts" data-ar="– لا توجد قائمة مجمّعة لكل ملفات المهمة">– No central list of all task artifacts</li>
+        </ul>
+        <button class="pick-btn" onclick="selectFile('2')" id="pick-file-2" data-en="Choose Option 2" data-ar="اختر الخيار ٢">Choose Option 2</button>
+      </div>
+
+      <!-- OPTION 3 -->
+      <div class="option-col" id="file-col-3">
+        <div class="opt-header">
+          <p class="opt-title" data-en="3. New Bottom Nav 'Files' Tab" data-ar="٣. تبويب 'الملفات' في الشريط السفلي">3. New Bottom Nav 'Files' Tab</p>
+        </div>
+        <p class="opt-desc" data-en="Adds a 5th global Files tab listing all plans, specs, code, and images across every task with filters." data-ar="إضافة تبويب خامس يجمع جميع الخطط والمواصفات والكود والصور من كل المهام مع البحث والتصفية.">Adds a 5th global Files tab listing all plans, specs, code, and images across every task with filters.</p>
+
+        <div class="phone">
+          <div class="phone-status"><span>9:41</span><span>● live</span></div>
+          <div class="phone-topbar">
+            <div><span data-en="Files" data-ar="الملفات">Files</span><span class="sub" data-en="Across all tasks" data-ar="من جميع المهام">Across all tasks</span></div>
+          </div>
+          <div class="phone-body">
+            <div class="row wrap">
+              <span class="chip tap active">All</span>
+              <span class="chip tap">MD</span>
+              <span class="chip tap">Code</span>
+              <span class="chip tap">Images</span>
+            </div>
+            <div class="card stripe-primary clickable" onclick="jumpToViewer('md')">
+              <div class="row between"><b style="font-family:var(--mono);font-size:11px;">PLAN.md</b><span class="chip primary">MD</span></div>
+              <div style="font-size:10px;color:var(--muted);margin-top:3px;">Refactor Auth Flow · 2m ago</div>
+            </div>
+            <div class="card clickable" onclick="jumpToViewer('md')">
+              <div class="row between"><b style="font-family:var(--mono);font-size:11px;">AUDIT.md</b><span class="chip primary">MD</span></div>
+              <div style="font-size:10px;color:var(--muted);margin-top:3px;">UI Audit · Yesterday</div>
+            </div>
+            <div class="card clickable" onclick="jumpToViewer('img')">
+              <div class="row between"><b style="font-family:var(--mono);font-size:11px;">auth-flow.png</b><span class="chip">IMG</span></div>
+              <div style="font-size:10px;color:var(--muted);margin-top:3px;">Refactor Auth Flow · 4m ago</div>
+            </div>
+          </div>
+          <div class="bottom-nav">
+            <div class="nav-item"><span class="nav-pill">≡</span><span data-en="Tasks" data-ar="المهام">Tasks</span></div>
+            <div class="nav-item"><span class="nav-pill">✓</span><span data-en="Approvals" data-ar="موافقات">Approvals</span></div>
+            <div class="nav-item active"><span class="nav-pill">📄</span><span data-en="Files" data-ar="الملفات">Files</span></div>
+            <div class="nav-item"><span class="nav-pill">💬</span><span data-en="Chat" data-ar="محادثة">Chat</span></div>
+            <div class="nav-item"><span class="nav-pill">⚙</span><span data-en="Settings" data-ar="إعدادات">Settings</span></div>
+          </div>
+        </div>
+
+        <ul class="pros-cons">
+          <li data-en="✓ Browse every plan/spec across all tasks" data-ar="✓ تصفح جميع الخطط عبر كل المهام بسهولة">✓ Browse every plan/spec across all tasks</li>
+          <li data-en="– 5 bottom tabs feel tighter on compact phones" data-ar="– ٥ تبويبات سفلية قد تضيق في الشاشات الصغيرة">– 5 bottom tabs feel tighter on compact phones</li>
+          <li data-en="– Duplicates context from TaskDetail" data-ar="– يفصل الملفات عن سياق مهمتها">– Duplicates context from TaskDetail</li>
+        </ul>
+        <button class="pick-btn" onclick="selectFile('3')" id="pick-file-3" data-en="Choose Option 3" data-ar="اختر الخيار ٣">Choose Option 3</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: CONFIRMED FILE VIEWER PREVIEW -->
+  <section class="block" id="viewer-section">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker" data-en="Confirmed Scope" data-ar="النطاق المؤكد">Confirmed Scope</div>
+        <h2 data-en="Full-Screen File Viewer (Markdown + Code + Images)" data-ar="عارض الملفات الكامل (Markdown + كود + صور)">Full-Screen File Viewer (Markdown + Code + Images)</h2>
+        <p data-en="Whichever entry point you pick above opens this unified, bidi-aware viewer. Click the sample files to preview each mode." data-ar="أياً كان المدخل الذي تختاره أعلاه، سيفتح هذا العارض الموحد الذي يدعم العربية والإنجليزية. انقر للتجربة.">Whichever entry point you pick above opens this unified, bidi-aware viewer. Click the sample files to preview each mode.</p>
+      </div>
+      <div class="toolbar">
+        <button class="pill active" id="vbtn-md" onclick="setViewerMode('md')">PLAN.md</button>
+        <button class="pill" id="vbtn-code" onclick="setViewerMode('code')">AuthService.kt</button>
+        <button class="pill" id="vbtn-img" onclick="setViewerMode('img')">auth-flow.png</button>
+      </div>
+    </div>
+
+    <div class="viewer-shell">
+      <div class="phone" style="min-height:430px;">
+        <div class="phone-status"><span>9:41</span><span>● live</span></div>
+        <div class="phone-topbar" style="justify-content:space-between;">
+          <div class="row">
+            <span>←</span>
+            <div>
+              <span id="viewer-filename" style="font-family:var(--mono);direction:ltr;display:inline-block;">PLAN.md</span>
+              <span class="sub" id="viewer-meta">Markdown · 12 KB · architect</span>
+            </div>
+          </div>
+          <div class="row" id="viewer-toggle-wrap">
+            <span class="chip tap active" id="vt-rendered" onclick="setMdRaw(false)" data-en="Rendered" data-ar="منسّق">Rendered</span>
+            <span class="chip tap" id="vt-raw" onclick="setMdRaw(true)" data-en="Raw" data-ar="خام">Raw</span>
+          </div>
+        </div>
+        <div class="phone-body">
+          <!-- MD -->
+          <div id="vp-md" class="md-preview fade-in">
+            <div id="md-rendered">
+              <h4 data-en="OAuth PKCE Migration Plan" data-ar="خطة الترحيل إلى OAuth PKCE">OAuth PKCE Migration Plan</h4>
+              <p data-en="Move token refresh to encrypted Keystore storage and keep legacy sessions migrating smoothly." data-ar="نقل تحديث الرمز إلى التخزين المشفر مع الحفاظ على توافق الجلسات الحالية.">Move token refresh to encrypted Keystore storage and keep legacy sessions migrating smoothly.</p>
+              <ul>
+                <li data-en="Add code_verifier in PairingViewModel" data-ar="إضافة code_verifier داخل شاشة الربط">Add <code>code_verifier</code> in <code>PairingViewModel</code></li>
+                <li data-en="Rotate refresh tokens on 401 once" data-ar="تدوير رمز التحديث مرة واحدة عند خطأ 401">Rotate refresh tokens on <code>401</code> once</li>
+                <li data-en="Update unit tests & verify Arabic layout" data-ar="تحديث الاختبارات والتحقق من تخطيط العربية">Update unit tests &amp; verify Arabic layout</li>
+              </ul>
+              <div class="code-box" style="margin-top:8px;">
+                <div class="code-line"><span class="code-ln">1</span><span><span class="kw">val</span> verifier = PkceGenerator.<span class="str">create</span>()</span></div>
+                <div class="code-line"><span class="code-ln">2</span><span><span class="kw">val</span> challenge = verifier.<span class="str">sha256Base64</span>()</span></div>
+              </div>
+            </div>
+            <div id="md-raw" class="hidden code-box">
+              <div class="code-line"><span class="code-ln">1</span><span># OAuth PKCE Migration Plan</span></div>
+              <div class="code-line"><span class="code-ln">2</span><span></span></div>
+              <div class="code-line"><span class="code-ln">3</span><span>- Add `code_verifier` in `PairingViewModel`</span></div>
+              <div class="code-line"><span class="code-ln">4</span><span>- Rotate refresh tokens on `401` once</span></div>
+              <div class="code-line"><span class="code-ln">5</span><span>- Update unit tests &amp; verify Arabic layout</span></div>
+            </div>
+          </div>
+
+          <!-- CODE -->
+          <div id="vp-code" class="hidden fade-in">
+            <div class="code-box">
+              <div class="code-line"><span class="code-ln">1</span><span><span class="kw">package</span> app.rafiq.auth</span></div>
+              <div class="code-line"><span class="code-ln">2</span><span></span></div>
+              <div class="code-line"><span class="code-ln">3</span><span><span class="com">// Handles single-flight token refresh</span></span></div>
+              <div class="code-line"><span class="code-ln">4</span><span><span class="kw">class</span> AuthService(</span></div>
+              <div class="code-line"><span class="code-ln">5</span><span>    <span class="kw">private val</span> timeoutMs: Long = <span class="num">10000</span>,</span></div>
+              <div class="code-line"><span class="code-ln">6</span><span>) {</span></div>
+              <div class="code-line"><span class="code-ln">7</span><span>    <span class="kw">suspend fun</span> refresh(): String {</span></div>
+              <div class="code-line"><span class="code-ln">8</span><span>        <span class="kw">return</span> <span class="str">"ok_pkce_v2"</span></span></div>
+              <div class="code-line"><span class="code-ln">9</span><span>    }</span></div>
+              <div class="code-line"><span class="code-ln">10</span><span>}</span></div>
+            </div>
+            <div class="row" style="margin-top:8px;justify-content:flex-end;">
+              <span class="chip primary">Copy file</span>
+            </div>
+          </div>
+
+          <!-- IMAGE -->
+          <div id="vp-img" class="hidden fade-in">
+            <div class="img-preview-box">
+              <svg viewBox="0 0 300 180" id="preview-svg" style="transition:transform 0.2s ease;">
+                <rect width="300" height="180" fill="#131B1F" />
+                <rect x="20" y="65" width="76" height="46" rx="10" fill="#0D3829" stroke="#3DDC97" stroke-width="2" />
+                <text x="58" y="92" fill="#9DF4C9" font-size="11" font-family="monospace" text-anchor="middle">Phone App</text>
+                <rect x="114" y="65" width="72" height="46" rx="10" fill="#1E292E" stroke="#F2B84B" stroke-width="2" />
+                <text x="150" y="92" fill="#F6C96E" font-size="11" font-family="monospace" text-anchor="middle">Rafiq API</text>
+                <rect x="204" y="65" width="76" height="46" rx="10" fill="#1E292E" stroke="#7CC7FF" stroke-width="2" />
+                <text x="242" y="92" fill="#E6EDF0" font-size="11" font-family="monospace" text-anchor="middle">Sub-Agent</text>
+                <line x1="96" y1="88" x2="114" y2="88" stroke="#3DDC97" stroke-width="2" />
+                <line x1="186" y1="88" x2="204" y2="88" stroke="#F2B84B" stroke-width="2" />
+                <text x="150" y="148" fill="#8FA3AB" font-size="9.5" font-family="monospace" text-anchor="middle">auth-flow.png · 1280×720 · pinch to zoom</text>
+              </svg>
+              <div class="zoom-controls">
+                <button class="pill" onclick="zoomImg(1)">1× Fit</button>
+                <button class="pill" onclick="zoomImg(1.35)">Zoom +</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card">
+          <b data-en="Markdown Documents (.md)" data-ar="مستندات Markdown (.md)">Markdown Documents (.md)</b>
+          <p class="opt-desc" style="margin-top:4px;" data-en="Reuses Rafiq's MarkdownText + BidiDirectionBlock so mixed Arabic/English plans render naturally. Includes a Rendered / Raw toggle, copy button, and lazy scrolling for long specs." data-ar="يعيد استخدام محرك Markdown والاتجاه التلقائي للعربية والإنجليزية، مع زر تبديل منسّق/خام ونسخ وتمرير سلس للملفات الطويلة.">Reuses Rafiq's MarkdownText + BidiDirectionBlock so mixed Arabic/English plans render naturally. Includes a Rendered / Raw toggle, copy button, and lazy scrolling for long specs.</p>
+        </div>
+        <div class="card">
+          <b data-en="Code & Text Files (.kt, .ts, .py, .json, .sql…)" data-ar="ملفات الكود والنص (.kt, .ts, .py, .json, .sql…)">Code &amp; Text Files (.kt, .ts, .py, .json, .sql…)</b>
+          <p class="opt-desc" style="margin-top:4px;" data-en="Always LTR monospace with line numbers, horizontal scroll (no ugly wrapping), and our existing DiffSyntaxHighlighter theme tokens." data-ar="عرض من اليسار لليمين بخط أحادي المسافة وأرقام الأسطر وتمرير أفقي مع نفس ألوان تلوين الكود في الفروقات.">Always LTR monospace with line numbers, horizontal scroll (no ugly wrapping), and our existing DiffSyntaxHighlighter theme tokens.</p>
+        </div>
+        <div class="card">
+          <b data-en="Image Previews (.png, .jpg, .webp, .svg)" data-ar="معاينة الصور (.png, .jpg, .webp, .svg)">Image Previews (.png, .jpg, .webp, .svg)</b>
+          <p class="opt-desc" style="margin-top:4px;" data-en="Authenticated image fetch with pinch-to-zoom & pan gestures, size/dimension metadata badge, and graceful fallback for oversized or binary files." data-ar="جلب موثّق للصور مع التكبير بالإصبعين والتحريك، وعرض الأبعاد والحجم، ومعالجة آمنة للملفات الكبيرة.">Authenticated image fetch with pinch-to-zoom &amp; pan gestures, size/dimension metadata badge, and graceful fallback for oversized or binary files.</p>
+        </div>
+        <div class="card stripe-primary">
+          <b data-en="Confirmed Backend Strategy" data-ar="استراتيجية الربط الخلفي المؤكدة">Confirmed Backend Strategy</b>
+          <p class="opt-desc" style="margin-top:4px;" data-en="Extend AgentApi with sub-agent hierarchy fields/endpoints and task artifact list + file content endpoints, backed by rich FakeAgentApi demo scenarios so you can test everything immediately offline." data-ar="توسيع AgentApi بدعم تسلسل الوكلاء الفرعيين وقائمة ملفات المهمة ومحتوى الملفات، مع سيناريوهات تجريبية كاملة داخل الخادم الوهمي لاختبار كل شيء فوراً.">Extend AgentApi with sub-agent hierarchy fields/endpoints and task artifact list + file content endpoints, backed by rich FakeAgentApi demo scenarios so you can test everything immediately offline.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STICKY SELECTION SUMMARY -->
+  <div class="summary-bar">
+    <div class="summary-text" id="summary-text">
+      Your picks: <strong>Sub-agents A</strong> · <strong>Files 1</strong> · <strong>MD + Code + Images</strong> · <strong>Extend AgentApi + Fakes</strong>
+    </div>
+    <button class="copy-btn" onclick="copyChoices()" id="copy-btn" data-en="Copy choice summary" data-ar="نسخ ملخص الاختيار">Copy choice summary</button>
+  </div>
+</main>
+
+<script>
+  let state = { sub: 'A', file: '1', lang: 'en', theme: 'night' };
+  const targets = ['lead', 'architect', 'test-runner'];
+  let targetIdx = 2;
+
+  function setTheme(t) {
+    state.theme = t;
+    document.documentElement.setAttribute('data-theme', t === 'day' ? 'day' : '');
+    document.getElementById('btn-night').classList.toggle('active', t === 'night');
+    document.getElementById('btn-day').classList.toggle('active', t === 'day');
+  }
+
+  function setLang(l) {
+    state.lang = l;
+    document.documentElement.lang = l;
+    document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
+    document.getElementById('btn-en').classList.toggle('active', l === 'en');
+    document.getElementById('btn-ar').classList.toggle('active', l === 'ar');
+    document.querySelectorAll('[data-en]').forEach(el => {
+      el.textContent = el.getAttribute('data-' + l);
+    });
+    updateSummary();
+  }
+
+  function selectSub(choice) {
+    state.sub = choice;
+    ['A', 'B', 'C'].forEach(k => {
+      document.getElementById('sub-col-' + k).classList.toggle('chosen', k === choice);
+      const btn = document.getElementById('pick-sub-' + k);
+      if (state.lang === 'ar') {
+        btn.textContent = k === choice ? 'المختار: الخيار ' + k : 'اختر الخيار ' + k;
+      } else {
+        btn.textContent = k === choice ? 'Selected: Option ' + k : 'Choose Option ' + k;
+      }
+    });
+    updateSummary();
+  }
+
+  function selectFile(choice) {
+    state.file = choice;
+    ['1', '2', '3'].forEach(k => {
+      document.getElementById('file-col-' + k).classList.toggle('chosen', k === choice);
+      const btn = document.getElementById('pick-file-' + k);
+      if (state.lang === 'ar') {
+        btn.textContent = k === choice ? 'المختار: الخيار ' + k : 'اختر الخيار ' + k;
+      } else {
+        btn.textContent = k === choice ? 'Selected: Option ' + k : 'Choose Option ' + k;
+      }
+    });
+    updateSummary();
+  }
+
+  function updateSummary() {
+    const el = document.getElementById('summary-text');
+    if (state.lang === 'ar') {
+      el.innerHTML = `اختياراتك: <strong>الوكلاء ${state.sub}</strong> · <strong>الملفات ${state.file}</strong> · <strong>MD + كود + صور</strong> · <strong>توسيع API + محاكاة</strong>`;
+    } else {
+      el.innerHTML = `Your picks: <strong>Sub-agents ${state.sub}</strong> · <strong>Files ${state.file}</strong> · <strong>MD + Code + Images</strong> · <strong>Extend AgentApi + Fakes</strong>`;
+    }
+  }
+
+  function copyChoices() {
+    const text = `Sub-agents: Option ${state.sub}, Files entry: Option ${state.file}, Viewer: MD + Code + Images, Backend: Extend AgentApi + fake scenarios`;
+    navigator.clipboard?.writeText(text);
+    const btn = document.getElementById('copy-btn');
+    const old = btn.textContent;
+    btn.textContent = state.lang === 'ar' ? 'تم النسخ ✓' : 'Copied ✓';
+    setTimeout(() => btn.textContent = old, 1400);
+  }
+
+  function openOptAChild(name) {
+    document.getElementById('optA-parent').classList.add('hidden');
+    document.getElementById('optA-child').classList.remove('hidden');
+    document.getElementById('optA-child-name').textContent = name;
+    document.getElementById('optA-child-ph').textContent = `Message ${name}…`;
+    if (name === 'architect') {
+      document.getElementById('optA-child-msg').textContent = state.lang === 'ar'
+        ? 'أنهيت صياغة خطة الترحيل وأرفقت PLAN.md للمراجعة.'
+        : 'Finished drafting the migration plan and attached PLAN.md for review.';
+      document.getElementById('optA-child-file').textContent = 'PLAN.md';
+    } else {
+      document.getElementById('optA-child-msg').textContent = state.lang === 'ar'
+        ? 'فشل اختباران لتجديد الرمز. هل أستخدم ساعة ثابتة في الاختبار؟'
+        : '2 refresh token tests failed. Should I inject a fixed test clock?';
+      document.getElementById('optA-child-file').textContent = 'AuthTest.kt';
+    }
+  }
+  function closeOptAChild() {
+    document.getElementById('optA-child').classList.add('hidden');
+    document.getElementById('optA-parent').classList.remove('hidden');
+  }
+
+  function filterOptB(who, el) {
+    el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    el.closest('.phone-body').querySelectorAll('.bubble').forEach(b => {
+      b.classList.toggle('hidden', who !== 'all' && b.getAttribute('data-agent') !== who);
+    });
+  }
+
+  function cycleOptBTarget() {
+    targetIdx = (targetIdx + 1) % targets.length;
+    const t = targets[targetIdx];
+    document.getElementById('optB-target').textContent = t;
+    document.getElementById('optB-ph').textContent = `Ask ${t}…`;
+  }
+
+  function toggleOptCTree() {
+    const c = document.getElementById('optC-children');
+    const hidden = c.classList.toggle('hidden');
+    document.getElementById('optC-caret').textContent = hidden ? '▸ 2 sub-agents' : '▾ 2 sub-agents';
+  }
+
+  function switchF1(tab) {
+    document.getElementById('f1-tab-tl').classList.toggle('active', tab === 'tl');
+    document.getElementById('f1-tab-files').classList.toggle('active', tab === 'files');
+    document.getElementById('f1-pane-tl').classList.toggle('hidden', tab !== 'tl');
+    document.getElementById('f1-pane-files').classList.toggle('hidden', tab !== 'files');
+  }
+
+  function setViewerMode(mode) {
+    ['md', 'code', 'img'].forEach(m => {
+      document.getElementById('vp-' + m).classList.toggle('hidden', m !== mode);
+      document.getElementById('vbtn-' + m).classList.toggle('active', m === mode);
+    });
+    document.getElementById('viewer-toggle-wrap').classList.toggle('hidden', mode !== 'md');
+    const meta = {
+      md: ['PLAN.md', 'Markdown · 12 KB · architect'],
+      code: ['AuthService.kt', 'Kotlin · 10 lines · claude-code'],
+      img: ['auth-flow.png', 'PNG · 1280×720 · 184 KB'],
+    }[mode];
+    document.getElementById('viewer-filename').textContent = meta[0];
+    document.getElementById('viewer-meta').textContent = meta[1];
+  }
+
+  function setMdRaw(raw) {
+    document.getElementById('md-rendered').classList.toggle('hidden', raw);
+    document.getElementById('md-raw').classList.toggle('hidden', !raw);
+    document.getElementById('vt-rendered').classList.toggle('active', !raw);
+    document.getElementById('vt-raw').classList.toggle('active', raw);
+  }
+
+  function jumpToViewer(mode) {
+    setViewerMode(mode);
+    document.getElementById('viewer-section').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function zoomImg(scale) {
+    document.getElementById('preview-svg').style.transform = `scale(${scale})`;
+  }
+</script>
+</body>
+</html>
