@@ -14,3 +14,11 @@
 - B7 push probe (`server/scripts/push_probe.py`): **pending, needs Ahmad's phone.** Code path tested
   locally: real pywebpush aes128gcm encryption is decrypted with the phone-side key in
   `tests/test_notify.py`. Fill in: date, ntfy server, HTTP status, delay to the notification on the phone.
+- B8 agent usage (checked 2026-12-19 against the agents' source): dsh sends `usage_update` with only
+  the context window (`used`/`size`): no cost and no token counts. The Claude ACP adapter sends the
+  session's running total in `usage_update.cost` (USD) and running token totals in `PromptResponse.usage`.
+  Rafiq stores one `costs` row per agent turn: the change since the last turn, plus the turn's run time
+  in `seconds` (migration 0004), so dsh turns show up with $0 and their duration. On a Claude
+  subscription login the dollar figure is what the same tokens would cost on the API, not a charge.
+- B8 morning list: `rafiq brief --now` posts it once and sends it to the phone/Telegram; the scheduler
+  posts it daily at `brief_time` in `timezone` (default 08:00 Asia/Baghdad). Not yet run on Ahmad's PC.

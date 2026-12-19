@@ -91,6 +91,59 @@ def serve(
 
 
 @app.command()
+def brief(
+    now: bool = typer.Option(False, "--now", help="Post the morning list now."),
+) -> None:
+    """Post the morning list (pending approvals, blocked, done, yesterday's cost) to the chat now.
+
+    The list is stored as a chat message and pushed to the paired phones (and Telegram, if set).
+    A running `rafiq serve` shows it in the app on the next stream sync.
+    """
+    from rafiq.config import get_settings
+    from rafiq.events import EventBus, EventLog
+    from rafiq.schedule import BriefService
+    from rafiq.secrets import load_env_file
+
+    if not now:
+        typer.echo("Pass --now to post the morning list immediately. It is also posted daily at brief_time.",
+                   err=True)
+        raise typer.Exit(2)
+    _utf8_stdout()
+    load_env_file(get_settings().data_dir / ".env")
+
+    async def run(db, settings):  # type: ignore[no-untyped-def]
+        events = EventLog(db, EventBus())
+        message, event = await BriefService(db, events, settings.timezone).post()
+        await _notify_once(db, events, settings, event)
+        return message
+
+    message = _with_db(run)
+    typer.echo(message.text)
+
+
+async def _notify_once(db, events, settings, event) -> None:  # type: ignore[no-untyped-def]
+    """Send one event to the configured notifiers from a CLI process (no hub, no Telegram polling)."""
+    import asyncio
+
+    from rafiq.notify import telegram
+    from rafiq.notify.vapid import ensure_vapid
+    from rafiq.notify.webpush import NtfyNotifier
+
+    keys = await asyncio.to_thread(ensure_vapid, settings.data_dir)
+    notifiers: list = [NtfyNotifier(db, events, lambda: keys, settings.push_contact)]
+    tg = telegram.from_env(approvals=None)
+    if tg is not None:
+        notifiers.append(tg)
+    for n in notifiers:
+        try:
+            await n.notify(event)
+        except Exception as exc:  # noqa: BLE001
+            typer.echo(f"Could not send to {n.name}: {type(exc).__name__}", err=True)
+    if tg is not None:
+        await tg.shutdown()
+
+
+@app.command()
 def pair(
     url: str = typer.Option(None, "--url", help="Base URL the phone uses to reach this server."),
 ) -> None:

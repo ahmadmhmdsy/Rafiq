@@ -6,6 +6,7 @@ Prompts:
 - "hang": sleep until cancelled.
 - "env": reply with the JSON list of its environment variable names.
 - "refuse": end the turn with stop_reason refusal.
+- "cost": report cumulative session usage like the Claude adapter ($0.25 and 100/20 tokens per turn).
 - "many": send 40 small chunks quickly.
 - "die": exit with code 3 in the middle of the turn.
 - "bare": like the default, but the permission request carries only the tool call id (as dsh).
@@ -25,6 +26,7 @@ from acp import run_agent
 from acp.schema import (
     AgentMessageChunk,
     AgentPlanUpdate,
+    Cost,
     InitializeResponse,
     NewSessionResponse,
     PermissionOption,
@@ -38,6 +40,8 @@ from acp.schema import (
     ToolCallProgress,
     ToolCallStart,
     ToolCallUpdate,
+    Usage,
+    UsageUpdate,
 )
 
 
@@ -52,6 +56,7 @@ class FakeAgent:
         self.conn: Any = None
         self.cwd = Path.cwd()
         self.mode = "auto"
+        self.turns = 0
 
     def on_connect(self, conn: Any) -> None:
         self.conn = conn
@@ -95,6 +100,15 @@ class FakeAgent:
         if text == "env":
             await self.say(sid, json.dumps(sorted(os.environ)))
             return PromptResponse(stop_reason="end_turn")
+        if text == "cost":
+            self.turns += 1
+            n = self.turns
+            await self.say(sid, "Counting")
+            cost = Cost(amount=0.25 * n, currency="USD")
+            await self.conn.session_update(session_id=sid, update=UsageUpdate(
+                session_update="usage_update", used=1000, size=200000, cost=cost))
+            return PromptResponse(stop_reason="end_turn", usage=Usage(
+                total_tokens=120 * n, input_tokens=100 * n, output_tokens=20 * n))
         if text == "refuse":
             await self.say(sid, "I can't do that.")
             return PromptResponse(stop_reason="refusal")

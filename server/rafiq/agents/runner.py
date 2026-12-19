@@ -177,6 +177,43 @@ class _Client:
         return None  # unknown agent notifications are ignored (the Claude adapter sends some)
 
 
+class UsageMeter:
+    """Turns the agent's cumulative usage reports into per-turn amounts.
+
+    ACP reports session totals: `usage_update.cost` (cumulative USD; the Claude adapter sends it,
+    dsh does not) and `PromptResponse.usage` (cumulative tokens). take() returns what was added
+    since the last take(). A total that goes down (a new session) counts from zero.
+    """
+
+    def __init__(self) -> None:
+        self._usd = self._usd_taken = 0.0
+        self._inp = self._out = self._inp_taken = self._out_taken = 0
+
+    def cost(self, cost: Any) -> None:
+        if cost is None or str(getattr(cost, "currency", "")).upper() != "USD":
+            return
+        with contextlib.suppress(TypeError, ValueError):
+            usd = float(cost.amount)
+            if usd < self._usd:
+                self._usd_taken = 0.0
+            self._usd = usd
+
+    def tokens(self, usage: Any) -> None:
+        if usage is None:
+            return
+        inp, out = int(getattr(usage, "input_tokens", 0) or 0), int(getattr(usage, "output_tokens", 0) or 0)
+        if inp < self._inp or out < self._out:
+            self._inp_taken = self._out_taken = 0
+        self._inp, self._out = inp, out
+
+    def take(self) -> tuple[float, int, int]:
+        """(usd, input_tokens, output_tokens) added since the last call."""
+        delta = (max(0.0, self._usd - self._usd_taken), max(0, self._inp - self._inp_taken),
+                 max(0, self._out - self._out_taken))
+        self._usd_taken, self._inp_taken, self._out_taken = self._usd, self._inp, self._out
+        return delta
+
+
 class AcpRunner:
     def __init__(
         self, *, task_id: str, agent: AgentConfig, cwd: Path, env: dict[str, str], log_path: Path,
@@ -200,6 +237,7 @@ class AcpRunner:
         self._mode_fix: asyncio.Task[None] | None = None
         self._updates: asyncio.Queue[Any] = asyncio.Queue()
         self._consumer: asyncio.Task[None] | None = None
+        self.usage = UsageMeter()
 
     @property
     def alive(self) -> bool:
@@ -263,6 +301,7 @@ class AcpRunner:
         try:
             resp = await self._conn.prompt(session_id=self.session_id,
                                            prompt=[TextContentBlock(type="text", text=text)])
+            self.usage.tokens(getattr(resp, "usage", None))
             return str(resp.stop_reason)
         finally:
             await self.drain()
@@ -343,6 +382,8 @@ class AcpRunner:
             await self._tool_call(update, kind == "tool_call")
         elif kind == "current_mode_update":
             await self._mode_changed(update.current_mode_id)
+        elif kind == "usage_update":
+            self.usage.cost(getattr(update, "cost", None))
 
     def merged_tool_call(self, tool_call: ToolCallUpdate) -> ToolCallUpdate:
         """The tool call as the agent described it so far, overlaid with the permission request.

@@ -396,9 +396,10 @@ class CostRepo(_Repo):
     async def add(
         self, source: str, usd: float, model: str | None = None,
         input_tokens: int = 0, output_tokens: int = 0, task_id: str | None = None, ts: str | None = None,
+        seconds: float = 0.0,
     ) -> None:
         self.s.add(CostRow(ts=ts or now_iso(), task_id=task_id, source=source, model=model,
-                           input_tokens=input_tokens, output_tokens=output_tokens, usd=usd))
+                           input_tokens=input_tokens, output_tokens=output_tokens, usd=usd, seconds=seconds))
         if task_id and usd:
             await self.s.execute(
                 update(TaskRow).where(TaskRow.id == task_id).values(cost_usd=TaskRow.cost_usd + usd)

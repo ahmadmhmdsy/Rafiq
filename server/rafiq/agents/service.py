@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,7 @@ from rafiq.agents.runner import AcpRunner, Decision, DenyAllGate, PermissionGate
 from rafiq.agents.worktrees import GitError, WorktreeManager
 from rafiq.config import Settings
 from rafiq.contracts.models import NewTaskRequest, Task, TaskDiff, TaskState
-from rafiq.db import Database, TaskRepo
+from rafiq.db import CostRepo, Database, TaskRepo
 from rafiq.errors import conflict, invalid, not_found
 from rafiq.events import EventLog
 
@@ -191,9 +192,11 @@ class TaskService:
             runner = await self._start_runner(task_id)
             if runner is None:
                 return
+        started = time.monotonic()
         try:
             stop_reason = await runner.prompt(text)
         except Exception as exc:  # noqa: BLE001
+            await self._record_cost(task_id, runner, time.monotonic() - started)
             if self._quiet(task_id):
                 return
             if not runner.alive or isinstance(exc, ConnectionError):
@@ -205,9 +208,22 @@ class TaskService:
                 await self._stop_runner(task_id)
                 await self._fail(task_id, f"The agent reported an error: {exc}"[:500])
             return
+        await self._record_cost(task_id, runner, time.monotonic() - started)
         if self._quiet(task_id):
             return
         await self._finish_turn(task_id, runner, stop_reason)
+
+    async def _record_cost(self, task_id: str, runner: AcpRunner, seconds: float) -> None:
+        """One costs row per agent turn: run time always, USD and tokens when the agent reports them."""
+        usd, input_tokens, output_tokens = runner.usage.take()
+        try:
+            async with self.db.session() as s:
+                await CostRepo(s).add(
+                    f"agent:{runner.agent.name}", usd, input_tokens=input_tokens, output_tokens=output_tokens,
+                    task_id=task_id, seconds=round(seconds, 3),
+                )
+        except Exception:  # noqa: BLE001 - a cost row never fails the turn
+            log.warning("cost_record_failed", task_id=task_id)
 
     async def _finish_turn(self, task_id: str, runner: AcpRunner, stop_reason: str) -> None:
         summary = runner.take_summary()

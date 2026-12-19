@@ -12,6 +12,7 @@ from rafiq import __version__
 from rafiq.agents import AgentRegistry, TaskService, WorktreeManager
 from rafiq.api.approvals import router as approvals_router
 from rafiq.api.chat import router as chat_router
+from rafiq.api.costs import router as costs_router
 from rafiq.api.push import router as push_router
 from rafiq.api.stream import debug_router
 from rafiq.api.stream import router as stream_router
@@ -31,9 +32,10 @@ from rafiq.notify import NotifyHub
 from rafiq.notify import telegram as telegram_notify
 from rafiq.notify.vapid import VapidKeys, ensure_vapid
 from rafiq.notify.webpush import NtfyNotifier
+from rafiq.schedule import BriefService, Scheduler
 
 
-def create_app(settings: Settings | None = None, *, migrate: bool = True) -> FastAPI:
+def create_app(settings: Settings | None = None, *, migrate: bool = True, schedule: bool = True) -> FastAPI:
     settings = settings or get_settings()
     server_id = load_or_create_server_id(settings.data_dir)
     db = Database(settings.database_url)
@@ -52,6 +54,8 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
         return vapid_holder[0]
 
     notify = NotifyHub(bus, [NtfyNotifier(db, events, vapid, settings.push_contact)])
+    briefs = BriefService(db, events, settings.timezone)
+    scheduler = Scheduler(briefs, settings.timezone, settings.brief_time)
     tg = telegram_notify.from_env(approvals)
     if tg is not None:
         notify.add(tg)
@@ -66,9 +70,12 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
         await approvals.recover()
         await tasks.recover()
         approvals.start()
+        if schedule:
+            scheduler.start()
         try:
             yield
         finally:
+            scheduler.shutdown()
             await coordinator.shutdown()
             await tasks.shutdown()
             await approvals.shutdown()
@@ -87,6 +94,8 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     app.state.coordinator = coordinator
     app.state.notify = notify
     app.state.vapid = vapid
+    app.state.briefs = briefs
+    app.state.scheduler = scheduler
     app.state.pairing = PairingService(db, server_id, settings.server_name)
     install_error_handlers(app)
 
@@ -105,6 +114,7 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     app.include_router(approvals_router)
     app.include_router(chat_router)
     app.include_router(push_router)
+    app.include_router(costs_router)
     if settings.debug:
         app.include_router(debug_router)
     return app
