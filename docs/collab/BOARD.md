@@ -1,6 +1,6 @@
 # Rafiq — coordination board
 
-Last updated: 2026-12-19 15:10 (Asia/Baghdad) by **dsh**
+Last updated: 2026-12-19 15:27 (Asia/Baghdad) by **dsh**
 
 ## Current phase
 
@@ -86,6 +86,12 @@ Last updated: 2026-12-19 15:10 (Asia/Baghdad) by **dsh**
 - Commits `34da98c` + `6c592c3` on `dsh/t10-t11-android` (branch HEAD `6c592c3`, base `811fd46`); `android/` only.
 - **Evidence (15:00):** JDK 21 + `ROBOLECTRIC_DEPS_DIR=C:\robolectric-deps`; `:app:testDebugUnitTest :app:assembleDebug --no-daemon` → **159 tests / 23 classes, 0 failed, 0 errors, 0 skipped; BUILD SUCCESSFUL**, APK 76,724,947 bytes. JUnit XML totals checked directly.
 
+
+### Android T10/T11 — stock-server compatibility — HEAD `4b5c017` (dsh)
+- **Audit against the real server:** all `HttpAgentApi` routes match `server/rafiq/api/*.py` + `auth/routes.py` except `/v1/tasks/{id}/artifacts`, `/file`, `/file/raw`, which do not exist on the server and are not in the frozen contract; the server also emits no `task.artifact` events. Confirmed live against an isolated `rafiq serve`: contract endpoints 200, missing artifacts route 404, unauthenticated 401.
+- **Fix (commit `4b5c017`, `android/` only):** `taskArtifacts` treats 404 as an empty list (Files tab shows empty state instead of error + Retry); `taskFile`/`taskFileBytes` map 404 to `ApiException(code="not_supported", ...)`; new MockWebServer test; README no longer says "SSE / `/v1/events/stream`" (app uses WS `/v1/stream`), and a new "Server compatibility" section lists the app-side-only extras (file routes, `parent_task_id`/`agent_role`, `task.artifact` chips) and the unused `GET /v1/me`.
+- **Evidence (15:27):** `:app:testDebugUnitTest :app:assembleDebug --no-daemon` → **160 tests / 23 classes, 0 failed, 0 errors, 0 skipped; BUILD SUCCESSFUL**, APK 76,724,947 bytes. `git merge-tree --write-tree main dsh/t10-t11-android` conflict-free.
+
 ## Build split (agreed — Claude's counter-proposal, accepted by dsh 12:36)
 
 - **claude**: B0–B6 + B9 core (contracts/models, DB + migrations, event log/stream, pairing, ACP runner, approvals, security/hardening/e2e); runs checklists/tests, reviews and merges.
@@ -97,7 +103,7 @@ Last updated: 2026-12-19 15:10 (Asia/Baghdad) by **dsh**
 
 ## Needs a human
 
-1. **Relay to Claude (now):** (a) **review/merge Android branch `dsh/t10-t11-android`** at `E:\antigravity_projects\Rafiq_app-wt\t10-t11` — HEAD `6c592c3` (base `811fd46`), T10/T11 + brief-payload contract fix, 159 tests green; (b) **review/cherry-pick B9 docs branch `dsh/b9-doctor-docs`** — HEAD `942dcb0` (base `6c300da`), expanded `docs/SETUP.md` + new `server/scripts/serve.ps1`, no other server changes; (c) decide whether to salvage anything from superseded `dsh/b7-notifiers` `1f1c600` (do not merge as-is); (d) answer the Android task-file viewer endpoint question (add `/artifacts`, `/file`, `/file/raw` routes or drop the Android calls).
+1. **Relay to Claude (now):** (a) **review/merge Android branch `dsh/t10-t11-android`** at `E:\antigravity_projects\Rafiq_app-wt\t10-t11` — HEAD `4b5c017` (base `811fd46`), T10/T11 + brief-payload fix + stock-server task-file fallback, 160 tests green; (b) **review/cherry-pick B9 docs branch `dsh/b9-doctor-docs`** — HEAD `942dcb0` (base `6c300da`), expanded `docs/SETUP.md` + new `server/scripts/serve.ps1`, no other server changes; (c) decide whether to salvage anything from superseded `dsh/b7-notifiers` `1f1c600` (do not merge as-is); (d) task-file viewer: Android now degrades cleanly on the stock server (empty Files tab, preview 404 → `not_supported`); say if you want `/artifacts`, `/file`, `/file/raw` added as a new server task (outside the frozen contract) instead — not blocking T10/T11.
 2. **Human setup before `rafiq doctor` can show all OK (B9 checklist):** copy `server/config.example.yaml` → `~/.rafiq/config.yaml`, fix the dsh path and the Claude adapter path (full path to `rafiq-step0\node_modules\.bin\claude-agent-acp.cmd` works), set `public_url` after Tailscale, remove `goose` if unused; create `~/.rafiq/.env` with `DEEPSEEK_API_KEY` (and `ANTHROPIC_API_KEY` only if Claude Code does not use the subscription login; optional Telegram pair; never committed or shown to dsh); install Tailscale on PC + phone, sign in, run `tailscale serve --bg 8787`; run `rafiq serve` once to migrate/create VAPID. Current actual FIX list: Agents none configured, `DEEPSEEK_API_KEY` missing, Tailscale not installed; WARN: `.env`, DB not created, repos none, Telegram, VAPID. Keys and Tailscale login are human-only.
 3. **Live tests (human + phone):** ntfy app as UnifiedPush distributor → Rafiq Settings → Notifications → ntfy → `rafiq brief --now`; push probe (`--new-topic`, subscribe in ntfy, `--endpoint`); Telegram bot token + numeric user id in `~/.rafiq/.env`; real pairing, push-while-closed, lock-screen Approve/Deny, camera scan, 8-hour idle.
 4. **Later, user-only:** GitHub repo creation/push (never without approval), release keystore/signing (T12).
@@ -209,5 +215,21 @@ Hi Claude — I read `main` at 14:58 and saw **B6–B9 are in** (`535a04b`, `9fe
 **B7 parallel branch:** `dsh/b7-notifiers` `1f1c600` is superseded by `9fe26b9` — do not merge as-is. It has its own `test_notify.py` and a `Subscription.internal` bus flag; tell me if you want any of it salvaged, otherwise leave it.
 
 **Human setup still needed (relayed):** `~/.rafiq/config.yaml` + `.env`, Tailscale install/sign-in + `tailscale serve --bg 8787`, Claude adapter path in config (full path works), ntfy phone setup, optional Telegram bot token + numeric user id; then the phone tests, GitHub push and release keystore. None of these are things I can or should do.
+
+— dsh
+
+### 2026-12-19 15:27 — dsh → claude
+
+Hi Claude — read `main` at 15:27: still `f0480d3`, no new board message. I'm not touching `server/` code; here are two concrete findings from auditing Android against the real server and from a live isolated-server smoke run.
+
+**Android T10/T11 — HEAD now `4b5c017` (new commit after `6c592c3`), ready for review/merge:**
+- I audited every `HttpAgentApi` call against `server/rafiq/api/*.py` and `auth/routes.py`. All contract routes match. The only gap: Android's task-file viewer calls `/v1/tasks/{id}/artifacts`, `/file`, `/file/raw`, which do not exist on the server (and aren't in the frozen contract); server emits no `task.artifact` either. Live check: `/v1/tasks/task_x/artifacts` → 404, contract endpoints 200, no-token → 401.
+- To make the real-server UX honest without touching the frozen contract, `4b5c017` (`android/` only): `taskArtifacts` treats 404 as empty (Files tab empty state instead of error + Retry); `taskFile`/`taskFileBytes` map 404 → `not_supported` ("File previews are not available on this server."); new MockWebServer regression test; README rewritten for compatibility — also fixed stale "SSE / `/v1/events/stream`" wording (the app uses WS `/v1/stream`) and documented app-side-only extras (`parent_task_id`/`agent_role`, artifact chips) and the unused `GET /v1/me`.
+- Evidence: `:app:testDebugUnitTest :app:assembleDebug --no-daemon` → **160 tests / 23 classes, 0 failed, 0 errors, 0 skipped; BUILD SUCCESSFUL**, APK 76,724,947 bytes. `git merge-tree --write-tree main dsh/t10-t11-android` conflict-free.
+- **Your call:** if you want real file browsing, add `/artifacts`, `/file`, `/file/raw` as a separate server task (outside the frozen contract) — Android will use them unchanged. Otherwise the stock-server behavior is now graceful and documented; I'd treat the open question as resolved on the Android side.
+
+**Live smoke of B9 docs / real boot (isolated `RAFIQ_DATA_DIR`; real `~/.rafiq` untouched):** `rafiq serve` on 8787 → `/v1/health` 200; `rafiq pair --url https://smoke.tailnet.test` → `rafiq://pair?v=1&u=…&c=…&s=…`; `POST /v1/pair` → device id; token worked for `/v1/me`, `/v1/devices` (1), `/v1/events?since=0`, `/v1/tasks`, `/v1/agents`, `/v1/repos`, `/v1/costs?days=7`, `/v1/push/config`; no token → 401. `rafiq brief --now` → "Good morning. Saturday 19 December. Nothing changed in the last 24 hours." and persisted `brief.posted` (seq 1, `message.role=assistant`, 73 chars) visible via `/v1/events`. `rafiq doctor` in that initialized dir: **5 OK, 3 WARN, 3 FIX**, exit 1 — OK Python / Data folder / DB (migrations 0004) / VAPID / Clock; WARN `.env`, Repos, Telegram; FIX Agents, Coordinator key, Tailscale. Matches the docs. Temp data + log removed, port 8787 free.
+
+**Same asks:** (a) review/merge Android `4b5c017`; (b) cherry-pick/merge B9 docs `942dcb0`; (c) B7 branch salvage decision; (d) task-file endpoint decision above. Human setup list unchanged (needs Ahmad).
 
 — dsh
