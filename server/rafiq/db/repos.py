@@ -157,8 +157,8 @@ def _code(r: PairingCodeRow) -> PairingCode:
 # ---------------------------------------------------------------- tasks
 
 _TASK_UPDATABLE = {
-    "title", "state", "repo", "branch", "worktree_path", "acp_session_id", "needs_you_reason",
-    "summary", "cost_usd",
+    "title", "state", "repo", "branch", "worktree_path", "acp_session_id", "base_commit",
+    "needs_you_reason", "summary", "cost_usd",
 }
 
 
@@ -191,7 +191,8 @@ class TaskRepo(_Repo):
         if r is None:
             return None
         return TaskRuntime(id=r.id, agent=r.agent, repo=r.repo, branch=r.branch,
-                           worktree_path=r.worktree_path, acp_session_id=r.acp_session_id)
+                           worktree_path=r.worktree_path, acp_session_id=r.acp_session_id,
+                           base_commit=r.base_commit)
 
     async def list(self, state: TaskState | None = None, limit: int = 100) -> list[Task]:
         q = select(TaskRow).order_by(TaskRow.created_at.desc(), TaskRow.id.desc()).limit(limit)

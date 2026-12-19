@@ -9,8 +9,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from rafiq import __version__
+from rafiq.agents import AgentRegistry, TaskService, WorktreeManager
 from rafiq.api.stream import debug_router
 from rafiq.api.stream import router as stream_router
+from rafiq.api.tasks import router as tasks_router
 from rafiq.auth.pairing import PairingService
 from rafiq.auth.routes import router as auth_router
 from rafiq.config import Settings, get_settings
@@ -26,14 +28,19 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     server_id = load_or_create_server_id(settings.data_dir)
     db = Database(settings.database_url)
     bus = EventBus()
+    events = EventLog(db, bus)
+    agents = AgentRegistry(settings)
+    tasks = TaskService(settings, db, events, registry=agents, worktrees=WorktreeManager(settings))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if migrate:
             await asyncio.to_thread(upgrade_head, settings.database_url)
+        await tasks.recover()
         try:
             yield
         finally:
+            await tasks.shutdown()
             await db.dispose()
 
     app = FastAPI(title="Rafiq", version=__version__, lifespan=lifespan)
@@ -41,7 +48,9 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     app.state.server_id = server_id
     app.state.db = db
     app.state.bus = bus
-    app.state.events = EventLog(db, bus)
+    app.state.events = events
+    app.state.agents = agents
+    app.state.tasks = tasks
     app.state.pairing = PairingService(db, server_id, settings.server_name)
     install_error_handlers(app)
 
@@ -56,6 +65,7 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
 
     app.include_router(auth_router)
     app.include_router(stream_router)
+    app.include_router(tasks_router)
     if settings.debug:
         app.include_router(debug_router)
     return app

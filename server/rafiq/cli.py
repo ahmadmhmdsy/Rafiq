@@ -12,6 +12,8 @@ import typer
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 devices_app = typer.Typer(no_args_is_help=True, help="List or revoke paired devices.")
 app.add_typer(devices_app, name="devices")
+worktree_app = typer.Typer(no_args_is_help=True, help="Manage task worktrees.")
+app.add_typer(worktree_app, name="worktree")
 
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
@@ -146,6 +148,61 @@ def devices_revoke(device_id: str) -> None:
         typer.echo(f"No active device {device_id}.", err=True)
         raise typer.Exit(1)
     typer.echo(f"Revoked {device_id}.")
+
+
+@worktree_app.command("prune")
+def worktree_prune(
+    done: bool = typer.Option(False, "--done", help="Remove worktrees of tasks that are done or cancelled."),
+    yes: bool = typer.Option(False, "--yes", help="Do not ask for confirmation."),
+) -> None:
+    """Remove worktrees of finished tasks. Their rafiq/<task> branches are kept."""
+    from pathlib import Path
+
+    from rafiq.agents import GitError, WorktreeManager
+    from rafiq.contracts.models import TaskState
+    from rafiq.db import TaskRepo
+
+    if not done:
+        typer.echo("Nothing to do: pass --done to remove worktrees of done or cancelled tasks.", err=True)
+        raise typer.Exit(2)
+
+    async def finished(db, _settings):  # type: ignore[no-untyped-def]
+        found = []
+        async with db.session() as s:
+            repo = TaskRepo(s)
+            for state in (TaskState.DONE, TaskState.CANCELLED):
+                for t in await repo.list(state, limit=10_000):
+                    rt = await repo.runtime(t.id)
+                    if rt and rt.worktree_path and rt.repo and Path(rt.worktree_path).is_dir():
+                        found.append(rt)
+        return found
+
+    found = _with_db(finished)
+    if not found:
+        typer.echo("No worktrees of done or cancelled tasks.")
+        return
+    for rt in found:
+        typer.echo(f"{rt.id}  {rt.repo}  {rt.worktree_path}")
+    if not yes and not typer.confirm(f"Remove these {len(found)} worktrees?", default=False):
+        typer.echo("Nothing removed.")
+        raise typer.Exit(1)
+
+    async def remove(db, settings):  # type: ignore[no-untyped-def]
+        manager, failed = WorktreeManager(settings), 0
+        for rt in found:
+            try:
+                await manager.remove(rt.repo, Path(rt.worktree_path))
+            except (GitError, Exception) as exc:  # noqa: BLE001
+                failed += 1
+                typer.echo(f"Could not remove {rt.worktree_path}: {exc}", err=True)
+                continue
+            async with db.session() as s:
+                await TaskRepo(s).update(rt.id, worktree_path=None)
+            typer.echo(f"Removed {rt.worktree_path}")
+        return failed
+
+    if _with_db(remove):
+        raise typer.Exit(1)
 
 
 if __name__ == "__main__":

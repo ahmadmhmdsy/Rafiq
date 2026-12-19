@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     database_url: str = ""
     coordinator_model: str = "deepseek/deepseek-chat"
     approval_timeout_min: int = 30
+    max_parallel_tasks: int = Field(default=3, ge=1)
     timezone: str = "Asia/Baghdad"
     brief_time: str = "08:00"
     agents: dict[str, AgentConfig] = Field(default_factory=dict)

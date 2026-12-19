@@ -45,6 +45,7 @@ class TaskRow(Base):
     branch: Mapped[str | None] = mapped_column(String)
     worktree_path: Mapped[str | None] = mapped_column(Text)
     acp_session_id: Mapped[str | None] = mapped_column(String)
+    base_commit: Mapped[str | None] = mapped_column(String)
     needs_you_reason: Mapped[str | None] = mapped_column(String)
     summary: Mapped[str | None] = mapped_column(Text)
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)

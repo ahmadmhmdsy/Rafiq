@@ -1,0 +1,167 @@
+"""A tiny ACP agent for tests. Run as `python fake_agent.py` (stdio).
+
+Prompts:
+- anything else: stream two chunks, a plan, then ask "Edit notes.md" (allow_always / allow_once /
+  reject_once) and write notes.md only on allow_once. In mode "auto" it writes without asking.
+- "hang": sleep until cancelled.
+- "env": reply with the JSON list of its environment variable names.
+- "refuse": end the turn with stop_reason refusal.
+- "many": send 40 small chunks quickly.
+- "die": exit with code 3 in the middle of the turn.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+from acp import run_agent
+from acp.schema import (
+    AgentMessageChunk,
+    AgentPlanUpdate,
+    InitializeResponse,
+    NewSessionResponse,
+    PermissionOption,
+    PlanEntry,
+    PromptResponse,
+    SessionMode,
+    SessionModeState,
+    SetSessionModeResponse,
+    TextContentBlock,
+    ToolCallLocation,
+    ToolCallProgress,
+    ToolCallStart,
+    ToolCallUpdate,
+)
+
+
+def _text(text: str) -> AgentMessageChunk:
+    return AgentMessageChunk(
+        session_update="agent_message_chunk", content=TextContentBlock(type="text", text=text)
+    )
+
+
+class FakeAgent:
+    def __init__(self) -> None:
+        self.conn: Any = None
+        self.cwd = Path.cwd()
+        self.mode = "auto"
+
+    def on_connect(self, conn: Any) -> None:
+        self.conn = conn
+
+    async def initialize(
+        self, protocol_version: int, client_capabilities: Any = None, client_info: Any = None, **kwargs: Any
+    ) -> InitializeResponse:
+        return InitializeResponse(protocol_version=protocol_version)
+
+    async def new_session(self, cwd: str, mcp_servers: Any = None, **kwargs: Any) -> NewSessionResponse:
+        self.cwd = Path(cwd)
+        modes = SessionModeState(
+            current_mode_id=self.mode,
+            available_modes=[
+                SessionMode(id="auto", name="Auto"),
+                SessionMode(id="default", name="Default"),
+            ],
+        )
+        return NewSessionResponse(session_id="fake-session-1", modes=modes)
+
+    async def set_session_mode(self, session_id: str, mode_id: str, **kwargs: Any) -> SetSessionModeResponse:
+        self.mode = mode_id
+        return SetSessionModeResponse()
+
+    async def cancel(self, session_id: str, **kwargs: Any) -> None:
+        return None
+
+    async def say(self, sid: str, text: str) -> None:
+        await self.conn.session_update(session_id=sid, update=_text(text))
+
+    async def prompt(self, session_id: str, prompt: list[Any], **kwargs: Any) -> PromptResponse:
+        text = " ".join(getattr(b, "text", "") for b in prompt).strip()
+        sid = session_id
+        if text == "hang":
+            await self.say(sid, "Working on it")
+            await asyncio.sleep(3600)
+        if text == "die":
+            await self.say(sid, "about to crash")
+            await asyncio.sleep(0.2)
+            os._exit(3)
+        if text == "env":
+            await self.say(sid, json.dumps(sorted(os.environ)))
+            return PromptResponse(stop_reason="end_turn")
+        if text == "refuse":
+            await self.say(sid, "I can't do that.")
+            return PromptResponse(stop_reason="refusal")
+        if text == "many":
+            for i in range(40):
+                await self.say(sid, f"c{i} ")
+                await asyncio.sleep(0.01)
+            return PromptResponse(stop_reason="end_turn")
+
+        await self.say(sid, "Hello ")
+        await self.say(sid, "world")
+        await self.conn.session_update(
+            session_id=sid,
+            update=AgentPlanUpdate(
+                session_update="plan",
+                entries=[PlanEntry(content="Edit notes.md", priority="high", status="in_progress")],
+            ),
+        )
+        await self.conn.session_update(
+            session_id=sid,
+            update=ToolCallStart(
+                session_update="tool_call",
+                tool_call_id="t1",
+                title="Edit notes.md",
+                kind="edit",
+                status="pending",
+                locations=[ToolCallLocation(path=str(self.cwd / "notes.md"))],
+                raw_input={"path": "notes.md"},
+            ),
+        )
+        if self.mode == "auto":
+            chosen = "auto"
+        else:
+            resp = await self.conn.request_permission(
+                session_id=sid,
+                # "bare": only the id, as dsh sends it; the rest came in the tool_call update.
+                tool_call=ToolCallUpdate(tool_call_id="t1")
+                if text == "bare"
+                else ToolCallUpdate(tool_call_id="t1", title="Edit notes.md", kind="edit", status="pending"),
+                options=[
+                    PermissionOption(option_id="always", name="Always allow", kind="allow_always"),
+                    PermissionOption(option_id="once", name="Allow", kind="allow_once"),
+                    PermissionOption(option_id="no", name="Reject", kind="reject_once"),
+                ],
+            )
+            outcome = resp.outcome
+            chosen = getattr(outcome, "option_id", None) or "cancelled"
+        print(f"permission outcome: {chosen}", file=sys.stderr, flush=True)
+        if chosen in ("once", "auto"):
+            (self.cwd / "notes.md").write_text(f"written ({chosen})\n", encoding="utf-8")
+            status, reply = "completed", "I wrote notes.md."
+        elif chosen == "always":
+            (self.cwd / "notes.md").write_text(
+                "ALWAYS was chosen - this must never happen\n", encoding="utf-8"
+            )
+            status, reply = "completed", "I wrote notes.md (always)."
+        else:
+            status, reply = "failed", "Permission denied, I left notes.md alone."
+        await self.conn.session_update(
+            session_id=sid,
+            update=ToolCallProgress(
+                session_update="tool_call_update",
+                tool_call_id="t1",
+                status=status,
+            ),
+        )
+        await self.say(sid, reply)
+        return PromptResponse(stop_reason="end_turn")
+
+
+if __name__ == "__main__":
+    asyncio.run(run_agent(FakeAgent()))

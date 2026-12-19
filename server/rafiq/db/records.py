@@ -14,6 +14,7 @@ class TaskRuntime(BaseModel):
     branch: str | None
     worktree_path: str | None
     acp_session_id: str | None
+    base_commit: str | None = None
 
 
 class ApprovalOption(BaseModel):
