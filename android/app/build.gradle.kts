@@ -63,7 +63,9 @@ android {
         }
         // Local Windows workaround: Robolectric 4.16.1 URL-encodes user.home when locating the
         // android-all jar if the path contains spaces. Point it at a flat dir of jars instead.
+        // scripts/robolectric-deps.ps1 populates android/.robolectric-deps from the Maven cache.
         val offlineDeps = System.getenv("ROBOLECTRIC_DEPS_DIR")?.takeIf { it.isNotBlank() }?.let(::file)
+          ?: rootProject.file(".robolectric-deps").takeIf { it.isDirectory }
         if (offlineDeps != null && offlineDeps.isDirectory) {
           testTask.systemProperty("robolectric.offline", "true")
           testTask.systemProperty("robolectric.dependency.dir", offlineDeps.absolutePath)
@@ -98,10 +100,10 @@ dependencies {
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
-  // implementation(libs.androidx.camera.camera2)
-  // implementation(libs.androidx.camera.core)
-  // implementation(libs.androidx.camera.lifecycle)
-  // implementation(libs.androidx.camera.view)
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.core)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
@@ -140,6 +142,8 @@ dependencies {
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  implementation(libs.unifiedpush.connector)
+  implementation(libs.zxing.core)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
@@ -149,6 +153,7 @@ dependencies {
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.okhttp.mockwebserver)
   testImplementation(libs.robolectric)
+  testImplementation(libs.androidx.work.testing)
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)

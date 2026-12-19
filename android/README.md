@@ -1,22 +1,86 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Rafiq for Android
 
-# Run and deploy your AI Studio app
+Kotlin + Jetpack Compose client for [Rafiq](../README.md), the self-hosted agent coordinator.
+Package `app.rafiq`. Min SDK 29, compile/target SDK 36.
 
-This contains everything you need to run your app locally.
+The app pairs with your Rafiq server by QR code (or a pasted `rafiq://pair?...` link), keeps a local
+Room cache of tasks, approvals and chat in sync over REST catch-up plus the SSE stream, and lets you
+approve or deny agent actions from the phone. The blueprint and frozen contracts live in
+[`../docs/blueprint/`](../docs/blueprint/).
 
-View your app in AI Studio: https://ai.studio/apps/1c5a2cab-b271-438a-a0fa-3ab39639d082
+## What is implemented
 
-## Run Locally
+- Pairing link parser, session storage in Android Keystore, health check and pairing flow.
+- Tasks, approvals, chat, brief, costs, diagnostics, settings and fake scenarios (debug only).
+- Background sync: `GET /v1/events?since=` catch-up plus `/v1/events/stream`, cached in Room.
+- Day-one features: BYOK assistant chat, task file viewer/diff, scheduling, sub-agent runs.
+- **Pairing with the camera** (CameraX + ZXing) and **push notifications** (UnifiedPush + ntfy)
+  for approval requests, tasks that need you / are blocked / failed, and the morning brief —
+  including approve/deny actions straight from the notification, on the lock screen and with the
+  app closed. Push requires the server's B7 endpoints (`GET /v1/push/config`,
+  `PUT /v1/devices/me/push`).
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+## Build and test
 
+Prerequisites: JDK 17 and an Android SDK with platform 36 and build-tools. Point `ANDROID_HOME` at
+the SDK; if the environment also sets `ANDROID_SDK_ROOT`, both must point at the same directory.
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
-7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
+```powershell
+cd android
+.\gradlew.bat assembleDebug
+.\gradlew.bat testDebugUnitTest --no-daemon
+```
+
+On Linux/macOS use `./gradlew`. The debug APK is written to
+`app/build/outputs/apk/debug/app-debug.apk`.
+
+### Robolectric on Windows
+
+Robolectric 4.16.1 URL-encodes `user.home` when it locates the `android-all` jar. If the Windows
+profile path contains a space (for example `C:\Users\Ahmad Mahmoud`), unit tests fail with a
+native/SQLite `UnsatisfiedLinkError`. The build avoids this by pointing Robolectric at a flat
+directory of jars:
+
+```powershell
+pwsh -File scripts\robolectric-deps.ps1
+```
+
+The script copies the `android-all-instrumented` jars from `~/.m2/repository` into
+`android/.robolectric-deps/` (gitignored). `app/build.gradle.kts` detects that directory
+automatically; `ROBOLECTRIC_DEPS_DIR` overrides it (for example `C:\robolectric-deps`). If the
+directory is empty, run the tests once without either override so Gradle downloads the jars, then
+run the script.
+
+## Notifications (UnifiedPush + ntfy)
+
+The app is a UnifiedPush connector. Install the **ntfy** Android app as the UnifiedPush distributor
+(F-Droid/Play), then in Rafiq open **Settings → Notifications → ntfy (UnifiedPush)**. Rafiq fetches
+the server's VAPID public key, registers with the distributor, sends the endpoint and Web Push keys
+to the server (`PUT /v1/devices/me/push`) and posts a local notification whenever the server pushes
+an ids-only payload (`{"v":1,"seq":…,"kind":…,"task_id":…,"approval_id":…}`). The app wakes, fetches
+`GET /v1/events?since=<seq-1>` and notifies from the fetched events.
+
+On Android 13+ the first push setup asks for the notification permission. Channels:
+`rafiq_approvals` (high), `rafiq_tasks` (default), `rafiq_brief` (default). Approval notifications
+carry **Approve** / **Deny** actions that call `POST /v1/approvals/{id}/decide` in the background.
+Telegram and None modes only update the device's mode on the server; Telegram alerts come from the
+server's own bot.
+
+## Pairing by camera
+
+**Scan QR code** on the pairing screen opens a CameraX scanner (`QrScannerActivity`) that decodes QR
+codes with ZXing and hands the `rafiq://pair?v=1&u=…&c=…&s=…` link to the normal pairing flow. The
+`CAMERA` permission is requested the first time the scanner is opened.
+
+## Project layout
+
+- `app/src/main/java/app/rafiq/core/contracts/` — frozen API/domain contracts and models.
+- `app/src/main/java/app/rafiq/data/` — HTTP/SSE clients, Room, push, pairing, repositories.
+- `app/src/main/java/app/rafiq/domain/` — settings, session monitor, pairing link parser.
+- `app/src/main/java/app/rafiq/ui/` — Compose screens, theme, navigation.
+- `app/src/test/` — JUnit + Robolectric + MockWebServer tests.
+
+## Release
+
+Release builds read signing material from `KEYSTORE_PATH`, `STORE_PASSWORD` and `KEY_PASSWORD`;
+never commit keystores or `.env`. Building and publishing a signed APK is a human-only step (T12).

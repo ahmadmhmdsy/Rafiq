@@ -44,6 +44,8 @@ appcompat = "1.7.0"
 biometric = "1.1.0"
 kotlinxSerializationJson = "1.8.1"
 workRuntime = "2.10.0"
+zxing = "3.5.3"
+unifiedPush = "3.3.6"
 
 
 [libraries]
@@ -104,6 +106,9 @@ googleid = { group = "com.google.android.libraries.identity.googleid", name = "g
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
+unifiedpush-connector = { group = "org.unifiedpush.android", name = "connector", version.ref = "unifiedPush" }
+androidx-work-testing = { group = "androidx.work", name = "work-testing", version.ref = "workRuntime" }
 
 
 [plugins]
