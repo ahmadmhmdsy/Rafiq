@@ -4,8 +4,33 @@
 
 ## English
 
-Rafiq runs on your Windows PC next to your coding agents. Your phone reaches it over Tailscale.
-Commands below are for PowerShell. Paths with spaces are fine, but keep them in quotes.
+Rafiq has two parts:
+
+- the **server** in `server/` (Python 3.12, FastAPI): drives coding agents over ACP, runs the
+  coordinator chat, stores tasks, approvals and costs, and sends notifications;
+- the **Android app** in `android/` (package `app.rafiq`): tasks, approvals, chat, morning list,
+  costs, camera QR pairing and push notifications.
+
+The server listens on `127.0.0.1:8787` only, next to your coding agents. Your phone reaches it over
+**Tailscale Serve** (private tailnet HTTPS) — never expose the port to the internet. Push
+notifications go through the **ntfy** Android app as a UnifiedPush distributor, or optionally
+through your own Telegram bot. Commands below are for PowerShell. Paths with spaces are fine, but
+keep them in quotes.
+
+### Before you start
+
+- Windows 10/11 PC with PowerShell and internet access.
+- [uv](https://docs.astral.sh/uv/) (installs and runs Python 3.12), Git, and Node.js 20+ if you use
+  the dsh and/or Claude Code agents.
+- A coding-agent CLI Rafiq can drive (at least one):
+  - **dsh**: a DeepSeek Harness checkout (see `config.example.yaml` for the example command), or
+    `dsh` on `PATH`;
+  - **Claude Code**: `npm install -g @agentclientprotocol/claude-agent-acp`, signed in with
+    `claude auth login --claudeai` for a subscription (or an `ANTHROPIC_API_KEY`).
+- A [Tailscale](https://tailscale.com/) account, with the PC and the phone in the same tailnet.
+- An Android phone (Android 10+, min SDK 29) with Tailscale and the **ntfy** app installed.
+- Only if you build the APK yourself: JDK 21 and Android SDK platform 36 + build-tools.
+- Optional: a Telegram bot token and your numeric Telegram user id.
 
 ### 1. Install uv
 
@@ -21,6 +46,8 @@ Open a new terminal afterwards. uv installs Python 3.12 for Rafiq on its own.
 git clone <your Rafiq repository URL> "E:\antigravity_projects\Rafiq_app"
 ```
 
+If the repository is not published yet, use the existing checkout on this PC.
+
 ### 3. Install the server's packages
 
 ```powershell
@@ -28,7 +55,27 @@ cd "E:\antigravity_projects\Rafiq_app\server"
 uv sync
 ```
 
+If uv cannot find Python 3.12, run `uv python install 3.12` first. `uv sync` creates
+`server/.venv` with the project's dependencies. To run the checks (optional, for contributors):
+
+```powershell
+uv run pytest -q
+uv run ruff check .
+```
+
 ### 4. Create your config
+
+Rafiq keeps machine-local state in **`~/.rafiq`** (`%USERPROFILE%\.rafiq` on Windows):
+
+| File | Purpose |
+|---|---|
+| `config.yaml` | settings, agents and repos (no secrets) |
+| `.env` | API keys, Telegram token/user id (never committed or logged) |
+| `rafiq.db` | SQLite database (created by the server) |
+| `server_id` | this server's identity (created on first start) |
+| `vapid_private.pem` | Web Push VAPID key, generated on first start; never share it |
+
+Run these from the `server/` folder (the one that contains `config.example.yaml`):
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.rafiq"
@@ -38,14 +85,25 @@ notepad "$env:USERPROFILE\.rafiq\config.yaml"
 
 In the config:
 
-- Fix the dsh paths so they point at your dsh checkout.
-- Set `repos:` to the folders your agents may work in. Each one must be a git repository.
-- **Claude Code** needs the ACP adapter `claude-agent-acp` (npm package `@agentclientprotocol/claude-agent-acp`).
-  If it is not on your PATH, give its full path, for example
+- **Agents.** Fix the `dsh` paths so they point at your DeepSeek Harness checkout, or use
+  `command: dsh` with `args: ["--profile", "acp"]` if `dsh` is on `PATH`. Remove the `goose`
+  block if Goose is not installed (it is marked `untested`). **Claude Code** needs the ACP adapter
+  `claude-agent-acp` (npm package `@agentclientprotocol/claude-agent-acp`). If it is not on your
+  `PATH`, give its full path, for example
   `command: E:\antigravity_projects\Rafiq_app\rafiq-step0\node_modules\.bin\claude-agent-acp.cmd`.
-  It uses your Claude login (`claude auth login --claudeai` for a subscription), so it needs no API key.
+  It uses your Claude login (`claude auth login --claudeai` for a subscription), so it needs no API
+  key; keep `session_mode: default` so every action asks for approval.
+- **Repos.** Set `repos:` to the folders your agents may work in. Each one must be a git
+  repository, for example `rafiq: E:\antigravity_projects\Rafiq_app`.
+- **Coordinator.** `coordinator_model` defaults to `deepseek/deepseek-chat`; its provider key must
+  be in the server's environment (see step 5). `rafiq doctor` checks it via LiteLLM's env map.
+- **Reaching the phone.** Set `public_url` to the HTTPS URL from Tailscale Serve (step 7), for
+  example `https://my-pc.tailnet-name.ts.net`. You can also pass `--url` to `rafiq pair` instead.
+- **Optional:** `timezone` / `brief_time` (default `Asia/Baghdad`, `08:00`), `approval_timeout_min`
+  (default 30), and `push_contact` (VAPID subject; a `mailto:` address you own is good practice).
 
-The config holds no secrets. It only lists the *names* of secrets under `env_keys`.
+The config holds no secrets. It only lists the *names* of secrets under `env_keys`, and fixed
+non-secret values under `env` (the example sets `TSX_TSCONFIG_PATH` for dsh).
 
 ### 5. Put your secrets in ~/.rafiq/.env (you, by hand)
 
@@ -53,87 +111,305 @@ The config holds no secrets. It only lists the *names* of secrets under `env_key
 notepad "$env:USERPROFILE\.rafiq\.env"
 ```
 
-Write one `NAME=value` per line. Never commit this file, paste it into a chat, or show it to an agent.
+Write one `NAME=value` per line. Never commit this file, paste it into a chat, or show it to an
+agent.
 
 | Name | Needed for |
 |---|---|
 | `DEEPSEEK_API_KEY` | the chat coordinator (default model `deepseek/deepseek-chat`) and dsh |
 | `DSH_HOME` | dsh, if you use a non-default dsh home |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_ID` | optional: Telegram fallback (bot from @BotFather, your numeric user id) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_ID` | optional: Telegram alerts (bot from @BotFather, your numeric user id) |
 | `ANTHROPIC_API_KEY` | only if Claude Code uses an API key instead of your subscription |
 
+`rafiq serve`, `rafiq brief --now` and `rafiq doctor` load `~/.rafiq/.env` themselves. Variables
+already set in the environment win over the file; the file does not override `config.yaml` or
+`RAFIQ_*` settings. Only the names listed in an agent's `env_keys` are passed to that agent. On
+Linux/macOS `chmod 600 ~/.rafiq/.env`; on Windows your user profile ACL is usually enough.
+
 ### 6. Check everything
+
+From the `server/` folder:
 
 ```powershell
 uv run rafiq doctor
 ```
 
-Every line says OK, WARN or FIX. A FIX line includes the command or step that fixes it. The
-doctor never prints secret values, only whether a name is set. Re-run it until there are no FIX lines.
+Every line says **OK**, **WARN** or **FIX**, and each FIX line includes the command or step that
+fixes it. The doctor never prints secret values, only whether a name is set. It exits with code 1
+if any check is FIX. It checks:
+
+- Python 3.12+, the data folder, `.env` presence and (on Linux/macOS) permissions;
+- database migrations against the latest Alembic revision;
+- each agent: command on `PATH`, local file paths in `args`, `<command> --version`, and the
+  agent's `env_keys` (names only);
+- each repo: folder exists and is a git repository;
+- the coordinator provider key, and Telegram (OK when both variables are set, WARN when neither,
+  FIX when only one);
+- Tailscale installed and `tailscale serve` proxying to `127.0.0.1:8787`;
+- the VAPID push key (presence only; the private key is never read out);
+- clock drift against `pool.ntp.org` (WARN if NTP is unreachable, FIX over 5 seconds).
+
+On a first run, some lines are expected before the server starts: **Database** ("not created yet")
+and **Push key (VAPID)** are WARN and `rafiq serve` fixes them; **Tailscale serve** is FIX until
+step 7; missing `.env`, Telegram and empty `repos` are WARN. With no config at all, **Agents** is
+FIX. Re-run the doctor after starting the server: target **no FIX**, and all **OK** once optional
+items (Telegram, untested agents) are configured or removed.
 
 ### 7. Reach the server from your phone with Tailscale
 
-Install Tailscale on the PC and on the phone and sign in to the same account on both. Then run:
+Install Tailscale on the PC and on the phone and sign in to the same account on both:
+
+```powershell
+winget install Tailscale.Tailscale
+tailscale up
+```
+
+Then expose the server to your tailnet over HTTPS:
 
 ```powershell
 tailscale serve --bg 8787
+tailscale serve status
 ```
 
 This gives the server an HTTPS address that only your own devices can open (for example
-`https://my-pc.tailnet-name.ts.net`). The server itself listens only on 127.0.0.1.
+`https://my-pc.tailnet-name.ts.net`). The server itself listens only on 127.0.0.1. Open that URL
+from the phone's browser; `/v1/health` should return JSON. If the command fails, enable
+MagicDNS/HTTPS for the tailnet in the Tailscale admin console and sign in again. Do **not** use
+`tailscale funnel` (that publishes to the internet). `tailscale serve --bg` remembers its setting
+across reboots.
+
+`rafiq serve --allow-lan` exists only for a trusted LAN: it prints a warning because traffic is
+plain HTTP and anyone on the network can see device tokens. Not recommended.
 
 ### 8. Start the server
+
+From the `server/` folder:
 
 ```powershell
 uv run rafiq serve
 ```
 
-### 9. Pair the phone
-
-In a second terminal:
+Keep this terminal open for now. On first start the server applies database migrations, loads
+`.env`, creates the VAPID key, and starts the morning-list scheduler and notifiers. Check it from
+a second terminal:
 
 ```powershell
+Invoke-RestMethod http://127.0.0.1:8787/v1/health
+```
+
+Now run `uv run rafiq doctor` again: **Database** and **Push key (VAPID)** should be OK, and the
+Tailscale rows OK after step 7.
+
+### 9. Pair the phone
+
+In a second terminal, from the `server/` folder:
+
+```powershell
+cd "E:\antigravity_projects\Rafiq_app\server"
 uv run rafiq pair --url https://my-pc.tailnet-name.ts.net
 ```
 
-This shows a QR code that is valid for 10 minutes.
+This shows a QR code and a `rafiq://pair?...` link, valid for 10 minutes and single-use. If
+`public_url` is set in `config.yaml`, `uv run rafiq pair` uses it and `--url` is not needed.
+Without either, it falls back to the Android emulator URL and warns; your phone will not reach that.
+Run `rafiq pair` again if the code expires.
 
-### 10. Install the app and scan
+### 10. Install the app, scan, and turn on notifications
 
-Install the Rafiq APK on the phone (`android/`, build output `app/build/outputs/apk/`). Open the app
-and scan the QR code. Allow notifications when the app asks.
+Build the debug APK (or install a prebuilt one from the team):
 
-You can check push on its own with `uv run python scripts/push_probe.py --new-topic`. Subscribe to
-that topic in the ntfy app, then run `uv run python scripts/push_probe.py --endpoint <url>`. It
-should print `OK: HTTP 201`. To see the morning list right away, run `uv run rafiq brief --now`.
+```powershell
+cd "E:\antigravity_projects\Rafiq_app\android"
+.\gradlew.bat assembleDebug
+```
+
+- Requires JDK 21 (Android Studio's bundled JDK 21 works) and Android SDK platform 36 + build-tools.
+  Set `ANDROID_HOME` (and `ANDROID_SDK_ROOT` if it is already set — both must point to the same
+  SDK).
+- The APK is `app/build/outputs/apk/debug/app-debug.apk` inside `android/`. From the `android/`
+  folder, install it with `adb install -r app\build\outputs\apk\debug\app-debug.apk`, or copy it to
+  the phone and allow installing from unknown sources.
+- Release signing is a separate, human-only step (T12): it needs `KEYSTORE_PATH`, `STORE_PASSWORD`
+  and `KEY_PASSWORD`. Never commit a keystore or its passwords. See `android/README.md` for build
+  and test details.
+
+Open the app and pair:
+
+- tap **Scan QR code** and point the camera at the terminal QR (grant camera permission), or
+- paste the `rafiq://pair?...` link.
+
+Allow notifications when the app asks. Then set up push (next section). Pairing syncs tasks,
+approvals, chat and the morning list; if the camera cannot read the QR, maximize the terminal window
+or use the pasted link.
+
+### Notifications
+
+#### ntfy (UnifiedPush) — recommended
+
+1. Install the **ntfy** Android app (F-Droid or Play Store) and let it act as the UnifiedPush
+   distributor (select it if Android asks which app handles push).
+2. In Rafiq: **Settings → Notifications → ntfy (UnifiedPush)**. The app fetches the server's VAPID
+   public key, registers with ntfy, and sends its endpoint and keys to the server
+   (`PUT /v1/devices/me/push`). Grant the notification permission on Android 13+.
+3. Verify end-to-end from the PC, from the `server/` folder:
+
+   ```powershell
+   cd "E:\antigravity_projects\Rafiq_app\server"
+   uv run rafiq brief --now
+   ```
+
+   The morning list appears in chat and a push notification arrives on the phone. Approvals from an
+   agent arrive as high-priority notifications with **Approve** / **Deny** actions that work on the
+   lock screen and with the app closed.
+4. Keep the phone connected to Tailscale, and exempt Rafiq and ntfy from aggressive battery
+   optimisation if notifications are delayed. If a push endpoint dies, the server clears it and
+   posts a `server.notice`; reopen Rafiq and enable ntfy again.
+
+Push payloads contain only `v`, `seq`, `kind`, `task_id` and `approval_id` — never prompts or
+file contents. The app wakes and fetches the events over authenticated HTTPS.
+
+#### Push probe (developer check)
+
+`scripts/push_probe.py` sends one encrypted Web Push using the server's VAPID key (it never prints
+the key). Run these from the `server/` folder:
+
+```powershell
+cd "E:\antigravity_projects\Rafiq_app\server"
+uv run python scripts/push_probe.py --new-topic
+# subscribe to the printed topic in the ntfy app, then:
+uv run python scripts/push_probe.py --endpoint https://ntfy.sh/<topic>
+```
+
+It should print `OK: HTTP 201`. Without `--p256dh` / `--auth` a throwaway phone key pair is made,
+so the push is encrypted exactly as Rafiq sends it but the ntfy app cannot read the content — it
+shows that a message arrived, which proves the endpoint, VAPID and encryption are accepted. Pass
+the phone's UnifiedPush endpoint and keys (`--p256dh KEY --auth SECRET`) for a readable push.
+Record the result in `docs/blueprint/route.md`; the everyday check is `rafiq brief --now` above.
+
+#### Telegram (optional)
+
+1. Create a bot with **@BotFather** and copy its token.
+2. Find your numeric Telegram user id (for example with **@userinfobot**; a value like `123456789`).
+3. Put both in `~/.rafiq/.env`:
+
+   ```dotenv
+   TELEGRAM_BOT_TOKEN=...
+   TELEGRAM_ALLOWED_USER_ID=123456789
+   ```
+
+4. Restart `rafiq serve`. Approval requests arrive with **Approve** / **Deny** buttons; pressing one
+   applies the same decision as the app (`decided_by=telegram`) and edits the message with the
+   result. Task alerts have no buttons. Messages from any other Telegram account and all text
+   messages are ignored — there is no chat over Telegram in v1, and `raw_input` is never sent.
+
+Telegram is optional: the doctor row is WARN when unset and FIX when only one variable is present.
+Restart the server after editing `.env`.
+
+#### None
+
+No push; the app catches up from the event stream when you open it. Approvals still wait on the
+server until you decide or the timeout expires.
+
+### Morning list, costs and everyday commands
+
+- **Morning list**: posted daily at `brief_time` in `timezone` (default 08:00 Asia/Baghdad) as an
+  assistant chat message, a `brief.posted` event and a push/Telegram notification. Post it now with
+  `uv run rafiq brief --now`. The scheduler is read-only: it never starts tasks, decides approvals or
+  calls agents.
+- **Costs**: coordinator calls and agent turns are recorded in the costs table; `GET /v1/costs?days=7`
+  returns one row per day (shown in the app). The Claude adapter reports its running cost/tokens;
+  dsh reports none, so its turns record the duration and $0. On a Claude subscription login the
+  dollar figure is what the same tokens would cost on the API, not a charge.
+- **Commands** (run from `server/`): `uv run rafiq devices list`,
+  `uv run rafiq devices revoke <device_id>`, `uv run rafiq worktree prune --done` (add `--yes` to
+  skip confirmation).
 
 ### Start Rafiq when you log in (no admin needed)
 
-**Option A: Startup folder (simplest).** Save this as `rafiq.cmd` in the folder that
-`shell:startup` opens (press Win+R and type `shell:startup`):
+`server/scripts/serve.ps1` starts `rafiq serve` hidden and appends output to
+`~/.rafiq/server.log` (or `%RAFIQ_DATA_DIR%\server.log`). It finds `uv` on `PATH` or in the
+common install folders; edit it if your `uv` is elsewhere. Check that `rafiq doctor` has no FIX and
+a manual `rafiq serve` works before scheduling it.
 
-```bat
-@echo off
-cd /d "E:\antigravity_projects\Rafiq_app\server"
-uv run rafiq serve >> "%USERPROFILE%\.rafiq\serve.log" 2>&1
-```
-
-**Option B: Task Scheduler.**
+**Option A: Task Scheduler (recommended).**
 
 1. Open Task Scheduler.
 2. Choose **Create Task** (not "Basic Task").
-3. On the General tab, keep your own user and choose **Run only when user is logged on**. This
-   option needs no admin rights.
-4. On the Triggers tab, add **At log on**, set to your user only.
-5. On the Actions tab, add **Start a program**:
-   - Program: `cmd.exe`
-   - Arguments: `/c uv run rafiq serve >> "%USERPROFILE%\.rafiq\serve.log" 2>&1`
+3. On the **General** tab: name it `Rafiq Server`; keep your own user and choose **Run only when
+   user is logged on** (needs no admin rights); leave **Run with highest privileges** unchecked.
+4. On the **Triggers** tab: add **At log on**, set to your user only. Optionally set **Delay task
+   for** 30 seconds so the network and Tailscale are ready.
+5. On the **Actions** tab: add **Start a program**:
+   - Program/script: `powershell.exe`
+   - Add arguments:
+     `-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "E:\antigravity_projects\Rafiq_app\server\scripts\serve.ps1"`
    - Start in: `E:\antigravity_projects\Rafiq_app\server`
-6. On the Settings tab, untick **Stop the task if it runs longer than 3 days**.
+6. On the **Conditions** tab: untick **Start the task only if the computer is on AC power**. Leave
+   the network condition off (the server binds loopback; Tailscale reconnects by itself).
+7. On the **Settings** tab: tick **Allow task to be run on demand** and **If the task is already
+   running, do not start a new instance**; untick **Stop the task if it runs longer than 3 days**.
+8. Right-click the task → **Run** to test, then check:
+
+   ```powershell
+   Get-Content "$env:USERPROFILE\.rafiq\server.log" -Tail 30
+   Invoke-RestMethod http://127.0.0.1:8787/v1/health
+   ```
+
+   Sign out and back in to confirm it starts automatically.
+
+**Option B: Startup folder (simplest).** Press Win+R, type `shell:startup`, and save this as
+`rafiq.cmd` in the folder that opens:
+
+```bat
+@echo off
+start "" powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "E:\antigravity_projects\Rafiq_app\server\scripts\serve.ps1"
+```
 
 From the command line, `schtasks /Create /SC ONLOGON ...` is often refused without admin rights,
-which is why the GUI steps above are given. `tailscale serve --bg` remembers its setting, so it
-does not need its own task.
+which is why the GUI steps are given. `tailscale serve --bg` remembers its setting, so it does not
+need its own task.
+
+To stop the server: Task Scheduler → select `Rafiq Server` → **End**, or
+`Stop-ScheduledTask -TaskName "Rafiq Server"`. Do not start a second server on port 8787 while one
+is running. If you move the checkout, update the task action and shortcut. The morning list is only
+sent while the server runs and the PC is awake at `brief_time`; adjust Windows sleep settings if the
+PC sleeps before 08:00.
+
+### Security and operations
+
+- Keep the server on loopback + Tailscale Serve; never use Funnel, port forwarding, or
+  `--allow-lan` on an untrusted network.
+- Secrets live only in `~/.rafiq/.env` and the VAPID private key in `~/.rafiq/vapid_private.pem`.
+  Do not commit, paste, or log them; `rafiq doctor` checks names and permissions only. Known token
+  patterns are redacted from server logs, but keep `server.log` private.
+- Approvals are enforced in code: approve maps to `allow_once`, deny to `reject_once`; the agent's
+  `raw_input` never leaves the server via push or Telegram.
+- Back up `~/.rafiq/rafiq.db`, `config.yaml`, `server_id` and (separately and securely)
+  `vapid_private.pem` if you want to keep paired devices and push registrations. Never share the
+  backup; back up `.env` separately, never in git.
+- Revoke a lost phone with `uv run rafiq devices revoke <device_id>`.
+- Upgrading: stop the server/task, `git pull`, `cd server; uv sync`, start again. `rafiq serve`
+  applies new migrations on start; run `uv run rafiq doctor` afterwards.
+- Agents run as your Windows user; Rafiq bounds their actions through ACP approvals where the agent
+  asks. Run only agents and repos you trust.
+
+### Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| `rafiq doctor` reports FIX for Tailscale | Install and sign in to Tailscale; run `tailscale serve --bg 8787`; check `tailscale serve status`. |
+| Phone cannot open the server URL | Is Tailscale connected on the phone? Does the URL match `tailscale serve status`? Do `public_url` / `--url` use that URL? |
+| `rafiq pair` warns about the emulator URL | Set `public_url` in `config.yaml` or pass `--url https://<machine>.<tailnet>.ts.net`. |
+| Pairing code expired or already used | Codes are single-use and last 10 minutes; run `rafiq pair` again. |
+| Agent FIX: command not found | Install the agent or set `agents.<name>.command` to its full path (on Windows use the resolved `.exe`/`.cmd` wrapper). |
+| Agent FIX: missing files | Update the script paths in `agents.dsh.args` to your DeepSeek Harness checkout. |
+| Agent keys WARN | Add the listed names to `~/.rafiq/.env` (or remove unused `env_keys`); `ANTHROPIC_API_KEY` is not needed with a Claude subscription login; restart `rafiq serve`. |
+| Coordinator key FIX | Add the provider key for `coordinator_model` (default `DEEPSEEK_API_KEY`) to `~/.rafiq/.env`; restart. |
+| Push not arriving | ntfy installed and selected as UnifiedPush distributor; Rafiq → Settings → Notifications → ntfy; phone on Tailscale; battery optimisation off for ntfy and Rafiq; then `rafiq brief --now`. |
+| Telegram buttons missing | Both `TELEGRAM_*` variables in `.env`; restart `rafiq serve`; use the allowed Telegram account. Partial setup shows FIX in the doctor. |
+| Port 8787 already in use | Another server is running (perhaps the scheduled task). Check `Get-NetTCPConnection -LocalPort 8787` and stop one. |
+| Clock FIX in doctor | Sync Windows time: Settings → Time & language → Date & time → **Sync now**; retry the doctor. |
+| APK build fails: wrong Java | Set `JAVA_HOME` to JDK 21 and open a new terminal; see `android/README.md`. |
 
 ---
 
@@ -141,8 +417,32 @@ does not need its own task.
 
 <div dir="rtl">
 
-يعمل رفيق على حاسوبك (Windows) بجانب وكلاء البرمجة، ويصل إليه هاتفك عبر Tailscale. الأوامر أدناه
-تُكتب في PowerShell. المسارات التي فيها مسافات لا بأس بها، لكن ضعها بين علامتي تنصيص.
+يتكوّن **رفيق (Rafiq)** من جزأين:
+
+- **الخادم** في المجلد `server/` (Python 3.12 وFastAPI): يشغّل وكلاء البرمجة عبر ACP، ويدير محادثة
+  المنسّق، ويحفظ المهام والموافقات والتكاليف، ويرسل الإشعارات؛
+- **تطبيق أندرويد** في المجلد `android/` (الحزمة `app.rafiq`): المهام والموافقات والمحادثة والقائمة
+  الصباحية والتكاليف والاقتران بمسح رمز QR والإشعارات.
+
+يستمع الخادم على `127.0.0.1:8787` فقط بجانب وكلاء البرمجة، ويصل إليه هاتفك عبر **Tailscale Serve**
+(رابط HTTPS خاص بشبكة tailnet) — لا تفتح المنفذ للإنترنت. تصل الإشعارات عبر تطبيق **ntfy** على
+أندرويد كموزّع UnifiedPush، أو اختياريًا عبر بوت تيليجرام خاص بك. الأوامر أدناه تُكتب في PowerShell،
+والمسارات التي فيها مسافات لا بأس بها لكن ضعها بين علامتي تنصيص.
+
+### قبل أن تبدأ
+
+- حاسوب Windows 10/11 عليه PowerShell واتصال بالإنترنت.
+- أداة [uv](https://docs.astral.sh/uv/) (لتثبيت Python 3.12 وتشغيل الخادم)، وGit، وNode.js 20 أو أحدث
+  إن كنت تستخدم وكيل dsh و/أو وكيل Claude Code.
+- وكيل برمجة واحد على الأقل يمكن لرفيق تشغيله:
+  - **dsh**: نسخة محلية من DeepSeek Harness (راجع `config.example.yaml` لأمر التشغيل)، أو الأمر
+    `dsh` على `PATH`؛
+  - **Claude Code**: ثبّت `npm install -g @agentclientprotocol/claude-agent-acp`، وسجّل الدخول عبر
+    `claude auth login --claudeai` لاشتراك Claude (أو استخدم `ANTHROPIC_API_KEY`).
+- حساب [Tailscale](https://tailscale.com/) يضم الحاسوب والهاتف في الشبكة نفسها.
+- هاتف أندرويد (أندرويد 10 أو أحدث؛ min SDK 29) عليه تطبيقا Tailscale و**ntfy**.
+- فقط إن كنت ستبني ملف APK بنفسك: JDK 21 وAndroid SDK بإصدار المنصة 36 وأدوات البناء.
+- اختياريًا: رمز بوت تيليجرام ومعرّف مستخدمك الرقمي.
 
 ### ١. ثبّت uv
 
@@ -166,6 +466,8 @@ git clone <your Rafiq repository URL> "E:\antigravity_projects\Rafiq_app"
 
 <div dir="rtl">
 
+إن لم يكن المستودع منشورًا بعد فاستخدم النسخة الموجودة على هذا الحاسوب.
+
 ### ٣. ثبّت حزم الخادم
 
 </div>
@@ -177,7 +479,31 @@ uv sync
 
 <div dir="rtl">
 
+إن لم يجد uv إصدار Python 3.12 فشغّل `uv python install 3.12` أولًا. يُنشئ `uv sync` بيئة
+`server/.venv` ويثبّت الحزم. للتحقق (اختياري للمطوّرين):
+
+</div>
+
+```powershell
+uv run pytest -q
+uv run ruff check .
+```
+
+<div dir="rtl">
+
 ### ٤. أنشئ ملف الإعداد
+
+يحفظ رفيق بياناته المحلية في المجلد **`~/.rafiq`** (`%USERPROFILE%\.rafiq` على Windows):
+
+| الملف | الغرض |
+|---|---|
+| `config.yaml` | الإعدادات والوكلاء والمستودعات (من دون أسرار) |
+| `.env` | مفاتيح API وبيانات تيليجرام (لا يُرفع إلى git ولا يُطبع أبدًا) |
+| `rafiq.db` | قاعدة بيانات SQLite (ينشئها الخادم) |
+| `server_id` | هوية الخادم (تُنشأ عند أول تشغيل) |
+| `vapid_private.pem` | مفتاح VAPID الخاص بـ Web Push، يُنشأ عند أول تشغيل؛ لا تشاركه |
+
+شغّل هذه الأوامر من مجلد `server/` (الذي يحوي `config.example.yaml`):
 
 </div>
 
@@ -191,14 +517,24 @@ notepad "$env:USERPROFILE\.rafiq\config.yaml"
 
 في ملف الإعداد:
 
-- صحّح مسارات dsh لتشير إلى نسختك منه.
-- اكتب تحت `repos:` المجلدات التي يُسمح للوكلاء بالعمل فيها، ويجب أن يكون كل مجلد منها مستودع git.
-- يحتاج **Claude Code** إلى محوّل ACP المسمى `claude-agent-acp` (حزمة npm باسم
-  `@agentclientprotocol/claude-agent-acp`). إن لم يكن على PATH فاكتب مساره الكامل، مثلاً:
+- **الوكلاء.** صحّح مسارات `dsh` لتشير إلى نسخة DeepSeek Harness لديك، أو استخدم `command: dsh`
+  مع `args: ["--profile", "acp"]` إن كان `dsh` على `PATH`. احذف كتلة `goose` إن لم يكن مثبتًا
+  (فهو `untested`). يحتاج **Claude Code** إلى محوّل ACP المسمى `claude-agent-acp` (حزمة npm باسم
+  `@agentclientprotocol/claude-agent-acp`). إن لم يكن على `PATH` فاكتب مساره الكامل، مثلًا
   `command: E:\antigravity_projects\Rafiq_app\rafiq-step0\node_modules\.bin\claude-agent-acp.cmd`.
-  وهو يستخدم تسجيل دخولك إلى Claude (`claude auth login --claudeai` للاشتراك)، فلا يحتاج إلى مفتاح API.
+  وهو يستخدم تسجيل دخولك إلى Claude (`claude auth login --claudeai` للاشتراك) فلا يحتاج مفتاح API؛
+  وأبقِ `session_mode: default` كي يطلب الموافقة على كل إجراء.
+- **المستودعات.** اكتب تحت `repos:` المجلدات التي يُسمح للوكلاء بالعمل فيها، ويجب أن يكون كل مجلد
+  مستودع git، مثل `rafiq: E:\antigravity_projects\Rafiq_app`.
+- **المنسّق.** `coordinator_model` افتراضيًا `deepseek/deepseek-chat`، ويجب توفير مفتاح مزوّده في
+  بيئة الخادم (الخطوة ٥). يتحقق `rafiq doctor` من ذلك عبر خريطة متغيرات LiteLLM.
+- **الوصول من الهاتف.** ضع في `public_url` رابط HTTPS من Tailscale Serve (الخطوة ٧)، مثل
+  `https://my-pc.tailnet-name.ts.net`، أو مرّره إلى `rafiq pair --url`.
+- **اختياريًا:** `timezone` و`brief_time` (الافتراضي `Asia/Baghdad` و`08:00`)، و
+  `approval_timeout_min` (الافتراضي 30)، و`push_contact` (عنوان `mailto:` تملكه إن أردت).
 
-ملف الإعداد لا يحوي أي أسرار، بل يذكر *أسماءها* فقط تحت `env_keys`.
+ملف الإعداد لا يحوي أي أسرار؛ يذكر *أسماءها* فقط تحت `env_keys`، وقيمًا ثابتة غير سرية تحت
+`env` (المثال يضبط `TSX_TSCONFIG_PATH` لـ dsh).
 
 ### ٥. ضع أسرارك في ‎~/.rafiq/.env (أنت بنفسك)
 
@@ -210,17 +546,24 @@ notepad "$env:USERPROFILE\.rafiq\.env"
 
 <div dir="rtl">
 
-اكتب سطراً واحداً لكل سرّ بالشكل `NAME=value`. لا ترفع هذا الملف إلى git أبداً، ولا تلصقه في محادثة،
-ولا تعرضه على أي وكيل.
+اكتب سطرًا واحدًا لكل سرّ بالشكل `NAME=value`. لا ترفع هذا الملف إلى git أبدًا، ولا تلصقه في
+محادثة، ولا تعرضه على أي وكيل.
 
 | الاسم | لماذا |
 |---|---|
 | `DEEPSEEK_API_KEY` | منسّق المحادثة (النموذج الافتراضي `deepseek/deepseek-chat`) و dsh |
 | `DSH_HOME` | لـ dsh إن كان مجلده الرئيسي غير الافتراضي |
-| `TELEGRAM_BOT_TOKEN` و `TELEGRAM_ALLOWED_USER_ID` | اختياري: تيليجرام كبديل (بوت من ‎@BotFather، ورقم حسابك) |
+| `TELEGRAM_BOT_TOKEN` و `TELEGRAM_ALLOWED_USER_ID` | اختياري: تنبيهات تيليجرام (بوت من ‎@BotFather، ورقم حسابك) |
 | `ANTHROPIC_API_KEY` | فقط إن استخدم Claude Code مفتاح API بدل اشتراكك |
 
+يحمل `rafiq serve` و`rafiq brief --now` و`rafiq doctor` الملف `~/.rafiq/.env` بنفسها. المتغيرات
+المضبوطة مسبقًا في البيئة لها الأولوية على الملف، والملف لا يتجاوز `config.yaml` أو إعدادات
+`RAFIQ_*`. ولا يُمرَّر إلى الوكيل إلا الأسماء المذكورة في `env_keys` الخاصة به. على Linux/macOS
+استخدم `chmod 600 ~/.rafiq/.env`، وعلى Windows تكفي عادةً صلاحيات ملف المستخدم.
+
 ### ٦. افحص كل شيء
+
+من مجلد `server/`:
 
 </div>
 
@@ -230,25 +573,61 @@ uv run rafiq doctor
 
 <div dir="rtl">
 
-يُظهر كل سطر واحدة من ثلاث حالات: OK أو WARN أو FIX. وتحت كل سطر FIX الأمر أو الخطوة التي تُصلحه.
-لا يطبع الفحص قيم الأسرار أبداً، بل يذكر فقط هل الاسم موجود. أعد تشغيله حتى لا يبقى أي سطر FIX.
+يُظهر كل سطر حالة **OK** أو **WARN** أو **FIX**، وتحت كل سطر FIX الأمر أو الخطوة التي تُصلحه. لا
+يطبع الفحص قيم الأسرار أبدًا، بل يذكر فقط هل الاسم موجود، ويعيد رمز الخروج 1 إن وُجد أي FIX. يفحص:
+
+- إصدار Python 3.12 أو أحدث، ومجلد البيانات، ووجود `.env` وصلاحياته (على Linux/macOS)؛
+- ترحيلات قاعدة البيانات مقارنةً بآخر ترحيل (Alembic head)؛
+- كل وكيل: وجود أمره على `PATH`، وملفات المسارات المحلية في `args`، وتشغيل `<command> --version`،
+  ومتغيرات `env_keys` (الأسماء فقط)؛
+- كل مستودع: وجود المجلد وأنه مستودع git؛
+- مفتاح مزوّد المنسّق، وتيليجرام (OK عند وجود المتغيرين، WARN عند غيابهما، FIX عند وجود واحد فقط)؛
+- تثبيت Tailscale وكون `tailscale serve` يوجّه إلى `127.0.0.1:8787`؛
+- وجود مفتاح VAPID (وجود الملف فقط؛ لا يُقرأ المفتاح الخاص)؛
+- انحراف الساعة مقابل `pool.ntp.org` (WARN إن تعذّر الوصول، وFIX إن زاد على 5 ثوانٍ).
+
+في أول تشغيل تظهر بعض النتائج قبل بدء الخادم: **Database** (`not created yet`) و**Push key
+(VAPID)** بحالة WARN ويصلحهما `rafiq serve`، و**tailscale serve** بحالة FIX حتى تنفّذ الخطوة ٧،
+وغياب `.env` وتيليجرام و`repos` الفارغ بحالة WARN. وإن لم يوجد ملف الإعداد أصلًا فـ**Agents**
+بحالة FIX. أعد الفحص بعد تشغيل الخادم: الهدف **صفر FIX**، و**OK** في كل السطور بعد إكمال الاختياري
+أو حذف غير المستخدم.
 
 ### ٧. اجعل الهاتف يصل إلى الخادم عبر Tailscale
 
-ثبّت Tailscale على الحاسوب وعلى الهاتف، وسجّل الدخول بالحساب نفسه على الجهازين، ثم شغّل:
+ثبّت Tailscale على الحاسوب وعلى الهاتف وسجّل الدخول بالحساب نفسه على الجهازين:
+
+</div>
+
+```powershell
+winget install Tailscale.Tailscale
+tailscale up
+```
+
+<div dir="rtl">
+
+ثم اعرض الخادم على شبكتك الخاصة عبر HTTPS:
 
 </div>
 
 ```powershell
 tailscale serve --bg 8787
+tailscale serve status
 ```
 
 <div dir="rtl">
 
 بهذا يحصل الخادم على عنوان HTTPS لا تفتحه إلا أجهزتك أنت، مثل `https://my-pc.tailnet-name.ts.net`.
-أما الخادم نفسه فلا يستمع إلا على 127.0.0.1.
+أما الخادم نفسه فلا يستمع إلا على 127.0.0.1. افتح الرابط من متصفح الهاتف؛ يجب أن يعيد
+`/v1/health` بيانات JSON. إن فشل الأمر ففعّل MagicDNS/HTTPS لشبكة tailnet في لوحة إدارة Tailscale
+ثم سجّل الدخول مجددًا. لا تستخدم `tailscale funnel` لأنه ينشر الخادم على الإنترنت.
+و`tailscale serve --bg` يحفظ إعداده بعد إعادة التشغيل.
+
+أمر `rafiq serve --allow-lan` مخصّص فقط لشبكة محلية موثوقة؛ ويطبع تحذيرًا لأن الاتصال غير مشفّر
+ويمكن لمن في الشبكة رؤية رموز الأجهزة. غير موصى به.
 
 ### ٨. شغّل الخادم
+
+من مجلد `server/`:
 
 </div>
 
@@ -258,45 +637,250 @@ uv run rafiq serve
 
 <div dir="rtl">
 
-### ٩. اربط الهاتف
-
-في نافذة طرفية ثانية:
+أبقِ هذه النافذة مفتوحة مؤقتًا. عند أول تشغيل يطبّق الخادم ترحيلات قاعدة البيانات، ويحمّل `.env`،
+وينشئ مفتاح VAPID، ويبدأ جدولة القائمة الصباحية والإشعارات. تحقق منه من نافذة ثانية:
 
 </div>
 
 ```powershell
+Invoke-RestMethod http://127.0.0.1:8787/v1/health
+```
+
+<div dir="rtl">
+
+أعد الآن `uv run rafiq doctor`: تصبح **Database** و**Push key (VAPID)** بحالة OK، وفحوص Tailscale
+بحالة OK بعد الخطوة ٧.
+
+### ٩. اربط الهاتف
+
+في نافذة طرفية ثانية، من مجلد `server/`:
+
+</div>
+
+```powershell
+cd "E:\antigravity_projects\Rafiq_app\server"
 uv run rafiq pair --url https://my-pc.tailnet-name.ts.net
 ```
 
 <div dir="rtl">
 
-يظهر رمز QR صالح لمدة ١٠ دقائق.
+يظهر رمز QR ورابط `rafiq://pair?...`، صالحان 10 دقائق ولمرة واحدة. إن كان `public_url` مضبوطًا في
+`config.yaml` فيستخدمه `uv run rafiq pair` ولا حاجة إلى `--url`. من دونهما يستخدم رابط محاكي
+أندرويد ويحذّر، ولن يصل هاتفك إليه. شغّل `rafiq pair` مجددًا إن انتهت صلاحية الرمز.
 
-### ١٠. ثبّت التطبيق وامسح الرمز
+### ١٠. ثبّت التطبيق وامسح الرمز وفعّل الإشعارات
 
-ثبّت ملف APK الخاص برفيق على الهاتف (من مجلد `android/`، وملف البناء في `app/build/outputs/apk/`).
-افتح التطبيق وامسح رمز QR، واسمح بالإشعارات عندما يطلبها التطبيق.
+ابنِ ملف APK للتطوير (أو ثبّت نسخة جاهزة من الفريق):
 
-لتجربة الإشعارات وحدها شغّل `uv run python scripts/push_probe.py --new-topic`، ثم اشترك في ذلك الموضوع
-من تطبيق ntfy، ثم شغّل `uv run python scripts/push_probe.py --endpoint <url>`. يجب أن يطبع
-`OK: HTTP 201`. ولترى قائمة الصباح فوراً شغّل `uv run rafiq brief --now`.
+</div>
+
+```powershell
+cd "E:\antigravity_projects\Rafiq_app\android"
+.\gradlew.bat assembleDebug
+```
+
+<div dir="rtl">
+
+- يتطلب JDK 21 (يعمل JDK 21 المرفق مع Android Studio) وAndroid SDK بإصدار المنصة 36 وأدوات البناء.
+  اضبط `ANDROID_HOME` (و`ANDROID_SDK_ROOT` إن كان مضبوطًا؛ يجب أن يشيرا إلى المجلد نفسه).
+- الملف الناتج `app/build/outputs/apk/debug/app-debug.apk` داخل مجلد `android/`. ثبّته من مجلد
+  `android/` عبر `adb install -r app\build\outputs\apk\debug\app-debug.apk`، أو انسخه إلى الهاتف
+  واسمح بتثبيت التطبيقات من مصادر غير معروفة.
+- توقيع نسخة الإصدار (release) خطوة بشرية منفصلة (T12) وتحتاج `KEYSTORE_PATH` و`STORE_PASSWORD`
+  و`KEY_PASSWORD`. لا ترفع مفتاح التوقيع أو كلماته إلى git. راجع `android/README.md` لتفاصيل
+  البناء والاختبارات.
+
+افتح التطبيق واربط الهاتف:
+
+- اضغط **Scan QR code** ووجّه الكاميرا إلى رمز QR في الطرفية (واسمح بإذن الكاميرا)، أو
+- الصق رابط `rafiq://pair?...`.
+
+واسمح بالإشعارات عندما يطلبها التطبيق، ثم أعدّ الإشعارات (القسم التالي). تُزامن عملية الاقتران
+المهام والموافقات والمحادثة والقائمة الصباحية؛ وإن تعذّر مسح الرمز فكبّر نافذة الطرفية أو استخدم
+الرابط الملصوق.
+
+### الإشعارات
+
+#### ntfy (UnifiedPush) — الموصى به
+
+1. ثبّت تطبيق **ntfy** على أندرويد (من F-Droid أو Play Store) واجعله موزّع UnifiedPush (اختره إن
+   سألك أندرويد عن التطبيق الذي يتولى الإشعارات).
+2. في رفيق: **Settings → Notifications → ntfy (UnifiedPush)**. يجلب التطبيق المفتاح العام VAPID من
+   الخادم، ويسجّل مع ntfy، ويرسل نقطة الوصول والمفاتيح إلى الخادم (`PUT /v1/devices/me/push`). امنح
+   إذن الإشعارات إن طلبه أندرويد 13 أو أحدث.
+3. للتحقق من الطرف إلى الطرف من الحاسوب (من مجلد `server/`):
+
+</div>
+
+```powershell
+cd "E:\antigravity_projects\Rafiq_app\server"
+uv run rafiq brief --now
+```
+
+<div dir="rtl">
+
+   تظهر القائمة الصباحية في المحادثة ويصل إشعار إلى الهاتف. تصل طلبات الموافقة كإشعارات عالية
+   الأولوية بزرّي **Approve** و**Deny** تعملان من شاشة القفل والتطبيق مغلق.
+4. أبقِ الهاتف متصلًا بـ Tailscale، واستثنِ رفيق وntfy من تحسين البطارية إن تأخّرت الإشعارات. إذا
+   توقفت نقطة وصول يحذفها الخادم ويضيف `server.notice`؛ افتح رفيق وفعّل ntfy مرة أخرى.
+
+تحتوي حمولة الدفع على `v` و`seq` و`kind` و`task_id` و`approval_id` فقط — لا نصوص أوامر ولا
+محتوى ملفات. يستيقظ التطبيق ويجلب الأحداث عبر HTTPS الموثّق.
+
+#### أداة فحص الدفع (للمطوّر)
+
+يرسل `scripts/push_probe.py` رسالة Web Push مشفّرة واحدة بمفتاح VAPID الخاص بالخادم (ولا يطبع
+المفتاح أبدًا). شغّلها من مجلد `server/`:
+
+</div>
+
+```powershell
+cd "E:\antigravity_projects\Rafiq_app\server"
+uv run python scripts/push_probe.py --new-topic
+# subscribe to the printed topic in the ntfy app, then:
+uv run python scripts/push_probe.py --endpoint https://ntfy.sh/<topic>
+```
+
+<div dir="rtl">
+
+يجب أن يطبع `OK: HTTP 201`. من دون `--p256dh` / `--auth` يُنشأ زوج مفاتيح مؤقت للهاتف، فتُشفَّر
+الرسالة تمامًا كما يرسلها رفيق لكن تطبيق ntfy لا يستطيع قراءة المحتوى — يُظهر فقط أن رسالة وصلت،
+وهذا يثبت قبول نقطة الوصول وVAPID والتشفير. مرّر نقطة وصول الهاتف ومفاتيحه (`--p256dh KEY --auth
+SECRET`) للحصول على رسالة مقروءة. سجّل النتيجة في `docs/blueprint/route.md`، والفحص اليومي هو
+`rafiq brief --now` أعلاه.
+
+#### تيليجرام (اختياري)
+
+1. أنشئ بوتًا عبر **@BotFather** وانسخ رمزه.
+2. اعرف معرّفك الرقمي في تيليجرام (مثلًا عبر **@userinfobot**؛ قيمة مثل `123456789`).
+3. ضع الاثنين في `~/.rafiq/.env`:
+
+</div>
+
+```dotenv
+TELEGRAM_BOT_TOKEN=...
+TELEGRAM_ALLOWED_USER_ID=123456789
+```
+
+<div dir="rtl">
+
+4. أعد تشغيل `rafiq serve`. تصل طلبات الموافقة بزرّي **Approve** و**Deny**؛ والضغط على أحدهما ينفّذ
+   القرار نفسه الذي ينفّذه التطبيق (`decided_by=telegram`) ويعدّل الرسالة بالنتيجة. تنبيهات المهام
+   بلا أزرار. تُتجاهل رسائل أي حساب آخر وكل الرسائل النصية — لا محادثة عبر تيليجرام في الإصدار
+   الأول، ولا يُرسل `raw_input` أبدًا.
+
+تيليجرام اختياري: سطر Telegram في `rafiq doctor` بحالة WARN عند عدم إعداده، وFIX عند وجود متغير
+واحد فقط. أعد تشغيل الخادم بعد تعديل `.env`.
+
+#### بدون إشعارات (None)
+
+لا دفع؛ يجلب التطبيق الأحداث عند فتحه. تبقى الموافقات على الخادم حتى تقرر أو تنتهي المهلة.
+
+### القائمة الصباحية والتكاليف والأوامر اليومية
+
+- **القائمة الصباحية**: تُنشر يوميًا في `brief_time` بتوقيت `timezone` (الافتراضي 08:00 بتوقيت
+  بغداد) كرسالة مساعد في المحادثة، وحدث `brief.posted`، وإشعار دفع/تيليجرام. لنشرها الآن:
+  `uv run rafiq brief --now`. الجدولة للقراءة فقط: لا تبدأ مهامًا ولا تقرّر موافقات ولا تتصل
+  بالوكلاء.
+- **التكاليف**: تُسجَّل نداءات المنسّق وأدوار الوكلاء في جدول التكاليف، ويعيد
+  `GET /v1/costs?days=7` سطرًا لكل يوم (وتعرضه التطبيق). محوّل Claude يبلّغ عن التكلفة والرموز
+  الجارية، وdsh لا يبلّغ، لذا يسجّل دوره المدة و0 دولار. وعلى اشتراك Claude فإن قيمة الدولار هي
+  تكلفة الرموز نفسها على API وليست مبلغًا يُخصم منك.
+- **أوامر مساعدة** (من مجلد `server/`): `uv run rafiq devices list`، `uv run rafiq devices revoke <device_id>`،
+  `uv run rafiq worktree prune --done` (أضف `--yes` لتخطي التأكيد).
 
 ### تشغيل رفيق عند تسجيل الدخول (بلا صلاحيات مدير)
 
-**الخيار أ: مجلد بدء التشغيل (الأبسط).** اضغط Win+R واكتب `shell:startup`، ثم احفظ في المجلد الذي
-يُفتح ملفاً باسم `rafiq.cmd` فيه محتوى الكتلة `bat` الموجودة في القسم الإنجليزي أعلاه.
+يشغّل `server/scripts/serve.ps1` الأمر `rafiq serve` مخفيًا، ويضيف مخرجاته إلى
+`~/.rafiq/server.log` (أو `%RAFIQ_DATA_DIR%\server.log`). يجد `uv` على `PATH` أو في مجلدات
+التثبيت الشائعة؛ عدّله إن كان `uv` في مكان آخر. تأكد أن `rafiq doctor` بلا FIX وأن تشغيل
+`rafiq serve` يدويًا يعمل قبل جدولته.
 
-**الخيار ب: جدولة المهام (Task Scheduler).**
+**الخيار أ: Task Scheduler (الموصى به).**
 
 1. افتح Task Scheduler.
 2. اختر **Create Task**، وليس Basic Task.
-3. في تبويب General: أبقِ مستخدمك نفسه، واختر **Run only when user is logged on**. هذا الخيار لا
-   يحتاج صلاحيات مدير.
-4. في تبويب Triggers: أضف **At log on** لمستخدمك أنت فقط.
-5. في تبويب Actions: أضف **Start a program** بالقيم المذكورة في القسم الإنجليزي.
-6. في تبويب Settings: ألغِ تحديد **Stop the task if it runs longer than 3 days**.
+3. في تبويب **General**: الاسم `Rafiq Server`، وأبقِ مستخدمك واختر **Run only when user is
+   logged on** (لا يحتاج صلاحيات مدير)، ولا تضع علامة على **Run with highest privileges**.
+4. في تبويب **Triggers**: أضف **At log on** لمستخدمك أنت فقط، ويمكنك تعيين **Delay task for** 30
+   ثانية لتجهيز الشبكة وTailscale.
+5. في تبويب **Actions**: أضف **Start a program**:
+   - Program/script: `powershell.exe`
+   - Add arguments:
+     `-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "E:\antigravity_projects\Rafiq_app\server\scripts\serve.ps1"`
+   - Start in: `E:\antigravity_projects\Rafiq_app\server`
+6. في تبويب **Conditions**: أزل علامة **Start the task only if the computer is on AC power**، واترك
+   شرط الشبكة دون تحديد (الخادم يعمل على loopback وTailscale يعيد الاتصال تلقائيًا).
+7. في تبويب **Settings**: فعّل **Allow task to be run on demand** و**If the task is already running,
+   do not start a new instance**، وأزل علامة **Stop the task if it runs longer than 3 days**.
+8. اضغط بزر الفأرة الأيمن على المهمة → **Run** للاختبار، ثم افحص:
 
-الأمر `schtasks /Create /SC ONLOGON` يُرفض غالباً بلا صلاحيات مدير، لذلك كُتبت خطوات الواجهة أعلاه.
+</div>
+
+```powershell
+Get-Content "$env:USERPROFILE\.rafiq\server.log" -Tail 30
+Invoke-RestMethod http://127.0.0.1:8787/v1/health
+```
+
+<div dir="rtl">
+
+   ثم سجّل الخروج والدخول للتأكد من التشغيل التلقائي.
+
+**الخيار ب: مجلد بدء التشغيل (الأبسط).** اضغط Win+R واكتب `shell:startup`، واحفظ الملف
+`rafiq.cmd` في المجلد الذي يُفتح:
+
+</div>
+
+```bat
+@echo off
+start "" powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "E:\antigravity_projects\Rafiq_app\server\scripts\serve.ps1"
+```
+
+<div dir="rtl">
+
+الأمر `schtasks /Create /SC ONLOGON` يُرفض غالبًا بلا صلاحيات مدير، لذلك كُتبت خطوات الواجهة أعلاه.
 أما `tailscale serve --bg` فيحفظ إعداده، فلا يحتاج مهمة خاصة به.
+
+لإيقاف الخادم: Task Scheduler → اختر `Rafiq Server` → **End**، أو
+`Stop-ScheduledTask -TaskName "Rafiq Server"`. لا تشغّل خادمًا ثانيًا على المنفذ 8787 أثناء عمل
+الأول. إن نقلت النسخة فحدّث إجراء المهمة والاختصار. لا تُرسل القائمة الصباحية إلا والخادم يعمل
+والحاسوب مستيقظ في وقت `brief_time`؛ عدّل إعدادات نوم Windows إن كان الحاسوب ينام قبل الثامنة
+صباحًا.
+
+### الأمان والتشغيل
+
+- أبقِ الخادم على loopback مع Tailscale Serve؛ لا تستخدم Funnel أو إعادة توجيه المنافذ أو
+  `--allow-lan` على شبكة غير موثوقة.
+- الأسرار في `~/.rafiq/.env` فقط، ومفتاح VAPID الخاص في `~/.rafiq/vapid_private.pem`. لا ترفعها
+  إلى git ولا تلصقها ولا تسجّلها؛ يفحص `rafiq doctor` الأسماء والصلاحيات فقط. تُخفى أنماط الرموز
+  المعروفة في سجلات الخادم، لكن أبقِ `server.log` خاصًا.
+- الموافقات مفروضة في الكود: الموافقة تعني `allow_once` والرفض يعني `reject_once`، ولا يغادر
+  `raw_input` الخادم عبر الدفع أو تيليجرام.
+- انسخ احتياطيًا `~/.rafiq/rafiq.db` و`config.yaml` و`server_id` و(بشكل منفصل وآمن)
+  `vapid_private.pem` إن أردت الاحتفاظ بالأجهزة المقترنة وتسجيلات الدفع. لا تشارك النسخة الاحتياطية،
+  وانسخ `.env` منفصلًا وبعيدًا عن git.
+- لإبطال هاتف مفقود: `uv run rafiq devices revoke <device_id>`.
+- للترقية: أوقف الخادم/المهمة، ثم `git pull`، ثم `cd server; uv sync`، ثم شغّل مجددًا. يطبّق
+  `rafiq serve` الترحيلات الجديدة عند البدء، وبعدها شغّل `uv run rafiq doctor`.
+- تعمل الوكلاء بحساب مستخدم Windows الخاص بك؛ يحدّ رفيق أفعالها عبر موافقات ACP حين يطلب الوكيل
+  الإذن. شغّل وكلاء ومستودعات تثق بها فقط.
+
+### استكشاف الأخطاء
+
+| العارض | ما تفحصه |
+|---|---|
+| `rafiq doctor` يظهر FIX لـ Tailscale | ثبّت Tailscale وسجّل الدخول؛ شغّل `tailscale serve --bg 8787`؛ راجع `tailscale serve status`. |
+| الهاتف لا يفتح رابط الخادم | هل Tailscale متصل على الهاتف؟ هل الرابط يطابق `tailscale serve status`؟ هل `public_url` / `--url` يستخدم ذلك الرابط؟ |
+| `rafiq pair` يحذّر من رابط المحاكي | اضبط `public_url` في `config.yaml` أو مرّر `--url https://<machine>.<tailnet>.ts.net`. |
+| انتهى رمز الاقتران أو استُخدم | الرموز لمرة واحدة وتدوم 10 دقائق؛ شغّل `rafiq pair` مجددًا. |
+| Agent FIX: الأمر غير موجود | ثبّت الوكيل أو اضبط `agents.<name>.command` إلى المسار الكامل (على Windows استخدم `.exe` أو `.cmd` المناسب). |
+| Agent FIX: ملفات مفقودة | حدّث مسارات السكربت في `agents.dsh.args` لتطابق نسخة DeepSeek Harness لديك. |
+| Agent keys WARN | أضف الأسماء المذكورة إلى `~/.rafiq/.env` (أو احذف `env_keys` غير المستخدمة)؛ `ANTHROPIC_API_KEY` غير مطلوب مع اشتراك Claude؛ ثم أعد تشغيل `rafiq serve`. |
+| Coordinator key FIX | أضف مفتاح المزوّد الخاص بـ `coordinator_model` (الافتراضي `DEEPSEEK_API_KEY`) إلى `~/.rafiq/.env` وأعد التشغيل. |
+| الإشعارات لا تصل | ntfy مثبّت ومختار موزّعًا لـ UnifiedPush؛ رفيق → Settings → Notifications → ntfy؛ الهاتف على Tailscale؛ أوقف تحسين البطارية لـ ntfy ورفيق؛ ثم `rafiq brief --now`. |
+| أزرار تيليجرام لا تظهر | وجود متغيري `TELEGRAM_*` في `.env`؛ إعادة تشغيل `rafiq serve`؛ استخدام الحساب المسموح؛ الإعداد الناقص يظهر FIX في doctor. |
+| المنفذ 8787 مستخدم | هناك خادم آخر يعمل (ربما المهمة المجدولة)؛ افحص `Get-NetTCPConnection -LocalPort 8787` وأوقف أحدهما. |
+| Clock FIX في doctor | زامن وقت Windows: Settings → Time & language → Date & time → **Sync now** ثم أعد الفحص. |
+| فشل بناء APK: Java خاطئ | اضبط `JAVA_HOME` على JDK 21 وافتح طرفية جديدة؛ راجع `android/README.md`. |
 
 </div>
