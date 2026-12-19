@@ -91,6 +91,23 @@ def serve(
 
 
 @app.command()
+def doctor() -> None:
+    """Check this PC is ready: Python, data folder, database, agents, repos, keys (names only),
+    Tailscale serve, push key and clock. Exits 1 if anything needs fixing."""
+    from rafiq.config import get_settings
+    from rafiq.doctor import FIX, render, run_checks
+    from rafiq.secrets import load_env_file
+
+    _utf8_stdout()
+    settings = get_settings()
+    load_env_file(settings.data_dir / ".env")  # so key checks match `rafiq serve`; values never printed
+    checks = run_checks(settings)
+    typer.echo(render(checks))
+    if any(c.status == FIX for c in checks):
+        raise typer.Exit(1)
+
+
+@app.command()
 def brief(
     now: bool = typer.Option(False, "--now", help="Post the morning list now."),
 ) -> None:

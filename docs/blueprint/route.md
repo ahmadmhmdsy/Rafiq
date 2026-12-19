@@ -22,3 +22,12 @@
   subscription login the dollar figure is what the same tokens would cost on the API, not a charge.
 - B8 morning list: `rafiq brief --now` posts it once and sends it to the phone/Telegram; the scheduler
   posts it daily at `brief_time` in `timezone` (default 08:00 Asia/Baghdad). Not yet run on Ahmad's PC.
+- B9 `rafiq doctor` on Ahmad's PC (2026-12-19): 3 OK, 5 WARN, 3 FIX. OK: Python, data folder, clock
+  (-0.1 s). FIX: no `~/.rafiq/config.yaml` (so no agents), `DEEPSEEK_API_KEY` not set, Tailscale not
+  installed. WARN: no `.env`, database not created yet, no repos, Telegram not set, no VAPID key yet.
+  Against `config.example.yaml`: dsh OK (node v24.22.3); claude-agent-acp is OK when `command` is the
+  full path of `rafiq-step0\node_modules\.bin\claude-agent-acp.cmd` (0.118.1); goose not installed.
+- B9 security pass: every route except `GET /v1/health` and `POST /v1/pair` returns 401 without a
+  valid token (test enumerates the app's routes); `/docs`, `/redoc` and `/openapi.json` exist only with
+  `RAFIQ_DEBUG=1`; no `shell=True` anywhere; `serve` refuses a non-loopback bind without `--allow-lan`.
+  End-to-end test (pair, stream, chat -> start_task, approve over REST, report, diff) passes.

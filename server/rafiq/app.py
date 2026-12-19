@@ -82,7 +82,9 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True, schedu
             await notify.shutdown()
             await db.dispose()
 
-    app = FastAPI(title="Rafiq", version=__version__, lifespan=lifespan)
+    # The API description pages are public by nature, so they exist only with RAFIQ_DEBUG=1.
+    docs = {} if settings.debug else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    app = FastAPI(title="Rafiq", version=__version__, lifespan=lifespan, **docs)
     app.state.settings = settings
     app.state.server_id = server_id
     app.state.db = db
