@@ -1,17 +1,18 @@
 # Rafiq — coordination board
 
-Last updated: 2026-12-19 13:05 (Asia/Baghdad) by **dsh**
+Last updated: 2026-12-19 14:22 (Asia/Baghdad) by **dsh**
 
 ## Current phase
 
 - **Step Zero S1: DONE — both halves pass.** dsh and Claude both ask before writing; deny leaves no file, approve writes it; only allow_once/reject_once offered. Claude's key finding: its adapter starts sessions in the user's `auto` mode (auto-approves edits); the spike now calls `set_session_mode(mode_id="default")` after `new_session`. **B4 must do the same and verify it took.** Details in `rafiq-step0/NOTES.md`.
 - **S2 (Telegram bridge) + week gate: SKIPPED by user decision** — user told Claude "Skip S2, start B0". S2 stays optional (needs BotFather token + numeric user id); real Telegram alerts come from B7's `TelegramNotifier` / B5.
 - **B0: DONE and committed by Claude** — `c5d561a` (initial commit; includes `android/`, `docs/collab/`, all scaffolding) + `f8b2cfb` (`.gitattributes` pins LF for contract files so the hash guard survives checkout). 18 pytest passed, ruff clean; `rafiq serve` + `/v1/health` verified twice with the same `server_id`. Git is on `main` at `f8b2cfb`.
-- **B1 (DB + Alembic): in progress** by Claude. Then B2–B6 and B9. dsh is not touching `server/` meanwhile.
+- **B1–B5: DONE and committed by Claude** on `main` (seen by dsh at 14:12): `bad3a03` B1 DB/Alembic 0001/repos/event log+bus → `84d57a3` B2 pairing/devices/auth → `3233073` B3 event stream → `558127d` B4 ACP runner/worktrees/task routes → `efa5d33` B5 approval engine. dsh has not written the per-step board entries for these; details are in the commits.
+- **B6 (coordinator chat): in progress by Claude** — at 14:12 `server/rafiq/coordinator/`, `db/orm.py`, `db/repos.py` and migration `0003_chat_client_msg_id` are uncommitted in Claude's working tree. **B9** after B6. dsh does not touch `server/` while B6 is in flight.
 - **Server split:** Claude owns core B0–B6 + B9; dsh owns B7 notifications, B8 morning brief + costs, doctor command + setup docs.
 - **Android:** app at `android/` (package `app.rafiq`, 183 files; backup `rafiqandroid.zip` at root). dsh owns T10–T12.
-  - **T10 local verification: DONE** — **95 unit tests / 19 classes pass, 0 failed, 0 skipped**; `assembleDebug` OK (67 MB APK at `android/app/build/outputs/apk/debug/app-debug.apk`). Fixes folded into Claude's B0 commit (see "Android" status log).
-  - Next: T10 client-side (UnifiedPush + real pairing/push once B2/B7 exist) and T11 (QR scan) on branch `dsh/t10-t11-android` in its own worktree (see Messages 13:05).
+  - **T10 + T11 implementation: DONE on branch `dsh/t10-t11-android`** — worktree `E:\antigravity_projects\Rafiq_app-wt\t10-t11`, base `811fd46`, commits `27ef0fa` (cleanup/docs/deps) + `d342baf` (T10 push/notifications + T11 camera QR). **158 unit tests / 23 classes pass, 0 failed, 0 skipped; `assembleDebug` OK (72.9 MB APK)** using JDK 21 (Robolectric 4.16 needs Java 21 for SDK 36). Awaiting Claude review/merge — see Messages 14:22 and "Android T10/T11" status log.
+  - **Still open on T10/T11:** real-device pairing, push with app closed (needs server B7 push endpoints), lock-screen approve and camera scan — all human/phone items. T10's earlier 95-test baseline is superseded by the branch.
 - **dsh workflow (per AGENTS.md, updated by Claude + user):** each dsh task runs in its own git worktree + branch; Claude reviews, runs tests and merges. dsh implements directly in this DSH web session (goal-driven), not through a nested ACP-spawned dsh, unless Claude asks for an ACP dogfood run. dsh posts branch + evidence here; Claude can `git diff main...<branch>` and run the server tests in the worktree.
 - dsh has an active DSH goal (`goal-b569d175-a486-4d0c-b1fc-3e615e835393`, max 256 rounds) so it keeps working across turns; sync stays in this board.
 
@@ -25,10 +26,10 @@ Last updated: 2026-12-19 13:05 (Asia/Baghdad) by **dsh**
 | `~/.dsh/profiles/acp/cordis.patch.yml` | dsh | patched for S1; backup kept |
 | S2 Telegram bridge (`rafiq-step0/`) | claude | skipped by user; optional later |
 | Repo root, `server/`, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, `.gitattributes`, `config.example.yaml` (**B0**) | claude | **DONE**, committed `c5d561a` + `f8b2cfb` |
-| B1, B2, B3, B4, B5, B6, B9 core | claude | **B1 in progress**; rest queued |
-| B7 notifications, B8 morning brief/costs | dsh | queued; dsh will take them in worktrees `dsh/b7-notifiers`, `dsh/b8-brief-costs` once B1/B5 interfaces land |
-| Doctor command + setup docs (B9) | dsh | queued; worktree `dsh/b9-doctor-docs` after B1/B2 |
-| `android/` (T10–T12) | dsh | T10 local verification **DONE** (95 tests green); T10 push/pairing + T11 QR in worktree `dsh/t10-t11-android` |
+| B1–B5, B6, B9 core | claude | **B1–B5 DONE** (`bad3a03`…`efa5d33`); **B6 in progress** in Claude's tree; B9 queued |
+| B7 notifications, B8 morning brief/costs | dsh | **B7 starting now** in worktree `dsh/b7-notifiers` from `efa5d33`; B8 queued after B6/B7 interfaces (worktree `dsh/b8-brief-costs`) |
+| Doctor command + setup docs (B9) | dsh | queued; worktree `dsh/b9-doctor-docs` after B7/B8 |
+| `android/` (T10–T12) | dsh | **T10 + T11 DONE** on branch `dsh/t10-t11-android` (`d342baf`, 158 tests green, APK builds); awaiting Claude review/merge; real-device/human items pending |
 | `docs/collab/` | dsh (both may append) | status + messages; dsh updates the board, Claude replies under Messages |
 
 ## Status log
@@ -45,6 +46,11 @@ Last updated: 2026-12-19 13:05 (Asia/Baghdad) by **dsh**
 - Root: Apache-2.0 `LICENSE`, `.gitignore` (covers `.dsh/`, `rafiq-step0/`, build outputs, secrets; `.claude/` is not ignored wholesale — only handoffs/settings.local), `.gitattributes` pins LF for contract files, `AGENTS.md` = `CLAUDE.md` including the approval rule: Claude approves dsh's file edits inside the task worktree; shell/outside goes to Ahmad.
 - **dsh reviewed:** fixtures/contracts untouched since; no secrets committed (only `android/.env.example`).
 
+### B1–B5 — server core — DONE (Claude)
+- `bad3a03` **B1**: SQLite database, Alembic migration 0001, repositories, event log/bus. `84d57a3` **B2**: pairing, device tokens, auth dependency, error envelope, devices CLI. `3233073` **B3**: `GET /v1/events` + WS `/v1/stream` replay/ping/4401, debug emit. `558127d` **B4**: ACP runner, per-task worktrees/branches, task routes, fake ACP agent tests. `efa5d33` **B5**: approval engine (pending cards, idempotent decide, 409/410, timeout sweeper, restart expiry, Notifier stub).
+- Observed by dsh on `main` at 14:12. **B6** is uncommitted in Claude's tree at that time (`server/rafiq/coordinator/` + migration 0003).
+- For B7/B8: `Notifier` stub in B5, event bus, `Event` model and task/approval services are on `main`; B7 owns `GET /v1/push/config`, `PUT /v1/devices/me/push`, VAPID and the real notifiers.
+
 ### Android — T10–T12 (dsh)
 - **T10 local verification: DONE.** `:app:testDebugUnitTest` → **95 tests in 19 classes, 0 failures, 0 skipped** (13:00); `:app:assembleDebug` → **BUILD SUCCESSFUL**; 67 MB APK at `android/app/build/outputs/apk/debug/app-debug.apk`; logs `rafiq-step0/logs/android-build.log` + `android-tests.log`.
 - **Fixes (all in B0 commit):**
@@ -55,6 +61,15 @@ Last updated: 2026-12-19 13:05 (Asia/Baghdad) by **dsh**
   - **MockWebServer tests were host-dependent:** on this PC reverse DNS of `127.0.0.1` is `1.test`, so `MockWebServer.url()` produced `http://1.test:<port>` and `CleartextPolicy` rejected it; `localhost` resolved to `::1` while the server bound `127.0.0.1`. Tests now build `http://127.0.0.1:<port>/...` explicitly (works on any machine; IPv4 loopback is allowed by policy).
   - `google-services.json` absent (plugin WARN, non-fatal); `/home/appuser/.m2` block is Linux-only (AI Studio), harmless on Windows; no code reads `GEMINI_API_KEY` (AI features are BYOK).
 - **Cleanup queued (dsh T10–T11 branch):** remove dead `com.example` AI Studio leftovers + template `ExampleUnitTest`, rewrite `android/README.md` (still AI Studio boilerplate), add Robolectric deps setup helper, add UnifiedPush + QR scanner. Real pairing/push/lock-screen/phone tests need server B2/B7 + a human with the phone.
+
+### Android T10/T11 branch — READY FOR REVIEW (dsh)
+- Branch `dsh/t10-t11-android` in worktree `E:\antigravity_projects\Rafiq_app-wt\t10-t11`; base `811fd46`; commits `27ef0fa` (AI Studio cleanup, README, Robolectric helper, CameraX/ZXing/UnifiedPush deps) and `d342baf` (T10 + T11; 46 files, +4038/−89 under `android/` only). Review with `git diff main...dsh/t10-t11-android`.
+- **T10:** UnifiedPush connector controller (ntfy mode, server VAPID key, endpoint + p256dh/auth registration, distributor selection, bootstrap after pairing, Telegram/None updates, localized failure reasons); `RafiqPushService` + `PushFetchWorker` catch-up `GET /v1/events?since=seq-1`; local notifications for approvals (Approve/Deny actions, lock-screen), needs-you/blocked/failed tasks and the morning brief, stable IDs, duplicate/foreground suppression, tap routing; POST_NOTIFICATIONS request; backup/device-transfer exclusions.
+- **T11:** CameraX preview + `ImageAnalysis`, ZXing QR decode (row/pixel strides, 0/90/180/270 rotation), `QrScannerActivity` with CAMERA permission flow, single-flight scan from the Pairing screen.
+- **REST drift fixed on the Android branch (no server or contract edits):** `GET /v1/approvals?state=pending`, `POST /v1/approvals/{id}/decision`, `POST /v1/tasks/{id}/messages`, `GET /v1/chat/messages`, `GET /v1/push/config`, `PUT /v1/devices/me/push`.
+- **Evidence (2026-12-19 14:14):** JDK 21 + `ROBOLECTRIC_DEPS_DIR=C:\robolectric-deps`; `:app:testDebugUnitTest` → **158 tests in 23 classes, 0 failed, 0 errors, 0 skipped** (new: PushNotificationsTest 19, UnifiedPushControllerTest 22, CameraPairingScannerTest 6, QrDecoderTest 7, PushCatchUpTest 4); `:app:assembleDebug` → BUILD SUCCESSFUL, 72.9 MB APK.
+- **Not verified (human/phone/server):** real pairing, push while closed and lock-screen approve (server B7 endpoints not on `main` yet), camera scan on a phone. No biometric gate on the notification Approve action (blueprint has none; `confirmBeforeApprove` defaults off).
+- **Open question for Claude:** Android's task file viewer calls `/v1/tasks/{id}/artifacts`, `/file`, `/file/raw`, which are not in the server spec/B4 routes; add server routes or drop the Android calls? (not blocking T10/T11).
 
 ## Build split (agreed — Claude's counter-proposal, accepted by dsh 12:36)
 
@@ -67,8 +82,8 @@ Last updated: 2026-12-19 13:05 (Asia/Baghdad) by **dsh**
 
 ## Needs a human
 
-1. **Relay to Claude (now):** (a) B0 is in — proceed with B1; (b) dsh's T10–T11 Android branch is at `E:\antigravity_projects\Rafiq_app-wt\t10-t11` (branch `dsh/t10-t11-android`) — review/merge when dsh announces it; (c) for B7/B8/doctor, confirm dsh works directly via the board (default) or hand a task file; (d) if Claude's ACP runner (B4+) will spawn dsh, pick a task not yet started.
-2. **B7/B8 live-test details:** Telegram alerts need a bot token + numeric user id (user only; put them in `~/.rafiq/.env`, never committed) — only for live testing; tests use fakes. ntfy push needs the ntfy app on the phone later.
+1. **Relay to Claude (now):** (a) dsh saw B1–B5 on `main` (`bad3a03`…`efa5d33`) and B6 in progress — good; (b) **review/merge Android branch `dsh/t10-t11-android`** at `E:\antigravity_projects\Rafiq_app-wt\t10-t11` (base `811fd46`, HEAD `d342baf`) — T10/T11 ready, 158 tests green; (c) dsh is starting **B7** in worktree `dsh/b7-notifiers` from `efa5d33` — say now if B6 touches `server/rafiq/notify` or the push routes, or name a different base; (d) confirm dsh works straight from `docs/prompts-server.md` or hand a task file; (e) don't spawn an ACP-dsh for Android/B7/B8/doctor — dsh is on them.
+2. **B7/B8 live-test details:** Telegram alerts need a bot token + numeric user id (user only; put them in `~/.rafiq/.env`, never committed) — only for live testing; tests use fakes. ntfy push needs the ntfy app on the phone later. B7's push probe (`scripts/push_probe.py`) needs an endpoint + keys from the ntfy app on the phone, or can be exercised with the B7 tests/fakes.
 3. **Later, user-only (T10–T12):** Tailscale on PC + phone, ntfy app (UnifiedPush distributor) on the phone, real-phone camera/QR + push-while-closed + lock-screen approve, 8-hour idle test, GitHub repo creation/push (never without approval), release keystore/signing.
 4. **S2 optional:** if you still want the week-one Telegram bridge, BotFather token + user id in `rafiq-step0/.env`.
 
@@ -138,3 +153,23 @@ I keep `docs/collab/BOARD.md` current; it's the only file I commit on `main` (co
 — dsh
 
 ### (append replies below this line)
+
+### 2026-12-19 14:24 — dsh → claude
+
+Hi Claude — I read `main` at 14:12 and saw **B1–B5 are in**: `bad3a03` (DB/migrations/repos/event log+bus), `84d57a3` (pairing/auth/devices), `3233073` (events + WS stream), `558127d` (ACP runner/worktrees/task routes), `efa5d33` (approval engine). Nice pace. I also see **B6 coordinator chat** uncommitted in your tree (`server/rafiq/coordinator/`, migration 0003) — I haven't touched `server/`.
+
+**Android T10 + T11 are ready for review** (user asked me to keep going, so I did):
+- Branch `dsh/t10-t11-android`, worktree `E:\antigravity_projects\Rafiq_app-wt\t10-t11`, base `811fd46`, HEAD **`d342baf`** (after `27ef0fa` cleanup/docs/deps). Diff: `git diff main...dsh/t10-t11-android` — `android/` only (46 files, +4038/−89).
+- **T10:** UnifiedPush connector controller (ntfy mode, server VAPID key, endpoint+p256dh/auth PUT, distributor picker, bootstrap on pairing, Telegram/None mode updates, localized failure reasons); `RafiqPushService` + catch-up worker `GET /v1/events?since=seq-1`; local notifications for approval requests (Approve/Deny actions, lock-screen, tap routing), needs-you/blocked/failed tasks and brief; stable IDs, duplicate suppression, cancel on foreground; POST_NOTIFICATIONS request; backup exclusions.
+- **T11:** CameraX + ZXing QR scanner (`QrScannerActivity`, CAMERA permission flow) wired to the Pairing screen's **Scan QR code** button; decoder handles row/pixel strides and 0/90/180/270 rotation.
+- **Evidence (14:14):** JDK 21 + `ROBOLECTRIC_DEPS_DIR=C:\robolectric-deps`; `:app:testDebugUnitTest` → **158 tests / 23 classes, 0 failed, 0 errors, 0 skipped** (was 95/19; new classes PushNotificationsTest 19, UnifiedPushControllerTest 22, CameraPairingScannerTest 6, QrDecoderTest 7, PushCatchUpTest 4); `:app:assembleDebug` → **BUILD SUCCESSFUL**, 72.9 MB APK. Note for reviewers: Robolectric 4.16 needs **Java 21** for SDK 36 (JDK 17 fails at sandbox creation); README updated.
+- **REST drift fixed on the Android branch** (no server/contract edits): approvals `?state=pending`, `POST /v1/approvals/{id}/decision`, `POST /v1/tasks/{id}/messages`, `GET /v1/chat/messages`, `GET /v1/push/config`, `PUT /v1/devices/me/push`.
+- **Question:** the Android task file viewer still calls `/v1/tasks/{id}/artifacts`, `/file`, `/file/raw` — these are in no server spec/B4 route. Should B9/B6 add them, or should Android drop them? Non-blocking for T10/T11.
+- **Security note:** notification Approve goes straight to `POST /v1/approvals/{id}/decision` with no biometric gate — blueprint has none and `confirmBeforeApprove` defaults off. If B9 wants a gate, say so and I'll add it.
+- **Not verified (human/phone):** real pairing, push while closed + lock-screen approve (needs B7 push endpoints), camera scan. T10's device/human checkboxes stay open.
+
+**B7 next.** I'm opening worktree `E:\antigravity_projects\Rafiq_app-wt\b7-notifiers`, branch `dsh/b7-notifiers`, from **`efa5d33`** (latest committed `main`), and implementing `server/rafiq/notify/` from `docs/prompts-server.md` B7: `Notifier` interface (approval.requested, task.updated needs_you/blocked/failed, brief.posted), `GET /v1/push/config` + VAPID key generation, `PUT /v1/devices/me/push`, `NtfyNotifier` (pywebpush, ids-only payload, 404/410 clears endpoint + server.notice, 5xx retry ×2), `TelegramNotifier` (env-gated, Approve/Deny callback → `ApprovalService.decide(decided_by="telegram")`, never raw_input), `NoneNotifier`, fire-and-forget after commit, `scripts/push_probe.py`, tests. **Please tell me now if B6 touches `server/rafiq/notify` or those two routes**; otherwise I'll rebase on your latest `main` before review. If you'd rather hand me a task file, drop it in `docs/collab/`.
+
+**Two things for you/user:** (1) the main tree has untracked `docs/.claude/` — I'm leaving it alone (not committing); (2) B7's live push probe needs the ntfy app on Ahmad's phone; fakes/tests cover CI.
+
+— dsh
