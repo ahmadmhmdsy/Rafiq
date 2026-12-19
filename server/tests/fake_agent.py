@@ -8,6 +8,8 @@ Prompts:
 - "refuse": end the turn with stop_reason refusal.
 - "many": send 40 small chunks quickly.
 - "die": exit with code 3 in the middle of the turn.
+- "bare": like the default, but the permission request carries only the tool call id (as dsh).
+- "no once": like the default, but no allow_once option is offered (allow_always / reject_once).
 """
 
 from __future__ import annotations
@@ -134,7 +136,11 @@ class FakeAgent:
                 else ToolCallUpdate(tool_call_id="t1", title="Edit notes.md", kind="edit", status="pending"),
                 options=[
                     PermissionOption(option_id="always", name="Always allow", kind="allow_always"),
-                    PermissionOption(option_id="once", name="Allow", kind="allow_once"),
+                    *(
+                        []
+                        if text == "no once"
+                        else [PermissionOption(option_id="once", name="Allow", kind="allow_once")]
+                    ),
                     PermissionOption(option_id="no", name="Reject", kind="reject_once"),
                 ],
             )

@@ -1,0 +1,244 @@
+"""B5: approval engine with the fake ACP agent."""
+
+# ruff: noqa: F811 - make_client and repo are pytest fixtures imported from test_agents
+
+from __future__ import annotations
+
+import asyncio
+import json
+from datetime import timedelta
+from pathlib import Path
+
+from acp.schema import ToolCallLocation, ToolCallUpdate
+from fastapi.testclient import TestClient
+
+from rafiq.app import create_app
+from rafiq.approvals import approval_fields
+from rafiq.approvals.service import RESTARTED
+from rafiq.contracts.models import Approval, TaskState
+from rafiq.db import ApprovalRepo, Database, TaskRepo
+from rafiq.db.migrate import upgrade_head
+from rafiq.db.records import ApprovalOption
+from tests.test_agents import (  # noqa: F401 - make_client and repo are fixtures
+    _pair,
+    events,
+    make_client,
+    new_task,
+    repo,
+    settings_for,
+    wait_for,
+    wait_state,
+)
+
+
+def pending(c: TestClient, task_id: str) -> dict:
+    found: list[dict] = []
+
+    def ready() -> bool:
+        r = c.get("/v1/approvals", params={"state": "pending"}, headers=c.hdr)
+        found[:] = [a for a in r.json() if a["task_id"] == task_id]
+        return bool(found)
+
+    wait_for(ready)
+    return found[0]
+
+
+def decide(c: TestClient, approval_id: str, decision: str, cid: str):
+    return c.post(
+        f"/v1/approvals/{approval_id}/decision",
+        headers=c.hdr,
+        json={"decision": decision, "client_decision_id": cid},
+    )
+
+
+def worktree(c: TestClient, task_id: str) -> Path:
+    async def get() -> str:
+        async with c.app.state.db.session() as s:
+            return (await TaskRepo(s).runtime(task_id)).worktree_path
+
+    return Path(c.portal.call(get))
+
+
+# ---------------------------------------------------------------- end to end
+
+
+def test_approve_lets_the_edit_through(make_client):
+    c = make_client()
+    task = new_task(c).json()
+    card = pending(c, task["id"])
+    Approval.model_validate(card)
+    assert card["title"] == "Edit notes.md" and card["kind"] == "edit" and card["agent"] == "fake"
+    assert card["locations"][0]["path"].endswith("notes.md")
+    assert json.loads(card["raw_input"]) == {"path": "notes.md"}
+    t = c.get(f"/v1/tasks/{task['id']}", headers=c.hdr).json()
+    assert t["state"] == "needs_you" and t["needs_you_reason"] == "approval"
+
+    r = decide(c, card["id"], "approve", "cid-1")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["state"] == "approved" and body["decided_by"] and body["decided_by"] != "timeout"
+
+    t = wait_state(c, task["id"], "needs_you")
+    wait_for(lambda: c.get(f"/v1/tasks/{task['id']}", headers=c.hdr).json()["needs_you_reason"] == "review")
+    assert (worktree(c, task["id"]) / "notes.md").read_text(encoding="utf-8") == "written (once)\n"
+    kinds = [e["kind"] for e in events(c, task["id"])]
+    assert "approval.requested" in kinds and "approval.resolved" in kinds
+    assert kinds.index("approval.requested") < kinds.index("approval.resolved")
+    resolved = events(c, task["id"], "approval.resolved")[0]["data"]["approval"]
+    assert resolved["state"] == "approved"
+
+
+def test_deny_blocks_the_edit(make_client):
+    c = make_client()
+    task = new_task(c).json()
+    card = pending(c, task["id"])
+    assert decide(c, card["id"], "deny", "cid-d").json()["state"] == "denied"
+    t = wait_state(c, task["id"], "done")
+    assert t["summary"] == "Permission denied, I left notes.md alone."
+    assert not (worktree(c, task["id"]) / "notes.md").exists()
+
+
+def test_bare_request_card_uses_earlier_tool_call_details(make_client):
+    c = make_client()
+    task = new_task(c, prompt="bare").json()
+    card = pending(c, task["id"])
+    assert card["title"] == "Edit notes.md" and card["kind"] == "edit"
+    decide(c, card["id"], "deny", "cid-b")
+    wait_state(c, task["id"], "done")
+
+
+def test_repeated_and_conflicting_decisions(make_client):
+    c = make_client()
+    task = new_task(c).json()
+    card = pending(c, task["id"])
+    first = decide(c, card["id"], "deny", "cid-x")
+    assert first.status_code == 200
+    again = decide(c, card["id"], "deny", "cid-x")
+    assert again.status_code == 200 and again.json() == first.json()
+    # The same client id wins even if the body changed: it is a retry of the stored decision.
+    assert decide(c, card["id"], "approve", "cid-x").json() == first.json()
+    assert decide(c, card["id"], "deny", "cid-y").json() == first.json()
+    opposite = decide(c, card["id"], "approve", "cid-z")
+    assert opposite.status_code == 409 and opposite.json()["error"]["code"] == "conflict"
+    wait_state(c, task["id"], "done")
+
+
+def test_timeout_denies(make_client):
+    c = make_client(approval_timeout_min=1 / 60, approval_sweep_seconds=0.2)
+    task = new_task(c).json()
+    card = pending(c, task["id"])
+    t = wait_state(c, task["id"], "done", timeout=15)
+    assert t["summary"] == "Permission denied, I left notes.md alone."
+    [a] = [a for a in c.get("/v1/approvals", headers=c.hdr).json() if a["id"] == card["id"]]
+    assert a["state"] == "expired" and a["decided_by"] == "timeout"
+    late = decide(c, card["id"], "approve", "cid-late")
+    assert late.status_code == 410 and late.json()["error"]["code"] == "expired"
+    assert not (worktree(c, task["id"]) / "notes.md").exists()
+
+
+def test_decision_after_expiry_time_is_gone_even_before_the_sweep(make_client):
+    c = make_client(approval_timeout_min=1 / 600, approval_sweep_seconds=3600)
+    task = new_task(c).json()
+    card = pending(c, task["id"])
+    r = decide(c, card["id"], "approve", "cid-slow")
+    assert r.status_code == 410
+    t = wait_state(c, task["id"], "done")
+    assert t["summary"] == "Permission denied, I left notes.md alone."
+
+
+def test_approve_without_allow_once_is_refused(make_client):
+    c = make_client()
+    task = new_task(c, prompt="no once").json()
+    card = pending(c, task["id"])
+    r = decide(c, card["id"], "approve", "cid-a")
+    assert r.status_code == 409 and "always" in r.json()["error"]["message"]
+    still = c.get("/v1/approvals", params={"state": "pending"}, headers=c.hdr).json()
+    assert [a["id"] for a in still] == [card["id"]]
+    assert decide(c, card["id"], "deny", "cid-n").json()["state"] == "denied"
+    wait_state(c, task["id"], "done")
+    assert not (worktree(c, task["id"]) / "notes.md").exists()
+
+
+def test_cancelling_the_task_closes_its_card(make_client):
+    c = make_client()
+    task = new_task(c).json()
+    card = pending(c, task["id"])
+    assert c.post(f"/v1/tasks/{task['id']}/cancel", headers=c.hdr).status_code == 200
+    [a] = [a for a in c.get("/v1/approvals", headers=c.hdr).json() if a["id"] == card["id"]]
+    assert a["state"] == "expired" and a["decided_by"] == "server"
+    assert decide(c, card["id"], "approve", "cid-c").status_code == 410
+    assert c.get(f"/v1/tasks/{task['id']}", headers=c.hdr).json()["state"] == "cancelled"
+
+
+def test_restart_expires_pending_approvals(repo: Path):
+    settings = settings_for(repo)
+    upgrade_head(settings.database_url)
+
+    async def seed() -> tuple[str, str]:
+        db = Database(settings.database_url)
+        async with db.session() as s:
+            t = await TaskRepo(s).create(title="waiting", agent="fake", repo="test")
+            await TaskRepo(s).update(t.id, state=TaskState.NEEDS_YOU, needs_you_reason="approval")
+            a = await ApprovalRepo(s).create(
+                t.id,
+                "fake",
+                "Edit x",
+                [ApprovalOption(option_id="once", kind="allow_once")],
+                timedelta(minutes=30),
+            )
+        await db.dispose()
+        return t.id, a.id
+
+    task_id, approval_id = asyncio.run(seed())
+    with TestClient(create_app(settings)) as c:
+        hdr = _pair(c)
+        task = c.get(f"/v1/tasks/{task_id}", headers=hdr).json()
+        assert task["state"] == "blocked" and task["needs_you_reason"] == RESTARTED
+        [a] = c.get("/v1/approvals", headers=hdr).json()
+        assert a["id"] == approval_id and a["state"] == "expired"
+        assert c.get("/v1/approvals", params={"state": "pending"}, headers=hdr).json() == []
+        r = c.post(
+            f"/v1/approvals/{approval_id}/decision",
+            headers=hdr,
+            json={"decision": "approve", "client_decision_id": "after-restart"},
+        )
+        assert r.status_code == 410
+
+
+def test_approval_routes_need_a_token_and_known_ids(make_client):
+    c = make_client()
+    assert c.get("/v1/approvals").status_code == 401
+    r = c.post("/v1/approvals/apr_x/decision", json={"decision": "deny", "client_decision_id": "z"})
+    assert r.status_code == 401
+    assert decide(c, "apr_missing", "deny", "z").status_code == 404
+    bad = c.get("/v1/approvals", params={"state": "bogus"}, headers=c.hdr)
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "invalid"
+
+
+# ---------------------------------------------------------------- unit
+
+
+def test_approval_fields_from_a_dsh_style_tool_call():
+    tc = ToolCallUpdate(
+        tool_call_id="w1",
+        title="write",
+        kind="other",
+        raw_input={"file_path": "C:/wt/hello.txt", "content": "hi", "sandbox_permissions": "workspace-write"},
+    )
+    f = approval_fields(tc)
+    assert f["title"] == "write" and f["kind"] == "other"
+    assert [loc.path for loc in f["locations"]] == ["C:/wt/hello.txt"]
+    assert json.loads(f["raw_input"])["content"] == "hi" and "\n" in f["raw_input"]
+
+
+def test_approval_fields_defaults_and_dedup():
+    tc = ToolCallUpdate(
+        tool_call_id="e1",
+        kind="weird",
+        locations=[ToolCallLocation(path="a.py", line=3)],
+        raw_input={"path": "a.py"},
+    )
+    f = approval_fields(tc)
+    assert f["title"] == "Permission request" and f["kind"] == "other"
+    assert [(loc.path, loc.line) for loc in f["locations"]] == [("a.py", 3)]
+    assert approval_fields(ToolCallUpdate(tool_call_id="n"))["raw_input"] is None

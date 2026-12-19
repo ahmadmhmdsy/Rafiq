@@ -13,7 +13,7 @@ import pytest
 from acp.schema import PermissionOption
 from fastapi.testclient import TestClient
 
-from rafiq.agents import agent_env, choose_outcome
+from rafiq.agents import DenyAllGate, agent_env, choose_outcome
 from rafiq.agents.service import QUEUED, RESTARTED
 from rafiq.agents.worktrees import cap_diff, parse_diff
 from rafiq.app import create_app
@@ -180,7 +180,8 @@ def test_bare_permission_request_reaches_gate_with_tool_details(make_client):
 
 
 def test_denied_edit_is_done_with_empty_diff(make_client, repo: Path):
-    c = make_client()  # default gate (B5 stub) denies; session mode "default" makes the agent ask
+    c = make_client()  # session mode "default" makes the agent ask; this gate denies
+    c.app.state.tasks.gate = DenyAllGate()
     task = new_task(c).json()
     task = wait_state(c, task["id"], "done")
     assert task["summary"] == "Permission denied, I left notes.md alone."
@@ -320,6 +321,7 @@ def test_routes_need_a_token(make_client):
 
 def test_agents_repos_and_task_list(make_client, repo: Path):
     c = make_client()
+    c.app.state.tasks.gate = DenyAllGate()
     assert c.get("/v1/agents", headers=c.hdr).json() == [{"id": "fake", "name": "Fake", "available": True}]
     assert c.get("/v1/repos", headers=c.hdr).json() == [{"id": "test", "path": str(repo)}]
     task = wait_state(c, new_task(c).json()["id"], "done")

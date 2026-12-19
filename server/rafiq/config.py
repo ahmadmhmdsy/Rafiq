@@ -52,7 +52,8 @@ class Settings(BaseSettings):
     public_url: str | None = None  # base URL the phone uses, e.g. https://pc.tailnet.ts.net
     database_url: str = ""
     coordinator_model: str = "deepseek/deepseek-chat"
-    approval_timeout_min: int = 30
+    approval_timeout_min: float = Field(default=30, gt=0)
+    approval_sweep_seconds: float = Field(default=15, gt=0)  # how often pending approvals are expired
     max_parallel_tasks: int = Field(default=3, ge=1)
     timezone: str = "Asia/Baghdad"
     brief_time: str = "08:00"

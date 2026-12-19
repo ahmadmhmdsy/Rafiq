@@ -54,6 +54,10 @@ class PermissionGate(Protocol):
         self, task_id: str, tool_call: ToolCallUpdate, options: list[PermissionOption]
     ) -> Decision: ...
 
+    async def release(self, task_id: str) -> None:
+        """The task's agent is stopping: answer its open requests (deny) and close their cards."""
+        ...
+
 
 class DenyAllGate:
     """Placeholder until the approval engine (B5): every permission request is denied."""
@@ -62,6 +66,9 @@ class DenyAllGate:
         self, task_id: str, tool_call: ToolCallUpdate, options: list[PermissionOption]
     ) -> Decision:
         return "deny"
+
+    async def release(self, task_id: str) -> None:
+        return None
 
 
 class RunnerError(Exception):

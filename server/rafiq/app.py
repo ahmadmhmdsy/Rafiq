@@ -10,9 +10,11 @@ from fastapi import FastAPI
 
 from rafiq import __version__
 from rafiq.agents import AgentRegistry, TaskService, WorktreeManager
+from rafiq.api.approvals import router as approvals_router
 from rafiq.api.stream import debug_router
 from rafiq.api.stream import router as stream_router
 from rafiq.api.tasks import router as tasks_router
+from rafiq.approvals import ApprovalService
 from rafiq.auth.pairing import PairingService
 from rafiq.auth.routes import router as auth_router
 from rafiq.config import Settings, get_settings
@@ -30,17 +32,22 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     bus = EventBus()
     events = EventLog(db, bus)
     agents = AgentRegistry(settings)
-    tasks = TaskService(settings, db, events, registry=agents, worktrees=WorktreeManager(settings))
+    approvals = ApprovalService(settings, db, events)
+    tasks = TaskService(settings, db, events, registry=agents, worktrees=WorktreeManager(settings),
+                        gate=approvals)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if migrate:
             await asyncio.to_thread(upgrade_head, settings.database_url)
+        await approvals.recover()
         await tasks.recover()
+        approvals.start()
         try:
             yield
         finally:
             await tasks.shutdown()
+            await approvals.shutdown()
             await db.dispose()
 
     app = FastAPI(title="Rafiq", version=__version__, lifespan=lifespan)
@@ -51,6 +58,7 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     app.state.events = events
     app.state.agents = agents
     app.state.tasks = tasks
+    app.state.approvals = approvals
     app.state.pairing = PairingService(db, server_id, settings.server_name)
     install_error_handlers(app)
 
@@ -66,6 +74,7 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     app.include_router(auth_router)
     app.include_router(stream_router)
     app.include_router(tasks_router)
+    app.include_router(approvals_router)
     if settings.debug:
         app.include_router(debug_router)
     return app

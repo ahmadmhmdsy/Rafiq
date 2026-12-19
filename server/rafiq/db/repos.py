@@ -287,6 +287,18 @@ class ApprovalRepo(_Repo):
         await self.s.refresh(row)
         return _approval(row)
 
+    async def by_client_decision_id(self, client_decision_id: str) -> Approval | None:
+        q = select(ApprovalRow).where(ApprovalRow.client_decision_id == client_decision_id)
+        row = await self.s.scalar(q)
+        return _approval(row) if row else None
+
+    async def pending_for_task(self, task_id: str) -> list[Approval]:
+        rows = await self.s.scalars(
+            select(ApprovalRow).where(ApprovalRow.task_id == task_id,
+                                      ApprovalRow.state == ApprovalState.PENDING.value)
+        )
+        return [_approval(r) for r in rows]
+
     async def due_for_expiry(self, now: str | None = None) -> list[Approval]:
         rows = await self.s.scalars(
             select(ApprovalRow).where(ApprovalRow.state == ApprovalState.PENDING.value,

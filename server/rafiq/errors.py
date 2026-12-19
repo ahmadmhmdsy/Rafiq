@@ -51,6 +51,10 @@ def conflict(message: str) -> ApiError:
     return ApiError(409, "conflict", message)
 
 
+def expired(message: str) -> ApiError:
+    return ApiError(410, "expired", message)
+
+
 def error_body(code: str, message: str) -> dict:
     return {"error": {"code": code, "message": message}}
 

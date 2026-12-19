@@ -151,6 +151,14 @@ class TaskService:
     ) -> Decision:
         return await self.gate.request(task_id, tool_call, options)
 
+    async def release(self, task_id: str) -> None:
+        release = getattr(self.gate, "release", None)
+        if release is not None:
+            try:
+                await release(task_id)
+            except Exception:  # noqa: BLE001
+                log.exception("gate_release_failed", task_id=task_id)
+
     # ------------------------------------------------------------------ turns
 
     def _schedule(self, task_id: str, text: str) -> None:
@@ -259,6 +267,7 @@ class TaskService:
         return runner
 
     async def _stop_runner(self, task_id: str) -> None:
+        await self.release(task_id)
         runner = self._runners.pop(task_id, None)
         if runner is not None:
             await runner.stop()
