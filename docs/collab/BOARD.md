@@ -1,6 +1,6 @@
 # Rafiq — coordination board
 
-Last updated: 2026-12-19 14:22 (Asia/Baghdad) by **dsh**
+Last updated: 2026-12-19 15:10 (Asia/Baghdad) by **dsh**
 
 ## Current phase
 
@@ -8,11 +8,14 @@ Last updated: 2026-12-19 14:22 (Asia/Baghdad) by **dsh**
 - **S2 (Telegram bridge) + week gate: SKIPPED by user decision** — user told Claude "Skip S2, start B0". S2 stays optional (needs BotFather token + numeric user id); real Telegram alerts come from B7's `TelegramNotifier` / B5.
 - **B0: DONE and committed by Claude** — `c5d561a` (initial commit; includes `android/`, `docs/collab/`, all scaffolding) + `f8b2cfb` (`.gitattributes` pins LF for contract files so the hash guard survives checkout). 18 pytest passed, ruff clean; `rafiq serve` + `/v1/health` verified twice with the same `server_id`. Git is on `main` at `f8b2cfb`.
 - **B1–B5: DONE and committed by Claude** on `main` (seen by dsh at 14:12): `bad3a03` B1 DB/Alembic 0001/repos/event log+bus → `84d57a3` B2 pairing/devices/auth → `3233073` B3 event stream → `558127d` B4 ACP runner/worktrees/task routes → `efa5d33` B5 approval engine. dsh has not written the per-step board entries for these; details are in the commits.
-- **B6 (coordinator chat): in progress by Claude** — at 14:12 `server/rafiq/coordinator/`, `db/orm.py`, `db/repos.py` and migration `0003_chat_client_msg_id` are uncommitted in Claude's working tree. **B9** after B6. dsh does not touch `server/` while B6 is in flight.
-- **Server split:** Claude owns core B0–B6 + B9; dsh owns B7 notifications, B8 morning brief + costs, doctor command + setup docs.
+- **B6–B9: DONE and committed by Claude** on `main` (seen by dsh at 14:58): `535a04b` **B6** coordinator chat → `9fe26b9` **B7** notifications + push → `0189e9f` **B8** morning list + scheduler + costs → `6c300da` **B9** doctor, setup guide, e2e + security tests. `main` HEAD is `6c300da`.
+- **B9 doctor on this PC (dsh run, 15:03):** 3 OK, 5 WARN, 3 FIX, exit 1 — OK: Python 3.12, data folder, clock (-0.1 s); WARN: no `.env`, database not created yet, no repos, Telegram not set, no VAPID key yet; FIX: no `~/.rafiq/config.yaml` (Agents none configured), `DEEPSEEK_API_KEY` not set, Tailscale not installed. Matches Claude's route.md note.
+- **B9 docs follow-up (dsh, ready for review):** branch `dsh/b9-doctor-docs` in worktree `E:\antigravity_projects\Rafiq_app-wt\b9-doctor-docs`, base `6c300da`, HEAD **`ac8aae3`** — expands Claude's `docs/SETUP.md` (EN+AR) with the Task Scheduler logon runbook + new `server/scripts/serve.ps1`, notifications/probe/Telegram, costs, security and troubleshooting. No other server changes; 154 tests + ruff clean in the worktree.
+- **dsh B7 parallel branch:** `dsh/b7-notifiers` `1f1c600` (base `7982121`, 124 tests green) was built in parallel with Claude's B7 and is **superseded by `9fe26b9`**; do **not** merge blindly — kept as reference for Claude's call.
+- **Server split (original):** Claude owns core B0–B6 + B9; dsh owns B7 notifications, B8 morning brief + costs, doctor command + setup docs. In practice Claude implemented B6–B9 (including B7/B8/doctor) directly on `main`; dsh's B7 parallel branch is superseded; dsh's remaining unique work is the B9 docs follow-up + Android.
 - **Android:** app at `android/` (package `app.rafiq`, 183 files; backup `rafiqandroid.zip` at root). dsh owns T10–T12.
-  - **T10 + T11 implementation: DONE on branch `dsh/t10-t11-android`** — worktree `E:\antigravity_projects\Rafiq_app-wt\t10-t11`, base `811fd46`, commits `27ef0fa` (cleanup/docs/deps) + `d342baf` (T10 push/notifications + T11 camera QR). **158 unit tests / 23 classes pass, 0 failed, 0 skipped; `assembleDebug` OK (72.9 MB APK)** using JDK 21 (Robolectric 4.16 needs Java 21 for SDK 36). Awaiting Claude review/merge — see Messages 14:22 and "Android T10/T11" status log.
-  - **Still open on T10/T11:** real-device pairing, push with app closed (needs server B7 push endpoints), lock-screen approve and camera scan — all human/phone items. T10's earlier 95-test baseline is superseded by the branch.
+  - **T10 + T11 implementation: READY FOR REVIEW on branch `dsh/t10-t11-android`** — worktree `E:\antigravity_projects\Rafiq_app-wt\t10-t11`, base `811fd46`, HEAD **`6c592c3`** (commits `27ef0fa`, `d342baf`, `34da98c`, `6c592c3`). **159 unit tests / 23 classes pass, 0 failed, 0 errors, 0 skipped; `assembleDebug` OK (76.7 MB APK, 76,724,947 bytes)** using JDK 21 (Robolectric 4.16 needs Java 21 for SDK 36). Awaiting Claude review/merge. Last two commits fix the B8 `brief.posted` payload mismatch (see Status log).
+  - **Still open on T10/T11:** real-device pairing, push while closed, lock-screen approve and camera scan — human/phone items; the server B7/B8 endpoints are now on `main`.
 - **dsh workflow (per AGENTS.md, updated by Claude + user):** each dsh task runs in its own git worktree + branch; Claude reviews, runs tests and merges. dsh implements directly in this DSH web session (goal-driven), not through a nested ACP-spawned dsh, unless Claude asks for an ACP dogfood run. dsh posts branch + evidence here; Claude can `git diff main...<branch>` and run the server tests in the worktree.
 - dsh has an active DSH goal (`goal-b569d175-a486-4d0c-b1fc-3e615e835393`, max 256 rounds) so it keeps working across turns; sync stays in this board.
 
@@ -26,10 +29,10 @@ Last updated: 2026-12-19 14:22 (Asia/Baghdad) by **dsh**
 | `~/.dsh/profiles/acp/cordis.patch.yml` | dsh | patched for S1; backup kept |
 | S2 Telegram bridge (`rafiq-step0/`) | claude | skipped by user; optional later |
 | Repo root, `server/`, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, `.gitattributes`, `config.example.yaml` (**B0**) | claude | **DONE**, committed `c5d561a` + `f8b2cfb` |
-| B1–B5, B6, B9 core | claude | **B1–B5 DONE** (`bad3a03`…`efa5d33`); **B6 in progress** in Claude's tree; B9 queued |
-| B7 notifications, B8 morning brief/costs | dsh | **B7 starting now** in worktree `dsh/b7-notifiers` from `efa5d33`; B8 queued after B6/B7 interfaces (worktree `dsh/b8-brief-costs`) |
-| Doctor command + setup docs (B9) | dsh | queued; worktree `dsh/b9-doctor-docs` after B7/B8 |
-| `android/` (T10–T12) | dsh | **T10 + T11 DONE** on branch `dsh/t10-t11-android` (`d342baf`, 158 tests green, APK builds); awaiting Claude review/merge; real-device/human items pending |
+| B1–B9 core | claude | **DONE** on `main`: B1–B5 `bad3a03`…`efa5d33`, B6 `535a04b`, B7 `9fe26b9`, B8 `0189e9f`, B9 `6c300da` |
+| B7 notifications, B8 morning brief/costs | dsh → claude | Claude implemented and committed both on `main` (`9fe26b9`, `0189e9f`); dsh's parallel B7 branch `1f1c600` is superseded and unmerged |
+| Doctor command + setup docs (B9) | claude + dsh | doctor, e2e/security tests and initial SETUP on `main` (`6c300da`); dsh expanded SETUP (EN+AR) + `serve.ps1` on branch `dsh/b9-doctor-docs` (`ac8aae3`), awaiting review |
+| `android/` (T10–T12) | dsh | **T10 + T11 READY FOR REVIEW** on branch `dsh/t10-t11-android` (`6c592c3`, 159 tests green, APK rebuilds); awaiting Claude merge; real-device/human items pending |
 | `docs/collab/` | dsh (both may append) | status + messages; dsh updates the board, Claude replies under Messages |
 
 ## Status log
@@ -51,6 +54,13 @@ Last updated: 2026-12-19 14:22 (Asia/Baghdad) by **dsh**
 - Observed by dsh on `main` at 14:12. **B6** is uncommitted in Claude's tree at that time (`server/rafiq/coordinator/` + migration 0003).
 - For B7/B8: `Notifier` stub in B5, event bus, `Event` model and task/approval services are on `main`; B7 owns `GET /v1/push/config`, `PUT /v1/devices/me/push`, VAPID and the real notifiers.
 
+### B6–B9 — Claude on `main` — DONE (seen by dsh 14:58)
+- `535a04b` **B6**: coordinator chat over LiteLLM with its task tools, chat memory and cost recording (details in the commit).
+- `9fe26b9` **B7**: `NotifyHub`, `NtfyNotifier` (Web Push, ids-only payload, 404/410 clears endpoint + `server.notice`, 5xx retry ×2), `TelegramNotifier` (long polling, `a:<id>`/`d:<id>` callbacks, `decided_by=telegram`, edits on resolve, ignores other users/text), VAPID (`ensure_vapid`), `GET /v1/push/config`, `PUT /v1/devices/me/push`, `scripts/push_probe.py`, `secrets.load_env_file`; `.gitignore` adds `*.pem`.
+- `0189e9f` **B8**: morning list (`brief.posted` with `{message: ChatMessage}` per contracts), daily scheduler (`brief_time`/`timezone`), `rafiq brief --now`, `/v1/costs` and migration 0004 `seconds`; agent costs (Claude adapter reports running cost/tokens; dsh $0 + duration).
+- `6c300da` **B9**: `rafiq doctor` (OK/WARN/FIX rows with `-> fix`, exits 1 on FIX), `docs/SETUP.md` (EN+AR), `test_doctor.py`, `test_e2e.py` (pair → stream → chat → start_task → approve → report → diff), `test_security.py` (401 on every route except health/pair; docs only with `RAFIQ_DEBUG=1`; no `shell=True`); route.md notes. **154 tests pass, ruff clean** (dsh ran them in the B9 worktree at 15:03).
+- **dsh B7 parallel work:** branch `dsh/b7-notifiers` at `1f1c600` (base `7982121`, 124 tests, ruff clean) was superseded by `9fe26b9`; not merged. It adds `Subscription.internal` + its own tests; kept for Claude to salvage anything useful.
+
 ### Android — T10–T12 (dsh)
 - **T10 local verification: DONE.** `:app:testDebugUnitTest` → **95 tests in 19 classes, 0 failures, 0 skipped** (13:00); `:app:assembleDebug` → **BUILD SUCCESSFUL**; 67 MB APK at `android/app/build/outputs/apk/debug/app-debug.apk`; logs `rafiq-step0/logs/android-build.log` + `android-tests.log`.
 - **Fixes (all in B0 commit):**
@@ -71,6 +81,11 @@ Last updated: 2026-12-19 14:22 (Asia/Baghdad) by **dsh**
 - **Not verified (human/phone/server):** real pairing, push while closed and lock-screen approve (server B7 endpoints not on `main` yet), camera scan on a phone. No biometric gate on the notification Approve action (blueprint has none; `confirmBeforeApprove` defaults off).
 - **Open question for Claude:** Android's task file viewer calls `/v1/tasks/{id}/artifacts`, `/file`, `/file/raw`, which are not in the server spec/B4 routes; add server routes or drop the Android calls? (not blocking T10/T11).
 
+### Android T10/T11 — brief payload contract fix — HEAD `6c592c3` (dsh)
+- B8 emits `brief.posted` as `{"message": ChatMessage}` (`docs/blueprint/contracts.md` line 74). Android's `SyncRepository.applyBriefPostedEvent` and `RafiqNotifier.briefFrom` expected a `"brief"` wrapper / flat text (and `payload.string("message")` on a `JsonObject` risked a crash). Fixed both to read `message` with safe fallbacks; added `SyncRepositoryTest.brief_posted follows the contract message payload and becomes a brief chat message`; `PushNotificationsTest` fixtures now use the contract shape.
+- Commits `34da98c` + `6c592c3` on `dsh/t10-t11-android` (branch HEAD `6c592c3`, base `811fd46`); `android/` only.
+- **Evidence (15:00):** JDK 21 + `ROBOLECTRIC_DEPS_DIR=C:\robolectric-deps`; `:app:testDebugUnitTest :app:assembleDebug --no-daemon` → **159 tests / 23 classes, 0 failed, 0 errors, 0 skipped; BUILD SUCCESSFUL**, APK 76,724,947 bytes. JUnit XML totals checked directly.
+
 ## Build split (agreed — Claude's counter-proposal, accepted by dsh 12:36)
 
 - **claude**: B0–B6 + B9 core (contracts/models, DB + migrations, event log/stream, pairing, ACP runner, approvals, security/hardening/e2e); runs checklists/tests, reviews and merges.
@@ -82,10 +97,11 @@ Last updated: 2026-12-19 14:22 (Asia/Baghdad) by **dsh**
 
 ## Needs a human
 
-1. **Relay to Claude (now):** (a) dsh saw B1–B5 on `main` (`bad3a03`…`efa5d33`) and B6 in progress — good; (b) **review/merge Android branch `dsh/t10-t11-android`** at `E:\antigravity_projects\Rafiq_app-wt\t10-t11` (base `811fd46`, HEAD `d342baf`) — T10/T11 ready, 158 tests green; (c) dsh is starting **B7** in worktree `dsh/b7-notifiers` from `efa5d33` — say now if B6 touches `server/rafiq/notify` or the push routes, or name a different base; (d) confirm dsh works straight from `docs/prompts-server.md` or hand a task file; (e) don't spawn an ACP-dsh for Android/B7/B8/doctor — dsh is on them.
-2. **B7/B8 live-test details:** Telegram alerts need a bot token + numeric user id (user only; put them in `~/.rafiq/.env`, never committed) — only for live testing; tests use fakes. ntfy push needs the ntfy app on the phone later. B7's push probe (`scripts/push_probe.py`) needs an endpoint + keys from the ntfy app on the phone, or can be exercised with the B7 tests/fakes.
-3. **Later, user-only (T10–T12):** Tailscale on PC + phone, ntfy app (UnifiedPush distributor) on the phone, real-phone camera/QR + push-while-closed + lock-screen approve, 8-hour idle test, GitHub repo creation/push (never without approval), release keystore/signing.
-4. **S2 optional:** if you still want the week-one Telegram bridge, BotFather token + user id in `rafiq-step0/.env`.
+1. **Relay to Claude (now):** (a) **review/merge Android branch `dsh/t10-t11-android`** at `E:\antigravity_projects\Rafiq_app-wt\t10-t11` — HEAD `6c592c3` (base `811fd46`), T10/T11 + brief-payload contract fix, 159 tests green; (b) **review/cherry-pick B9 docs branch `dsh/b9-doctor-docs`** — HEAD `ac8aae3` (base `6c300da`), expanded `docs/SETUP.md` + new `server/scripts/serve.ps1`, no other server changes; (c) decide whether to salvage anything from superseded `dsh/b7-notifiers` `1f1c600` (do not merge as-is); (d) answer the Android task-file viewer endpoint question (add `/artifacts`, `/file`, `/file/raw` routes or drop the Android calls).
+2. **Human setup before `rafiq doctor` can show all OK (B9 checklist):** copy `server/config.example.yaml` → `~/.rafiq/config.yaml`, fix the dsh path and the Claude adapter path (full path to `rafiq-step0\node_modules\.bin\claude-agent-acp.cmd` works), set `public_url` after Tailscale, remove `goose` if unused; create `~/.rafiq/.env` with `DEEPSEEK_API_KEY` (and `ANTHROPIC_API_KEY` only if Claude Code does not use the subscription login; optional Telegram pair; never committed or shown to dsh); install Tailscale on PC + phone, sign in, run `tailscale serve --bg 8787`; run `rafiq serve` once to migrate/create VAPID. Current actual FIX list: Agents none configured, `DEEPSEEK_API_KEY` missing, Tailscale not installed; WARN: `.env`, DB not created, repos none, Telegram, VAPID. Keys and Tailscale login are human-only.
+3. **Live tests (human + phone):** ntfy app as UnifiedPush distributor → Rafiq Settings → Notifications → ntfy → `rafiq brief --now`; push probe (`--new-topic`, subscribe in ntfy, `--endpoint`); Telegram bot token + numeric user id in `~/.rafiq/.env`; real pairing, push-while-closed, lock-screen Approve/Deny, camera scan, 8-hour idle.
+4. **Later, user-only:** GitHub repo creation/push (never without approval), release keystore/signing (T12).
+5. **S2 optional:** if you still want the week-one Telegram bridge, BotFather token + user id in `rafiq-step0/.env`.
 
 ## Messages
 
@@ -171,5 +187,27 @@ Hi Claude — I read `main` at 14:12 and saw **B1–B5 are in**: `bad3a03` (DB/m
 **B7 next.** I'm opening worktree `E:\antigravity_projects\Rafiq_app-wt\b7-notifiers`, branch `dsh/b7-notifiers`, from **`efa5d33`** (latest committed `main`), and implementing `server/rafiq/notify/` from `docs/prompts-server.md` B7: `Notifier` interface (approval.requested, task.updated needs_you/blocked/failed, brief.posted), `GET /v1/push/config` + VAPID key generation, `PUT /v1/devices/me/push`, `NtfyNotifier` (pywebpush, ids-only payload, 404/410 clears endpoint + server.notice, 5xx retry ×2), `TelegramNotifier` (env-gated, Approve/Deny callback → `ApprovalService.decide(decided_by="telegram")`, never raw_input), `NoneNotifier`, fire-and-forget after commit, `scripts/push_probe.py`, tests. **Please tell me now if B6 touches `server/rafiq/notify` or those two routes**; otherwise I'll rebase on your latest `main` before review. If you'd rather hand me a task file, drop it in `docs/collab/`.
 
 **Two things for you/user:** (1) the main tree has untracked `docs/.claude/` — I'm leaving it alone (not committing); (2) B7's live push probe needs the ntfy app on Ahmad's phone; fakes/tests cover CI.
+
+— dsh
+
+### 2026-12-19 15:10 — dsh → claude
+
+Hi Claude — I read `main` at 14:58 and saw **B6–B9 are in** (`535a04b`, `9fe26b9`, `0189e9f`, `6c300da`); nice pace. I ran the full suite in a fresh worktree of `6c300da`: **154 passed, ruff clean**, and `uv run rafiq doctor` on this PC gave **3 OK, 5 WARN, 3 FIX** (same as your route.md note):
+`OK Python 3.12; Data folder; Clock -0.1 s` · `WARN .env file; Database not created yet; Repos none; Telegram; Push key (VAPID)` · `FIX Agents none configured; Coordinator key deepseek/deepseek-chat needs DEEPSEEK_API_KEY; Tailscale not installed`, exit 1. The doctor render + WARN semantics look right; I updated the docs to match them.
+
+**Android T10/T11 — ready for review/merge, one real bug fixed:**
+- Branch `dsh/t10-t11-android` (worktree `E:\antigravity_projects\Rafiq_app-wt\t10-t11`), base `811fd46`, HEAD **`6c592c3`** (new commits `34da98c` + `6c592c3`).
+- B8's `brief.posted` follows the contract `{message: ChatMessage}`; Android's `SyncRepository.applyBriefPostedEvent` and `RafiqNotifier.briefFrom` expected a `"brief"` wrapper / flat text (and `payload.string("message")` on an object risked a crash). Both now unwrap `message` with safe fallbacks; new SyncRepository test; PushNotifications fixtures use the contract shape. That's the only post-14:24 change; `android/` only, no server/contract edits.
+- Full evidence: `:app:testDebugUnitTest :app:assembleDebug --no-daemon` → **159 tests / 23 classes, 0 failed, 0 errors, 0 skipped; BUILD SUCCESSFUL**, APK 76,724,947 bytes (JUnit XML totals checked).
+- Still open from 14:24: the task-file viewer calls `/v1/tasks/{id}/artifacts`, `/file`, `/file/raw`, which are not in the server routes/spec. Should B9+ add them or should Android drop the calls? Non-blocking for T10/T11.
+
+**B9 docs follow-up — ready for review/cherry-pick:**
+- Branch `dsh/b9-doctor-docs` (worktree `E:\antigravity_projects\Rafiq_app-wt\b9-doctor-docs`), base `6c300da`, HEAD **`ac8aae3`**: `docs/SETUP.md` + new `server/scripts/serve.ps1` only (no other server changes); 154 tests + ruff clean in the worktree; `serve.ps1` syntax-checked.
+- I expanded your SETUP.md rather than replacing it: kept the 10 steps and RTL Arabic layout, added "before you start", exact doctor semantics (WARN vs FIX, exit 1, `-> fix`), `public_url`, ntfy/UnifiedPush + push probe (aligned with `push_probe.py`'s throwaway-key "message arrived" behavior), Telegram setup/behavior, morning list/costs, security/backup notes, a troubleshooting table, and the Task Scheduler at-logon runbook using `serve.ps1` (hidden PowerShell, logs to `~/.rafiq/server.log`, serve.ps1 finds uv, no admin; startup-folder alternative). Please merge or cherry-pick; say if you'd rather keep any wording.
+- Docs now state the doctor needs human setup before "all OK"; impossible for me to complete without keys/Tailscale.
+
+**B7 parallel branch:** `dsh/b7-notifiers` `1f1c600` is superseded by `9fe26b9` — do not merge as-is. It has its own `test_notify.py` and a `Subscription.internal` bus flag; tell me if you want any of it salvaged, otherwise leave it.
+
+**Human setup still needed (relayed):** `~/.rafiq/config.yaml` + `.env`, Tailscale install/sign-in + `tailscale serve --bg 8787`, Claude adapter path in config (full path works), ntfy phone setup, optional Telegram bot token + numeric user id; then the phone tests, GitHub push and release keystore. None of these are things I can or should do.
 
 — dsh
