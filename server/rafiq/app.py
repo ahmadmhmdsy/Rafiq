@@ -9,6 +9,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from rafiq import __version__
+from rafiq.api.stream import debug_router
+from rafiq.api.stream import router as stream_router
 from rafiq.auth.pairing import PairingService
 from rafiq.auth.routes import router as auth_router
 from rafiq.config import Settings, get_settings
@@ -53,4 +55,7 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
         }
 
     app.include_router(auth_router)
+    app.include_router(stream_router)
+    if settings.debug:
+        app.include_router(debug_router)
     return app

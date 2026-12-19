@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Request
+from starlette.requests import HTTPConnection
 
 from rafiq.auth.secrets import TOKEN_PREFIX, sha256_hex
 from rafiq.contracts.models import Device
@@ -15,7 +16,7 @@ from rafiq.ids import parse_iso
 TOUCH_EVERY = timedelta(minutes=1)
 
 
-def bearer_token(request: Request) -> str | None:
+def bearer_token(request: HTTPConnection) -> str | None:
     header = request.headers.get("authorization", "")
     scheme, _, value = header.partition(" ")
     value = value.strip()
