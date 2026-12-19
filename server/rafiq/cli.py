@@ -81,6 +81,11 @@ def serve(
             err=True,
         )
     configure_logging()
+    from rafiq.secrets import load_env_file
+
+    loaded = load_env_file(settings.data_dir / ".env")  # secrets: names counted, values never shown
+    if loaded:
+        typer.echo(f"Loaded {loaded} setting(s) from {settings.data_dir / '.env'}")
     _use_proactor()
     uvicorn.run(create_app(settings), host=settings.bind_host, port=settings.port, loop="asyncio")
 

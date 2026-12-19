@@ -121,6 +121,23 @@ class DeviceRepo(_Repo):
             for r in rows
         ]
 
+    async def ntfy_targets(self) -> list[tuple[str, str, PushRegistration]]:
+        """(device id, device name, registration) for every active device with a full ntfy setup."""
+        rows = await self.s.scalars(
+            select(DeviceRow).where(
+                DeviceRow.revoked_at.is_(None), DeviceRow.push_mode == PushMode.NTFY.value,
+                DeviceRow.push_endpoint.is_not(None),
+            )
+        )
+        return [
+            (r.id, r.name, PushRegistration(mode=PushMode.NTFY, endpoint=r.push_endpoint,
+                                            p256dh=r.push_p256dh, auth=r.push_auth))
+            for r in rows if r.push_p256dh and r.push_auth
+        ]
+
+    async def clear_push(self, device_id: str) -> None:
+        await self.set_push(device_id, PushRegistration(mode=PushMode.NONE))
+
     # pairing codes (stored hashed)
     async def record_pairing_failure(self, code_hash: str) -> None:
         await self.s.execute(

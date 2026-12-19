@@ -1,7 +1,8 @@
 """ApprovalService: the PermissionGate that turns ACP permission requests into Approvals.
 
 request() stores a pending Approval, moves the task to needs_you/approval, emits
-approval.requested, notifies, and waits on a Future. decide(), the expiry sweep and release()
+approval.requested and waits on a Future (NotifyHub sends alerts from the event bus, after
+commit). decide(), the expiry sweep and release()
 resolve it. The agent gets allow_once for approve and reject_once for anything else
 (runner.choose_outcome); the *_always options are never chosen.
 """
@@ -26,7 +27,6 @@ from rafiq.db.records import ApprovalOption
 from rafiq.errors import conflict, expired, not_found
 from rafiq.events import EventLog
 from rafiq.ids import now_iso
-from rafiq.notify import NoneNotifier, Notifier
 
 log = structlog.get_logger("rafiq.approvals")
 
@@ -72,13 +72,10 @@ def _decision(state: ApprovalState) -> Decision:
 
 
 class ApprovalService:
-    def __init__(
-        self, settings: Settings, db: Database, events: EventLog, notifier: Notifier | None = None
-    ) -> None:
+    def __init__(self, settings: Settings, db: Database, events: EventLog) -> None:
         self.settings = settings
         self.db = db
         self.events = events
-        self.notifier: Notifier = notifier or NoneNotifier()
         self._waiting: dict[str, asyncio.Future[Decision]] = {}
         self._lock = asyncio.Lock()  # one decision at a time
         self._sweeper: asyncio.Task[None] | None = None
@@ -107,7 +104,7 @@ class ApprovalService:
                 tool_call_id=tool_call.tool_call_id,
             )
             self._waiting[approval.id] = future
-            event = await self.events.append(
+            await self.events.append(
                 "approval.requested",
                 {"approval": approval.model_dump(mode="json")},
                 task_id=task_id,
@@ -115,10 +112,6 @@ class ApprovalService:
             )
             await self._set_task(s, task_id, TaskState.NEEDS_YOU, APPROVAL)
         log.info("approval_requested", approval_id=approval.id, task_id=task_id, kind=fields["kind"])
-        try:
-            await self.notifier.approval_requested(approval, event)
-        except Exception:  # noqa: BLE001 - a broken notifier must not block the agent
-            log.exception("notify_failed", approval_id=approval.id)
         try:
             return await future
         except asyncio.CancelledError:

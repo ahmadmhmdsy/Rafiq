@@ -161,11 +161,12 @@ def test_revoked_while_connected_closes_4401(client):
 
 
 def test_slow_client_is_disconnected(client):
+    base = client.app.state.bus.subscriber_count  # the notify hub listens too
     client.app.state.bus.maxsize = 3
     with client.websocket_connect("/v1/stream", headers=hdr(client)) as ws:
         append_in_one_tx(client, 10)  # 10 events published at once into a queue of 3
         assert recv_close_code(ws) == stream_mod.CLOSE_TOO_SLOW
-    assert client.app.state.bus.subscriber_count == 0
+    assert client.app.state.bus.subscriber_count <= base
     # the client reconnects with since=<last seq> and catches up from the database
     client.app.state.bus.maxsize = 1000
     with client.websocket_connect("/v1/stream?since=0", headers=hdr(client)) as ws:
@@ -173,15 +174,16 @@ def test_slow_client_is_disconnected(client):
 
 
 def test_disconnect_unsubscribes(client):
+    base = client.app.state.bus.subscriber_count  # the notify hub listens too
     with client.websocket_connect("/v1/stream", headers=hdr(client)) as ws:
         append(client)
         recv_event(ws)
-        assert client.app.state.bus.subscriber_count == 1
+        assert client.app.state.bus.subscriber_count == base + 1
     for _ in range(50):
-        if client.app.state.bus.subscriber_count == 0:
+        if client.app.state.bus.subscriber_count == base:
             break
         client.portal.call(__import__("anyio").sleep, 0.01)
-    assert client.app.state.bus.subscriber_count == 0
+    assert client.app.state.bus.subscriber_count == base
 
 
 # ---------------------------------------------------------------- debug emit

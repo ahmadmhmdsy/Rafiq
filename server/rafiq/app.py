@@ -12,6 +12,7 @@ from rafiq import __version__
 from rafiq.agents import AgentRegistry, TaskService, WorktreeManager
 from rafiq.api.approvals import router as approvals_router
 from rafiq.api.chat import router as chat_router
+from rafiq.api.push import router as push_router
 from rafiq.api.stream import debug_router
 from rafiq.api.stream import router as stream_router
 from rafiq.api.tasks import router as tasks_router
@@ -26,6 +27,10 @@ from rafiq.db.migrate import upgrade_head
 from rafiq.errors import install_error_handlers
 from rafiq.events import EventBus, EventLog
 from rafiq.identity import load_or_create_server_id
+from rafiq.notify import NotifyHub
+from rafiq.notify import telegram as telegram_notify
+from rafiq.notify.vapid import VapidKeys, ensure_vapid
+from rafiq.notify.webpush import NtfyNotifier
 
 
 def create_app(settings: Settings | None = None, *, migrate: bool = True) -> FastAPI:
@@ -39,12 +44,25 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     tasks = TaskService(settings, db, events, registry=agents, worktrees=WorktreeManager(settings),
                         gate=approvals)
     coordinator = Coordinator(settings, db, events, tasks, agents)
+    vapid_holder: list[VapidKeys] = []
+
+    def vapid() -> VapidKeys:
+        if not vapid_holder:
+            vapid_holder.append(ensure_vapid(settings.data_dir))
+        return vapid_holder[0]
+
+    notify = NotifyHub(bus, [NtfyNotifier(db, events, vapid, settings.push_contact)])
+    tg = telegram_notify.from_env(approvals)
+    if tg is not None:
+        notify.add(tg)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if migrate:
             await asyncio.to_thread(upgrade_head, settings.database_url)
         await asyncio.to_thread(ensure_memory_dir, settings.data_dir)
+        await asyncio.to_thread(vapid)
+        notify.start()
         await approvals.recover()
         await tasks.recover()
         approvals.start()
@@ -54,6 +72,7 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
             await coordinator.shutdown()
             await tasks.shutdown()
             await approvals.shutdown()
+            await notify.shutdown()
             await db.dispose()
 
     app = FastAPI(title="Rafiq", version=__version__, lifespan=lifespan)
@@ -66,6 +85,8 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     app.state.tasks = tasks
     app.state.approvals = approvals
     app.state.coordinator = coordinator
+    app.state.notify = notify
+    app.state.vapid = vapid
     app.state.pairing = PairingService(db, server_id, settings.server_name)
     install_error_handlers(app)
 
@@ -83,6 +104,7 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     app.include_router(tasks_router)
     app.include_router(approvals_router)
     app.include_router(chat_router)
+    app.include_router(push_router)
     if settings.debug:
         app.include_router(debug_router)
     return app

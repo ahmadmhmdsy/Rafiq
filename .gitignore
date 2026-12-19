@@ -5,6 +5,7 @@
 *.jks
 *.keystore
 local.properties
+*.pem
 
 # python
 .venv/

@@ -11,11 +11,12 @@ import structlog
 
 _TOKEN = re.compile(r"rfq_[A-Za-z0-9_\-]{8,}")
 _BEARER = re.compile(r"(?i)bearer\s+\S+")
+_BOT_TOKEN = re.compile(r"(?<!\d)\d{6,12}:[A-Za-z0-9_\-]{30,}")  # Telegram bot token
 
 
 def _mask(value: Any) -> Any:
     if isinstance(value, str):
-        return _BEARER.sub("Bearer ***", _TOKEN.sub("rfq_***", value))
+        return _BOT_TOKEN.sub("***:***", _BEARER.sub("Bearer ***", _TOKEN.sub("rfq_***", value)))
     return value
 
 
@@ -24,6 +25,9 @@ def redact_secrets(_logger: Any, _name: str, event_dict: dict[str, Any]) -> dict
 
 
 def configure_logging(level: int = logging.INFO) -> None:
+    # httpx logs every request URL at INFO; Telegram Bot API URLs contain the bot token.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,

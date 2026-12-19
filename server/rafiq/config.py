@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     max_parallel_tasks: int = Field(default=3, ge=1)
     timezone: str = "Asia/Baghdad"
     brief_time: str = "08:00"
+    push_contact: str = "mailto:rafiq@localhost"  # VAPID "sub" claim: mailto: or https: of the owner
     agents: dict[str, AgentConfig] = Field(default_factory=dict)
     repos: dict[str, Path] = Field(default_factory=dict)
 
