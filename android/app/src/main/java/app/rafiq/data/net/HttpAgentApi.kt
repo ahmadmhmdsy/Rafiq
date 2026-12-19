@@ -138,7 +138,7 @@ class HttpAgentApi(
 
     override suspend fun sendToTask(taskId: String, text: String) {
         val session = requireSession()
-        val url = buildUrl(session.baseUrl, listOf("v1", "tasks", taskId, "send"))
+        val url = buildUrl(session.baseUrl, listOf("v1", "tasks", taskId, "messages"))
         val payload = RafiqJson.encodeToString(buildJsonObject { put("text", text) })
         executeAuthedPost(url, session, payload)
     }
@@ -166,11 +166,8 @@ class HttpAgentApi(
 
     override suspend fun approvals(pendingOnly: Boolean): List<Approval> {
         val session = requireSession()
-        val url = buildUrl(
-            session.baseUrl,
-            listOf("v1", "approvals"),
-            mapOf("pending" to pendingOnly.toString()),
-        )
+        val query = if (pendingOnly) mapOf("state" to "pending") else emptyMap()
+        val url = buildUrl(session.baseUrl, listOf("v1", "approvals"), query)
         val body = executeAuthedGet(url, session)
         return decodeBody(body, httpStatus = 200)
     }
@@ -181,7 +178,7 @@ class HttpAgentApi(
         clientDecisionId: String,
     ): Approval {
         val session = requireSession()
-        val url = buildUrl(session.baseUrl, listOf("v1", "approvals", approvalId, "decide"))
+        val url = buildUrl(session.baseUrl, listOf("v1", "approvals", approvalId, "decision"))
         val payload = RafiqJson.encodeToString(
             DecisionRequest(decision = decision, clientDecisionId = clientDecisionId),
         )
@@ -211,7 +208,7 @@ class HttpAgentApi(
             put("limit", limit.toString())
             if (before != null) put("before", before)
         }
-        val url = buildUrl(session.baseUrl, listOf("v1", "chat", "history"), query)
+        val url = buildUrl(session.baseUrl, listOf("v1", "chat", "messages"), query)
         val body = executeAuthedGet(url, session)
         return decodeBody(body, httpStatus = 200)
     }
@@ -275,9 +272,9 @@ class HttpAgentApi(
 
     override suspend fun registerPush(registration: PushRegistration) {
         val session = requireSession()
-        val url = buildUrl(session.baseUrl, listOf("v1", "push"))
+        val url = buildUrl(session.baseUrl, listOf("v1", "devices", "me", "push"))
         val payload = RafiqJson.encodeToString(registration)
-        executeAuthedPost(url, session, payload)
+        executeAuthedPut(url, session, payload)
     }
 
     override suspend fun costs(days: Int): List<CostDay> {
@@ -357,6 +354,20 @@ class HttpAgentApi(
         val request = Request.Builder()
             .url(url)
             .post(jsonBody.toRequestBody(JSON_MEDIA_TYPE))
+            .header("Authorization", "Bearer ${session.token}")
+            .header("Accept", JSON_MEDIA_TYPE_STR)
+            .build()
+        return executeWithRetry(request, authenticated = true)
+    }
+
+    private suspend fun executeAuthedPut(
+        url: HttpUrl,
+        session: Session,
+        jsonBody: String,
+    ): String {
+        val request = Request.Builder()
+            .url(url)
+            .put(jsonBody.toRequestBody(JSON_MEDIA_TYPE))
             .header("Authorization", "Bearer ${session.token}")
             .header("Accept", JSON_MEDIA_TYPE_STR)
             .build()

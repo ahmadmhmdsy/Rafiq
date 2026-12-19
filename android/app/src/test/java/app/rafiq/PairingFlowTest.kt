@@ -11,6 +11,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.ApiException
+import app.rafiq.core.contracts.Event
+import app.rafiq.core.contracts.PairResponse
 import app.rafiq.core.contracts.PairingLink
 import app.rafiq.core.contracts.PairingScanner
 import app.rafiq.core.contracts.PushMode
@@ -197,6 +199,74 @@ class PairingFlowTest {
         rateLimitedVm.onLinkChange("rafiq://pair?v=1&u=http%3A%2F%2F10.0.2.2%3A7432&c=TESTCODE&s=srv_fake")
         rateLimitedVm.pair()
         assertEquals(PairingError.TOO_MANY_TRIES, rateLimitedVm.uiState.value.error)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `real link disables fake mode and keeps pairing when the first sync fails`() = runTest {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        try {
+            assertTrue(settings.settings.first().useFakeServer)
+            val stub = object : AgentApi by api {
+                override suspend fun health(baseUrl: String): String = "srv_real"
+
+                override suspend fun pair(link: PairingLink, deviceName: String): PairResponse {
+                    assertEquals("http://192.168.1.50:7432", link.baseUrl)
+                    assertEquals("REALCODE", link.code)
+                    return PairResponse(
+                        deviceId = "dev_real",
+                        token = "tok_real_secret",
+                        serverId = "srv_real",
+                        serverName = "Home Box",
+                    )
+                }
+
+                override suspend fun eventsSince(seq: Long, limit: Int): List<Event> =
+                    throw IOException("server offline")
+            }
+            val vm = createViewModel(stub)
+            var paired = false
+            val collectJob = launch {
+                vm.pairedEvents.first()
+                paired = true
+            }
+
+            vm.onLinkChange("rafiq://pair?v=1&u=http%3A%2F%2F192.168.1.50%3A7432&c=REALCODE&s=srv_real")
+            vm.pair()
+            collectJob.join()
+
+            assertTrue(paired)
+            assertNull(vm.uiState.value.error)
+            assertFalse(settings.settings.first().useFakeServer)
+            val saved = sessionMonitor.load()
+            assertNotNull(saved)
+            assertEquals("srv_real", saved?.serverId)
+            assertEquals("http://192.168.1.50:7432", saved?.baseUrl)
+            assertEquals("tok_real_secret", saved?.token)
+            assertFalse(log.lastLines(300).any { it.contains("tok_real_secret") })
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `failed real pairing restores fake mode and keeps no session`() = runTest {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        try {
+            val stub = object : AgentApi by api {
+                override suspend fun health(baseUrl: String): String = throw IOException("unreachable")
+            }
+            val vm = createViewModel(stub)
+            vm.onLinkChange("rafiq://pair?v=1&u=http%3A%2F%2F192.168.1.50%3A7432&c=REALCODE&s=srv_real")
+            vm.pair()
+
+            assertEquals(PairingError.UNREACHABLE, vm.uiState.value.error)
+            assertTrue(settings.settings.first().useFakeServer)
+            assertNull(sessionMonitor.load())
         } finally {
             Dispatchers.resetMain()
         }

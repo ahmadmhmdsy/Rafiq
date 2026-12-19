@@ -47,6 +47,7 @@ class SyncRepository(
     private val eventStream: EventStream,
     private val log: RafiqLog = RafiqLog(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val onEventsApplied: ((List<Event>) -> Unit)? = null,
 ) {
     private val taskDao = database.taskDao()
     private val approvalDao = database.approvalDao()
@@ -125,6 +126,18 @@ class SyncRepository(
                     TAG,
                     "Applied ${sortedBatch.size} event(s): seq ${sortedBatch.first().seq}..$newLastSeq",
                 )
+                if (onEventsApplied != null) {
+                    try {
+                        onEventsApplied.invoke(sortedBatch)
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (t: Throwable) {
+                        log.warn(
+                            TAG,
+                            "onEventsApplied failed: ${t::class.simpleName}: ${t.message ?: ""}",
+                        )
+                    }
+                }
             }
         }
     }

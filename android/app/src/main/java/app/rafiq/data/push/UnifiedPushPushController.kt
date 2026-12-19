@@ -1,0 +1,292 @@
+package app.rafiq.data.push
+
+import android.app.Activity
+import android.content.Context
+import app.rafiq.core.contracts.AgentApi
+import app.rafiq.core.contracts.ApiException
+import app.rafiq.core.contracts.PushController
+import app.rafiq.core.contracts.PushMode
+import app.rafiq.core.contracts.PushRegistration
+import app.rafiq.core.contracts.PushState
+import app.rafiq.core.contracts.SessionStore
+import app.rafiq.data.RafiqLog
+import app.rafiq.domain.SettingsRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import org.unifiedpush.android.connector.FailedReason
+import org.unifiedpush.android.connector.INSTANCE_DEFAULT
+import org.unifiedpush.android.connector.UnifiedPush
+import org.unifiedpush.android.connector.data.PushEndpoint
+import kotlin.coroutines.resume
+
+/**
+ * Real [PushController]: registers the app with the UnifiedPush distributor (ntfy), hands the
+ * resulting endpoint and Web Push keys to the server via PUT /v1/devices/me/push, and tracks the
+ * registration state shown in Settings.
+ *
+ * [use] suspends until the distributor replies with an endpoint and the server has stored it
+ * (bounded by [endpointTimeoutMs] / [distributorTimeoutMs]), so the Settings screen can show
+ * success or a concrete failure reason.
+ */
+class UnifiedPushPushController(
+    context: Context,
+    private val agentApi: AgentApi,
+    private val sessionStore: SessionStore,
+    private val settingsRepository: SettingsRepository,
+    private val gateway: UnifiedPushGateway = AndroidUnifiedPushGateway(),
+    private val endpointStore: PushEndpointStore = PushEndpointStore(context),
+    private val log: RafiqLog = RafiqLog(),
+    private val activityProvider: () -> Activity? = { null },
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val endpointTimeoutMs: Long = ENDPOINT_TIMEOUT_MS,
+    private val distributorTimeoutMs: Long = DISTRIBUTOR_TIMEOUT_MS,
+    private val enqueueRegister: (StoredPushEndpoint) -> Unit = { stored ->
+        PushRegisterWorker.enqueue(context.applicationContext, stored)
+    },
+) : PushController, PushEndpointHandler {
+
+    private val appContext: Context = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val _state = MutableStateFlow<PushState>(PushState.Off)
+    override val state: StateFlow<PushState> = _state.asStateFlow()
+    private var useJob: Job? = null
+
+    init {
+        scope.launch {
+            val savedMode = settingsRepository.settings.first().pushMode
+            if (savedMode == PushMode.NTFY) {
+                endpointStore.load()?.let { stored ->
+                    _state.value = PushState.Active(PushMode.NTFY, stored.endpoint)
+                }
+            }
+        }
+    }
+
+    override suspend fun use(mode: PushMode) {
+        useJob?.cancel()
+        val job = scope.async {
+            try {
+                when (mode) {
+                    PushMode.NTFY -> registerNtfy()
+                    PushMode.TELEGRAM, PushMode.NONE -> registerWithoutPush(mode)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                log.warn(TAG, "Push mode " + mode + " setup failed: " + t::class.simpleName + ": " + (t.message ?: ""))
+                if (mode == PushMode.NTFY) {
+                    _state.value = PushState.Failed(reasonFor(t))
+                }
+                throw t
+            }
+        }
+        useJob = job
+        job.await()
+    }
+
+    /**
+     * Restores the saved notification mode once a session exists (app start or fresh pairing):
+     *  - NTFY with a stored endpoint: PUT the endpoint + Web Push keys to the server, because a
+     *    newly paired device has no registration yet. Missing server config keeps it Failed.
+     *  - NTFY without a stored endpoint: nothing to send yet; selecting ntfy in Settings (or a
+     *    distributor callback) completes registration.
+     *  - TELEGRAM / NONE: PUT the mode without an endpoint (best effort).
+     */
+    suspend fun bootstrap() {
+        if (sessionStore.load() == null) return
+        val mode = try {
+            settingsRepository.settings.first().pushMode
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            PushMode.NONE
+        }
+        when (mode) {
+            PushMode.NTFY -> {
+                val stored = endpointStore.load() ?: return
+                _state.value = PushState.Registering
+                completeEndpointRegistration(stored)
+            }
+
+            PushMode.TELEGRAM, PushMode.NONE -> {
+                if (_state.value !is PushState.Active) {
+                    _state.value = PushState.Off
+                }
+                try {
+                    registerModeOnServer(mode)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    log.warn(TAG, "Push mode bootstrap failed: " + (t.message ?: t::class.simpleName))
+                }
+            }
+        }
+    }
+
+    private suspend fun registerWithoutPush(mode: PushMode) {
+        try {
+            gateway.unregister(appContext, INSTANCE_DEFAULT)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            log.warn(TAG, "UnifiedPush unregister failed: " + (t.message ?: t::class.simpleName))
+        }
+        endpointStore.clear()
+        _state.value = PushState.Off
+        registerModeOnServer(mode)
+    }
+
+    private suspend fun registerNtfy() {
+        _state.value = PushState.Registering
+        if (sessionStore.load() == null) {
+            throw PushSetupException(REASON_NOT_PAIRED)
+        }
+        val vapid = try {
+            agentApi.pushConfig()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            log.warn(TAG, "Push config fetch failed: " + t::class.simpleName + ": " + (t.message ?: ""))
+            throw PushSetupException(REASON_SERVER)
+        }
+        val host: Context = activityProvider() ?: appContext
+        if (!ensureDistributor(host)) {
+            throw PushSetupException(REASON_NO_DISTRIBUTOR)
+        }
+        try {
+            gateway.register(host, INSTANCE_DEFAULT, MESSAGE_FOR_DISTRIBUTOR, vapid)
+        } catch (e: UnifiedPush.VapidNotValidException) {
+            throw PushSetupException(REASON_SERVER)
+        }
+        val outcome = withTimeoutOrNull(endpointTimeoutMs) {
+            state.first { it is PushState.Active || it is PushState.Failed }
+        } ?: throw PushSetupException(REASON_NO_RESPONSE)
+        when (outcome) {
+            is PushState.Active -> Unit
+            is PushState.Failed -> throw PushSetupException(outcome.reason)
+            else -> throw PushSetupException(REASON_NO_RESPONSE)
+        }
+    }
+
+    private suspend fun ensureDistributor(host: Context): Boolean {
+        if (gateway.ackDistributor(host) != null) return true
+        return withTimeoutOrNull(distributorTimeoutMs) {
+            suspendCancellableCoroutine { continuation ->
+                gateway.tryUseCurrentOrDefaultDistributor(host) { ok ->
+                    if (continuation.isActive) {
+                        continuation.resume(ok)
+                    }
+                }
+            }
+        } ?: false
+    }
+
+    private suspend fun registerModeOnServer(mode: PushMode) {
+        if (sessionStore.load() == null) return
+        agentApi.registerPush(PushRegistration(mode = mode))
+    }
+
+    override fun onEndpoint(endpoint: PushEndpoint) {
+        scope.launch {
+            val currentMode = currentMode()
+            if (currentMode != PushMode.NTFY) {
+                log.info(TAG, "Ignoring UnifiedPush endpoint while mode is " + currentMode)
+                return@launch
+            }
+            val stored = StoredPushEndpoint(
+                endpoint = endpoint.url,
+                p256dh = endpoint.pubKeySet?.pubKey,
+                auth = endpoint.pubKeySet?.auth,
+            )
+            endpointStore.save(stored)
+            if (_state.value == PushState.Registering) {
+                completeEndpointRegistration(stored)
+            } else {
+                // App process was started/rotated by the distributor: show the endpoint and let
+                // WorkManager do the server call so it survives the service returning.
+                _state.value = PushState.Active(PushMode.NTFY, stored.endpoint)
+                enqueueRegister(stored)
+            }
+        }
+    }
+
+    private suspend fun completeEndpointRegistration(stored: StoredPushEndpoint) {
+        try {
+            if (sessionStore.load() != null) {
+                agentApi.registerPush(
+                    PushRegistration(
+                        mode = PushMode.NTFY,
+                        endpoint = stored.endpoint,
+                        p256dh = stored.p256dh,
+                        auth = stored.auth,
+                    ),
+                )
+            }
+            _state.value = PushState.Active(PushMode.NTFY, stored.endpoint)
+            log.info(TAG, "UnifiedPush endpoint registered with server")
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            log.warn(TAG, "Push endpoint registration failed: " + t::class.simpleName + ": " + (t.message ?: ""))
+            _state.value = PushState.Failed(REASON_SERVER_REGISTER)
+        }
+    }
+
+    override fun onRegistrationFailed(reason: FailedReason) {
+        scope.launch {
+            if (currentMode() != PushMode.NTFY) return@launch
+            _state.value = PushState.Failed(reasonText(reason))
+        }
+    }
+
+    override fun onUnregistered() {
+        scope.launch {
+            endpointStore.clear()
+            _state.value = PushState.Off
+        }
+    }
+
+    private suspend fun currentMode(): PushMode =
+        runCatching { settingsRepository.settings.first().pushMode }.getOrDefault(PushMode.NTFY)
+
+    private fun reasonFor(t: Throwable): String = when (t) {
+        is PushSetupException -> t.reason
+        is ApiException -> if (t.httpStatus == 401) REASON_SESSION else REASON_SERVER_REGISTER
+        else -> REASON_UNKNOWN
+    }
+
+    private fun reasonText(reason: FailedReason): String = when (reason) {
+        FailedReason.NETWORK -> "no network"
+        FailedReason.VAPID_REQUIRED -> REASON_SERVER
+        FailedReason.ACTION_REQUIRED -> "distributor needs attention"
+        else -> "distributor registration failed"
+    }
+
+    private class PushSetupException(val reason: String) : Exception(reason)
+
+    companion object {
+        const val TAG = "UnifiedPush"
+        const val MESSAGE_FOR_DISTRIBUTOR = "Rafiq approvals and task alerts"
+        const val ENDPOINT_TIMEOUT_MS = 20_000L
+        const val DISTRIBUTOR_TIMEOUT_MS = 60_000L
+        const val REASON_NOT_PAIRED = "not paired"
+        const val REASON_SERVER = "push not configured on server"
+        const val REASON_SERVER_REGISTER = "could not reach server"
+        const val REASON_SESSION = "session expired"
+        const val REASON_NO_DISTRIBUTOR = "no UnifiedPush distributor installed"
+        const val REASON_NO_RESPONSE = "distributor did not respond"
+        const val REASON_UNKNOWN = "could not set up push"
+    }
+}

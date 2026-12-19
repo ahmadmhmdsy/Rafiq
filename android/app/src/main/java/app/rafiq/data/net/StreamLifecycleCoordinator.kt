@@ -24,6 +24,7 @@ class StreamLifecycleCoordinator(
     private val log: RafiqLog = RafiqLog(),
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val backgroundStopDelayMs: Long = BACKGROUND_STOP_DELAY_MS,
+    private val onAppForeground: (() -> Unit)? = null,
 ) : DefaultLifecycleObserver {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -31,6 +32,11 @@ class StreamLifecycleCoordinator(
     private var foregroundStartJob: Job? = null
 
     override fun onStart(owner: LifecycleOwner) {
+        try {
+            onAppForeground?.invoke()
+        } catch (t: Throwable) {
+            log.warn(TAG, "onAppForeground failed: ${t::class.simpleName}: ${t.message ?: ""}")
+        }
         backgroundStopJob?.cancel()
         backgroundStopJob = null
 

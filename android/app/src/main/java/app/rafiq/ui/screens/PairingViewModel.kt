@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import app.rafiq.BuildConfig
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.ApiException
+import app.rafiq.core.contracts.PairingLink
 import app.rafiq.core.contracts.PairingScanner
 import app.rafiq.core.contracts.Session
 import app.rafiq.core.contracts.SessionStore
@@ -16,12 +17,14 @@ import app.rafiq.domain.PairingLinkParser
 import app.rafiq.domain.PairingParseResult
 import app.rafiq.domain.SettingsRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -40,6 +43,7 @@ data class PairingUiState(
     val scannerAvailable: Boolean = false,
     val canFillTestLink: Boolean = false,
     val isPairing: Boolean = false,
+    val isScanning: Boolean = false,
     val error: PairingError? = null,
 )
 
@@ -49,13 +53,16 @@ class PairingViewModel(
     private val agentApi: AgentApi,
     private val sessionStore: SessionStore,
     private val syncRepository: SyncRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     private val deviceNameProvider: () -> String = { Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android" },
 ) : ViewModel() {
+
+    private var scanJob: Job? = null
 
     private data class DraftState(
         val linkInput: String = "",
         val isPairing: Boolean = false,
+        val isScanning: Boolean = false,
         val error: PairingError? = null,
     )
 
@@ -70,6 +77,7 @@ class PairingViewModel(
             scannerAvailable = pairingScanner.available,
             canFillTestLink = BuildConfig.DEBUG && settings.useFakeServer,
             isPairing = state.isPairing,
+            isScanning = state.isScanning,
             error = state.error,
         )
     }.stateIn(
@@ -91,12 +99,23 @@ class PairingViewModel(
     }
 
     fun scanQrCode() {
-        if (!pairingScanner.available || draft.value.isPairing) return
-        viewModelScope.launch {
-            val scanned = pairingScanner.scan()
-            if (!scanned.isNullOrBlank()) {
-                draft.update { it.copy(linkInput = scanned, error = null) }
-                pair()
+        if (!pairingScanner.available ||
+            draft.value.isPairing ||
+            draft.value.isScanning ||
+            scanJob?.isActive == true
+        ) {
+            return
+        }
+        draft.update { it.copy(isScanning = true, error = null) }
+        scanJob = viewModelScope.launch {
+            try {
+                val scanned = pairingScanner.scan()
+                if (!scanned.isNullOrBlank()) {
+                    draft.update { it.copy(linkInput = scanned, error = null) }
+                    pair()
+                }
+            } finally {
+                draft.update { it.copy(isScanning = false) }
             }
         }
     }
@@ -114,21 +133,38 @@ class PairingViewModel(
 
         viewModelScope.launch {
             draft.update { it.copy(isPairing = true, error = null) }
+
+            // Debug builds default to the fake server. A real link (a QR from `rafiq pair` or a
+            // pasted Tailscale/LAN URL) must leave fake mode first, otherwise the fake backend
+            // would answer health/pair. The fake "Fill test link" flow keeps fake mode on. If
+            // pairing fails, restore fake mode so the test link is still available.
+            val fakeModeWasOn = BuildConfig.DEBUG && settingsRepository.settings.first().useFakeServer
+            val switchedFromFake = fakeModeWasOn && !isFakeLink(link)
+            if (switchedFromFake) {
+                settingsRepository.setUseFakeServer(false)
+            }
+            suspend fun fail(error: PairingError) {
+                if (switchedFromFake) {
+                    settingsRepository.setUseFakeServer(true)
+                }
+                draft.update { it.copy(isPairing = false, error = error) }
+            }
+
             try {
                 val healthServerId = try {
                     agentApi.health(link.baseUrl)
                 } catch (c: CancellationException) {
                     throw c
                 } catch (e: ApiException) {
-                    draft.update { it.copy(isPairing = false, error = mapHealthApiError(e)) }
+                    fail(mapHealthApiError(e))
                     return@launch
                 } catch (_: Throwable) {
-                    draft.update { it.copy(isPairing = false, error = PairingError.UNREACHABLE) }
+                    fail(PairingError.UNREACHABLE)
                     return@launch
                 }
 
                 if (healthServerId != link.serverId) {
-                    draft.update { it.copy(isPairing = false, error = PairingError.WRONG_SERVER) }
+                    fail(PairingError.WRONG_SERVER)
                     return@launch
                 }
 
@@ -137,15 +173,15 @@ class PairingViewModel(
                 } catch (c: CancellationException) {
                     throw c
                 } catch (e: ApiException) {
-                    draft.update { it.copy(isPairing = false, error = mapPairApiError(e)) }
+                    fail(mapPairApiError(e))
                     return@launch
                 } catch (_: Throwable) {
-                    draft.update { it.copy(isPairing = false, error = PairingError.UNREACHABLE) }
+                    fail(PairingError.UNREACHABLE)
                     return@launch
                 }
 
                 if (pairResponse.serverId != link.serverId) {
-                    draft.update { it.copy(isPairing = false, error = PairingError.WRONG_SERVER) }
+                    fail(PairingError.WRONG_SERVER)
                     return@launch
                 }
 
@@ -159,16 +195,15 @@ class PairingViewModel(
                     ),
                 )
 
+                // The one-time code is consumed and the session is saved: pairing has succeeded.
+                // A failed first events fetch must not send the user back to re-pair; the
+                // foreground sync catches up as soon as the server is reachable.
                 try {
                     syncRepository.refresh()
                 } catch (c: CancellationException) {
                     throw c
-                } catch (e: ApiException) {
-                    draft.update { it.copy(isPairing = false, error = mapPairApiError(e)) }
-                    return@launch
                 } catch (_: Throwable) {
-                    draft.update { it.copy(isPairing = false, error = PairingError.UNREACHABLE) }
-                    return@launch
+                    // Ignored on purpose; sync will retry on the next foreground refresh.
                 }
 
                 draft.update { it.copy(isPairing = false, error = null) }
@@ -178,6 +213,14 @@ class PairingViewModel(
                 throw c
             }
         }
+    }
+
+    /** Links that target the in-app fake backend keep debug fake mode enabled. */
+    private fun isFakeLink(link: PairingLink): Boolean {
+        val base = link.baseUrl.trim().trimEnd('/')
+        return base == FAKE_LINK_BASE ||
+            base == FAKE_LOOPBACK_BASE ||
+            link.serverId == FAKE_SERVER_ID
     }
 
     private fun mapHealthApiError(e: ApiException): PairingError = when {
@@ -197,6 +240,10 @@ class PairingViewModel(
     companion object {
         const val FAKE_TEST_PAIRING_LINK =
             "rafiq://pair?v=1&u=http%3A%2F%2F10.0.2.2%3A7432&c=${FakeBackendState.VALID_PAIRING_CODE}&s=srv_fake"
+
+        private const val FAKE_LINK_BASE = "http://10.0.2.2:7432"
+        private const val FAKE_LOOPBACK_BASE = "http://127.0.0.1:7432"
+        private const val FAKE_SERVER_ID = "srv_fake"
 
         private val RATE_LIMIT_CODES = setOf("rate_limited", "too_many_requests", "too_many_tries")
         private val CODE_ERROR_CODES = setOf(

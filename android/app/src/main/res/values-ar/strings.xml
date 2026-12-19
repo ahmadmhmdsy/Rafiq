@@ -215,7 +215,7 @@
     <!-- Settings > Notifications -->
     <string name="settings_section_notifications">الإشعارات</string>
     <string name="settings_push_ntfy">ntfy (UnifiedPush)</string>
-    <string name="settings_push_ntfy_desc">الإشعارات الفورية قادمة في إصدار لاحق</string>
+    <string name="settings_push_ntfy_desc">إشعارات فورية عبر تطبيق ntfy (موزّع UnifiedPush)</string>
     <string name="settings_push_telegram">تنبيهات تيليجرام</string>
     <string name="settings_push_telegram_desc">تصلك التنبيهات من البوت الخاص بك؛ اضبطه على الخادم</string>
     <string name="settings_push_none">بدون</string>
@@ -225,6 +225,36 @@
     <string name="settings_push_state_active">نشط</string>
     <string name="settings_push_state_failed">فشل: %1$s</string>
     <string name="settings_push_register_error">تعذّر تحديث وضع الإشعارات على الخادم.</string>
+    <string name="push_failure_not_paired">اقترن بالخادم أولاً</string>
+    <string name="push_failure_server">الإشعارات غير مهيأة على الخادم (تحقق من B7/VAPID)</string>
+    <string name="push_failure_server_register">تعذّر الوصول إلى الخادم</string>
+    <string name="push_failure_session">انتهت الجلسة؛ أعد الاقتران</string>
+    <string name="push_failure_no_distributor">ثبّت واختر تطبيق UnifiedPush مثل ntfy</string>
+    <string name="push_failure_no_response">لم يستجب الموزّع</string>
+    <string name="push_failure_unknown">تعذّر إعداد الإشعارات</string>
+    <string name="push_failure_network">لا يوجد اتصال بالشبكة</string>
+    <string name="push_failure_action">الموزّع يحتاج إلى انتباهك</string>
+    <string name="push_failure_distributor">فشل تسجيل الموزّع</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_approvals">طلبات الموافقة</string>
+    <string name="notification_channel_approvals_desc">إجراءات ينتظر الوكيل موافقتك أو رفضك عليها</string>
+    <string name="notification_channel_tasks">تحديثات المهام</string>
+    <string name="notification_channel_tasks_desc">مهام تحتاجك أو متعطلة أو فاشلة</string>
+    <string name="notification_channel_brief">الملخص الصباحي</string>
+    <string name="notification_channel_brief_desc">قائمة رفيق الصباحية</string>
+    <string name="notification_approval_title">موافقة مطلوبة</string>
+    <string name="notification_approval_decided">أُرسل القرار</string>
+    <string name="notification_approval_approved">تمت الموافقة</string>
+    <string name="notification_approval_denied">تم الرفض</string>
+    <string name="notification_approval_failed">تعذّر إرسال قرارك. افتح رفيق للمحاولة مجدداً.</string>
+    <string name="notification_approval_gone">لم تعد هذه الموافقة معلّقة.</string>
+    <string name="notification_action_approve">موافقة</string>
+    <string name="notification_action_deny">رفض</string>
+    <string name="notification_task_needs_you">مهمة تحتاجك</string>
+    <string name="notification_task_blocked">مهمة متعطلة</string>
+    <string name="notification_task_failed">فشلت مهمة</string>
+    <string name="notification_brief_title">الملخص الصباحي</string>
 
     <!-- Settings > Costs -->
     <string name="settings_section_costs">التكاليف</string>
@@ -245,6 +275,16 @@
     <string name="pairing_button_working">جارٍ الاقتران…</string>
     <string name="pairing_paste_link">لصق</string>
     <string name="pairing_fill_test_link">تعبئة رابط تجريبي</string>
+    <string name="pairing_scanning">جارٍ فتح الكاميرا…</string>
+    <string name="scanner_title">مسح رمز QR للاقتران</string>
+    <string name="scanner_hint">وجّه الكاميرا نحو رمز QR الذي يعرضه rafiq pair</string>
+    <string name="scanner_cancel">إلغاء</string>
+    <string name="scanner_grant">السماح بالكاميرا</string>
+    <string name="scanner_open_settings">فتح الإعدادات</string>
+    <string name="scanner_permission_title">إذن الكاميرا مطلوب</string>
+    <string name="scanner_permission_body">يستخدم رفيق الكاميرا فقط لمسح رمز QR الخاص بالاقتران. اسمح بالوصول إلى الكاميرا للمسح، أو ارجع والصق الرابط بدلاً من ذلك.</string>
+    <string name="scanner_no_camera">لا توجد كاميرا على هذا الجهاز. الصق رابط الاقتران بدلاً من ذلك.</string>
+    <string name="scanner_camera_error">الكاميرا غير متاحة. الصق رابط الاقتران بدلاً من ذلك.</string>
     <string name="pairing_error_invalid_link">الرابط غير صالح</string>
     <string name="pairing_error_unreachable">تعذّر الوصول إلى الخادم</string>
     <string name="pairing_error_wrong_server">خادم غير مطابق</string>

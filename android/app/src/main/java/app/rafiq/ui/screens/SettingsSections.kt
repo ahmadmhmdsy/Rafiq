@@ -66,6 +66,7 @@ import app.rafiq.core.contracts.CostDay
 import app.rafiq.core.contracts.Device
 import app.rafiq.core.contracts.PushMode
 import app.rafiq.core.contracts.PushState
+import app.rafiq.data.push.UnifiedPushPushController
 import app.rafiq.domain.ThemePreset
 import app.rafiq.ui.components.BidiDirectionBlock
 import app.rafiq.ui.components.LtrMonoText
@@ -351,7 +352,10 @@ fun NotificationsCard(
                     PushState.Off -> stringResource(R.string.settings_push_state_off)
                     PushState.Registering -> stringResource(R.string.settings_push_state_registering)
                     is PushState.Active -> stringResource(R.string.settings_push_state_active)
-                    is PushState.Failed -> stringResource(R.string.settings_push_state_failed, pushState.reason)
+                    is PushState.Failed -> stringResource(
+                        R.string.settings_push_state_failed,
+                        pushFailureText(pushState.reason),
+                    )
                 },
                 statusIsWarning = pushState is PushState.Off || pushState is PushState.Failed,
                 selected = selectedMode == PushMode.NTFY,
@@ -390,6 +394,22 @@ fun NotificationsCard(
             }
         }
     }
+}
+
+/** Maps controller failure reasons (stable strings) to localized text. */
+@Composable
+private fun pushFailureText(reason: String): String = when (reason) {
+    UnifiedPushPushController.REASON_NOT_PAIRED -> stringResource(R.string.push_failure_not_paired)
+    UnifiedPushPushController.REASON_SERVER -> stringResource(R.string.push_failure_server)
+    UnifiedPushPushController.REASON_SERVER_REGISTER -> stringResource(R.string.push_failure_server_register)
+    UnifiedPushPushController.REASON_SESSION -> stringResource(R.string.push_failure_session)
+    UnifiedPushPushController.REASON_NO_DISTRIBUTOR -> stringResource(R.string.push_failure_no_distributor)
+    UnifiedPushPushController.REASON_NO_RESPONSE -> stringResource(R.string.push_failure_no_response)
+    UnifiedPushPushController.REASON_UNKNOWN -> stringResource(R.string.push_failure_unknown)
+    "no network" -> stringResource(R.string.push_failure_network)
+    "distributor needs attention" -> stringResource(R.string.push_failure_action)
+    "distributor registration failed" -> stringResource(R.string.push_failure_distributor)
+    else -> reason
 }
 
 @Composable

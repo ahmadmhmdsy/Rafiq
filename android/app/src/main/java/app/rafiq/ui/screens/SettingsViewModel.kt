@@ -8,7 +8,6 @@ import app.rafiq.core.contracts.CostDay
 import app.rafiq.core.contracts.Device
 import app.rafiq.core.contracts.PushController
 import app.rafiq.core.contracts.PushMode
-import app.rafiq.core.contracts.PushRegistration
 import app.rafiq.core.contracts.PushState
 import app.rafiq.core.contracts.Session
 import app.rafiq.data.SyncRepository
@@ -237,17 +236,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             localState.update { it.copy(isUpdatingPush = true, pushError = null) }
             try {
+                // The controller owns server registration: NTFY registers only once the
+                // distributor has delivered an endpoint + Web Push keys, Telegram/None PUT
+                // their mode without an endpoint.
                 settingsRepository.setPushMode(mode)
                 pushController?.use(mode)
-                if (sessionMonitor.session.value != null && agentApi != null) {
-                    val activeEndpoint = (pushStateFlow.value as? PushState.Active)?.endpoint
-                    agentApi.registerPush(
-                        PushRegistration(
-                            mode = mode,
-                            endpoint = activeEndpoint,
-                        ),
-                    )
-                }
                 localState.update { it.copy(isUpdatingPush = false, pushError = null) }
             } catch (ce: CancellationException) {
                 throw ce

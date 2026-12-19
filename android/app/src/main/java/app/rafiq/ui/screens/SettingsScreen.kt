@@ -1,5 +1,10 @@
 package app.rafiq.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -49,14 +54,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rafiq.BuildConfig
 import app.rafiq.R
+import app.rafiq.core.contracts.PushMode
 import app.rafiq.domain.AppLanguage
 import app.rafiq.ui.components.rafiqTopSheen
 import app.rafiq.ui.theme.RafiqDimens
@@ -81,6 +89,25 @@ fun SettingsScreen(
     val activeLocaleTag = AppCompatDelegate.getApplicationLocales()[0]?.toLanguageTag()
     val activeLanguage = AppLanguage.fromTag(activeLocaleTag)
     var showForgetDialog by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        // A denied permission does not stop endpoint registration: notifications are simply
+        // hidden by the system and the user can allow them later in system settings.
+    }
+    val onSelectPushMode: (PushMode) -> Unit = { mode ->
+        viewModel.selectPushMode(mode)
+        if (mode == PushMode.NTFY &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            runCatching { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -227,7 +254,7 @@ fun SettingsScreen(
                 selectedMode = settings.pushMode,
                 pushState = uiState.pushState,
                 pushError = uiState.pushError,
-                onSelectMode = viewModel::selectPushMode,
+                onSelectMode = onSelectPushMode,
             )
 
             if (session != null) {

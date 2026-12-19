@@ -47,6 +47,7 @@ import androidx.navigation.toRoute
 import app.rafiq.BuildConfig
 import app.rafiq.R
 import app.rafiq.core.contracts.ConnState
+import app.rafiq.data.push.RafiqNotifier
 import app.rafiq.di.AppContainer
 import app.rafiq.ui.navigation.RafiqRoute
 import app.rafiq.ui.screens.AboutScreen
@@ -85,7 +86,11 @@ import kotlinx.coroutines.flow.map
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RafiqApp(container: AppContainer) {
+fun RafiqApp(
+    container: AppContainer,
+    openDestination: String? = null,
+    onOpenDestinationHandled: () -> Unit = {},
+) {
     val settingsViewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(
             settingsRepository = container.settingsRepository,
@@ -174,6 +179,26 @@ fun RafiqApp(container: AppContainer) {
         }
 
         val navController = rememberNavController()
+        LaunchedEffect(openDestination) {
+            val destination = openDestination ?: return@LaunchedEffect
+            val route: RafiqRoute? = when (destination) {
+                RafiqNotifier.DESTINATION_APPROVALS -> RafiqRoute.Approvals
+                RafiqNotifier.DESTINATION_TASKS -> RafiqRoute.Tasks
+                RafiqNotifier.DESTINATION_CHAT -> RafiqRoute.Chat
+                else -> null
+            }
+            if (route != null) {
+                navController.navigate(route) {
+                    if (destination == RafiqNotifier.DESTINATION_TASKS) {
+                        popUpTo<RafiqRoute.Tasks> { inclusive = true }
+                    } else {
+                        popUpTo<RafiqRoute.Tasks> { saveState = false }
+                    }
+                    launchSingleTop = true
+                }
+            }
+            onOpenDestinationHandled()
+        }
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentDestination = backStackEntry?.destination
         val activeTab = TopLevelTabs.firstOrNull { tab ->

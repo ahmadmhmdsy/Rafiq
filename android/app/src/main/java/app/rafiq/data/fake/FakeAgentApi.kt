@@ -402,13 +402,18 @@ class FakeAgentApi(
 
     override suspend fun pushConfig(): String = withContext(dispatcher) {
         checkAuthorized("pushConfig")
-        "BFakeVapidPublicKeyPlaceholder"
+        // Syntactically valid 87-character base64url uncompressed P-256 key so debug builds
+        // without a real server can exercise the UnifiedPush registration path.
+        FAKE_VAPID_PUBLIC_KEY
     }
 
     override suspend fun registerPush(registration: PushRegistration) {
         withContext(dispatcher) {
             checkAuthorized("registerPush")
-            log.info(TAG, "POST /push -> mode=${registration.mode}")
+            log.info(
+                TAG,
+                "PUT /devices/me/push -> mode=${registration.mode}, endpoint=${registration.endpoint != null}",
+            )
         }
     }
 
@@ -532,5 +537,9 @@ class FakeAgentApi(
 
     companion object {
         private const val TAG = "FakeAgentApi"
+
+        // 87-character base64url value shaped like an uncompressed P-256 public key; lets the
+        // debug fake server pass the UnifiedPush connector's VAPID validation.
+        val FAKE_VAPID_PUBLIC_KEY: String = "B" + "A".repeat(86)
     }
 }

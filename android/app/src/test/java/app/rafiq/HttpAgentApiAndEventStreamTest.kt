@@ -19,6 +19,7 @@ import app.rafiq.core.contracts.Event
 import app.rafiq.core.contracts.EventKinds
 import app.rafiq.core.contracts.PairingLink
 import app.rafiq.core.contracts.PushMode
+import app.rafiq.core.contracts.PushRegistration
 import app.rafiq.core.contracts.Session
 import app.rafiq.core.contracts.SessionStore
 import app.rafiq.core.contracts.Task
@@ -53,6 +54,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -145,8 +147,97 @@ class HttpAgentApiAndEventStreamTest {
 
         val recorded = server.takeRequest(2, TimeUnit.SECONDS)
         assertEquals("POST", recorded?.method)
-        assertEquals("/v1/approvals/appr_1/decide", recorded?.path)
+        assertEquals("/v1/approvals/appr_1/decision", recorded?.path)
         assertEquals("Bearer tok_secret_12345", recorded?.getHeader("Authorization"))
+        assertFalse(log.lastLines(50).any { it.contains("tok_secret_12345") })
+    }
+
+    @Test
+    fun `approvals query pending state only when pendingOnly and use decision endpoint`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("[]"))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("[]"))
+        val api = HttpAgentApi(sessionStore = sessionStore, log = log, isDebug = true, retryDelayMs = 0L)
+
+        assertTrue(api.approvals(pendingOnly = true).isEmpty())
+        assertTrue(api.approvals(pendingOnly = false).isEmpty())
+
+        val pendingRequest = server.takeRequest(2, TimeUnit.SECONDS)
+        assertEquals("GET", pendingRequest?.method)
+        assertEquals("/v1/approvals", pendingRequest?.requestUrl?.encodedPath)
+        assertEquals("pending", pendingRequest?.requestUrl?.queryParameter("state"))
+        assertEquals("Bearer tok_secret_12345", pendingRequest?.getHeader("Authorization"))
+
+        val allRequest = server.takeRequest(2, TimeUnit.SECONDS)
+        assertEquals("/v1/approvals", allRequest?.requestUrl?.encodedPath)
+        assertNull(allRequest?.requestUrl?.queryParameter("state"))
+    }
+
+    @Test
+    fun `sendToTask posts text to the messages endpoint`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(204))
+        val api = HttpAgentApi(sessionStore = sessionStore, log = log, isDebug = true, retryDelayMs = 0L)
+
+        api.sendToTask("task_1", "Please add tests")
+
+        val recorded = server.takeRequest(2, TimeUnit.SECONDS)
+        assertEquals("POST", recorded?.method)
+        assertEquals("/v1/tasks/task_1/messages", recorded?.requestUrl?.encodedPath)
+        assertEquals("Bearer tok_secret_12345", recorded?.getHeader("Authorization"))
+        val body = recorded?.body?.readUtf8().orEmpty()
+        assertEquals("Please add tests", RafiqJson.parseToJsonElement(body).jsonObject["text"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `chat history uses the messages endpoint with limit and before`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("[]"))
+        val api = HttpAgentApi(sessionStore = sessionStore, log = log, isDebug = true, retryDelayMs = 0L)
+
+        assertTrue(api.chatHistory(before = "msg_9", limit = 25).isEmpty())
+
+        val recorded = server.takeRequest(2, TimeUnit.SECONDS)
+        assertEquals("GET", recorded?.method)
+        assertEquals("/v1/chat/messages", recorded?.requestUrl?.encodedPath)
+        assertEquals("25", recorded?.requestUrl?.queryParameter("limit"))
+        assertEquals("msg_9", recorded?.requestUrl?.queryParameter("before"))
+        assertEquals("Bearer tok_secret_12345", recorded?.getHeader("Authorization"))
+    }
+
+    @Test
+    fun `push config and device registration use exact contract paths and bodies`() = runBlocking {
+        val vapid = "B" + "A".repeat(86)
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"vapid_public_key":"$vapid"}"""),
+        )
+        server.enqueue(MockResponse().setResponseCode(204))
+        val api = HttpAgentApi(sessionStore = sessionStore, log = log, isDebug = true, retryDelayMs = 0L)
+
+        assertEquals(vapid, api.pushConfig())
+        api.registerPush(
+            PushRegistration(
+                mode = PushMode.NTFY,
+                endpoint = "https://ntfy.example/up/abc",
+                p256dh = "p256dh-key",
+                auth = "auth-key",
+            ),
+        )
+
+        val configRequest = server.takeRequest(2, TimeUnit.SECONDS)
+        assertEquals("GET", configRequest?.method)
+        assertEquals("/v1/push/config", configRequest?.requestUrl?.encodedPath)
+        assertEquals("Bearer tok_secret_12345", configRequest?.getHeader("Authorization"))
+
+        val putRequest = server.takeRequest(2, TimeUnit.SECONDS)
+        assertEquals("PUT", putRequest?.method)
+        assertEquals("/v1/devices/me/push", putRequest?.requestUrl?.encodedPath)
+        assertEquals("Bearer tok_secret_12345", putRequest?.getHeader("Authorization"))
+        val putBody = putRequest?.body?.readUtf8().orEmpty()
+        val decoded = RafiqJson.decodeFromString<PushRegistration>(putBody)
+        assertEquals(PushMode.NTFY, decoded.mode)
+        assertEquals("https://ntfy.example/up/abc", decoded.endpoint)
+        assertEquals("p256dh-key", decoded.p256dh)
+        assertEquals("auth-key", decoded.auth)
         assertFalse(log.lastLines(50).any { it.contains("tok_secret_12345") })
     }
 

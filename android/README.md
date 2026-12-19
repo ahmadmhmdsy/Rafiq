@@ -22,8 +22,10 @@ approve or deny agent actions from the phone. The blueprint and frozen contracts
 
 ## Build and test
 
-Prerequisites: JDK 17 and an Android SDK with platform 36 and build-tools. Point `ANDROID_HOME` at
-the SDK; if the environment also sets `ANDROID_SDK_ROOT`, both must point at the same directory.
+Prerequisites: JDK 21 and an Android SDK with platform 36 and build-tools. Robolectric 4.16 runs
+SDK 36 tests only on Java 21 (the app itself still compiles for Java 17 bytecode). Point
+`ANDROID_HOME` at the SDK; if the environment also sets `ANDROID_SDK_ROOT`, both must point at
+the same directory.
 
 ```powershell
 cd android
@@ -62,7 +64,7 @@ an ids-only payload (`{"v":1,"seq":…,"kind":…,"task_id":…,"approval_id":�
 
 On Android 13+ the first push setup asks for the notification permission. Channels:
 `rafiq_approvals` (high), `rafiq_tasks` (default), `rafiq_brief` (default). Approval notifications
-carry **Approve** / **Deny** actions that call `POST /v1/approvals/{id}/decide` in the background.
+carry **Approve** / **Deny** actions that call `POST /v1/approvals/{id}/decision` in the background.
 Telegram and None modes only update the device's mode on the server; Telegram alerts come from the
 server's own bot.
 
