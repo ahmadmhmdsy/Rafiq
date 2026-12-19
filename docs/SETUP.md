@@ -123,8 +123,9 @@ agent.
 
 `rafiq serve`, `rafiq brief --now` and `rafiq doctor` load `~/.rafiq/.env` themselves. Variables
 already set in the environment win over the file; the file does not override `config.yaml` or
-`RAFIQ_*` settings. Only the names listed in an agent's `env_keys` are passed to that agent. On
-Linux/macOS `chmod 600 ~/.rafiq/.env`; on Windows your user profile ACL is usually enough.
+`RAFIQ_*` settings. An agent receives only the names listed in its `env_keys`, plus Windows basics
+(`PATH`, `SYSTEMROOT`, `HOME`, `USERPROFILE` and a few ACP essentials) and its fixed `env` values.
+On Linux/macOS `chmod 600 ~/.rafiq/.env`; on Windows your user profile ACL is usually enough.
 
 ### 6. Check everything
 
@@ -178,8 +179,10 @@ MagicDNS/HTTPS for the tailnet in the Tailscale admin console and sign in again.
 `tailscale funnel` (that publishes to the internet). `tailscale serve --bg` remembers its setting
 across reboots.
 
-`rafiq serve --allow-lan` exists only for a trusted LAN: it prints a warning because traffic is
-plain HTTP and anyone on the network can see device tokens. Not recommended.
+`rafiq serve --allow-lan` exists only for a trusted LAN. The flag only permits a non-loopback bind:
+also set `bind_host` in `config.yaml` (or `RAFIQ_BIND_HOST`) to that address, otherwise the server
+still listens on 127.0.0.1. It prints a warning because traffic is plain HTTP and anyone on the
+network can see device tokens. Not recommended.
 
 ### 8. Start the server
 
@@ -280,7 +283,8 @@ uv run python scripts/push_probe.py --new-topic
 uv run python scripts/push_probe.py --endpoint https://ntfy.sh/<topic>
 ```
 
-It should print `OK: HTTP 201`. Without `--p256dh` / `--auth` a throwaway phone key pair is made,
+It should print `OK: HTTP 201 in <N> ms` (for example `OK: HTTP 201 in 42 ms`). Without
+`--p256dh` / `--auth` a throwaway phone key pair is made,
 so the push is encrypted exactly as Rafiq sends it but the ntfy app cannot read the content — it
 shows that a message arrived, which proves the endpoint, VAPID and encryption are accepted. Pass
 the phone's UnifiedPush endpoint and keys (`--p256dh KEY --auth SECRET`) for a readable push.
@@ -321,15 +325,18 @@ server until you decide or the timeout expires.
   dsh reports none, so its turns record the duration and $0. On a Claude subscription login the
   dollar figure is what the same tokens would cost on the API, not a charge.
 - **Commands** (run from `server/`): `uv run rafiq devices list`,
-  `uv run rafiq devices revoke <device_id>`, `uv run rafiq worktree prune --done` (add `--yes` to
-  skip confirmation).
+  `uv run rafiq devices revoke <device_id>`, and `uv run rafiq worktree prune --done` (add `--yes`
+  to skip confirmation). Pruning force-removes the worktrees of done and cancelled tasks
+  (`git worktree remove --force`), so commit or save anything in them first; the task branches
+  `rafiq/<task>` are kept.
 
 ### Start Rafiq when you log in (no admin needed)
 
 `server/scripts/serve.ps1` starts `rafiq serve` hidden and appends output to
-`~/.rafiq/server.log` (or `%RAFIQ_DATA_DIR%\server.log`). It finds `uv` on `PATH` or in the
-common install folders; edit it if your `uv` is elsewhere. Check that `rafiq doctor` has no FIX and
-a manual `rafiq serve` works before scheduling it.
+`~/.rafiq/server.log` (or `%RAFIQ_DATA_DIR%\server.log`). It works under both Windows PowerShell 5.1
+(`powershell.exe`, used below) and PowerShell 7 (`pwsh.exe`), and writes the log as UTF-8. It finds
+`uv` on `PATH` or in the common install folders; edit it if your `uv` is elsewhere. Check that
+`rafiq doctor` has no FIX and a manual `rafiq serve` works before scheduling it.
 
 **Option A: Task Scheduler (recommended).**
 
@@ -370,23 +377,30 @@ which is why the GUI steps are given. `tailscale serve --bg` remembers its setti
 need its own task.
 
 To stop the server: Task Scheduler → select `Rafiq Server` → **End**, or
-`Stop-ScheduledTask -TaskName "Rafiq Server"`. Do not start a second server on port 8787 while one
-is running. If you move the checkout, update the task action and shortcut. The morning list is only
-sent while the server runs and the PC is awake at `brief_time`; adjust Windows sleep settings if the
-PC sleeps before 08:00.
+`Stop-ScheduledTask -TaskName "Rafiq Server"`. Ending the task can leave its `uv`/Python child
+running: check `Get-NetTCPConnection -LocalPort 8787 -State Listen` and, if port 8787 is still
+listening, stop the owning process (`Stop-Process -Id <OwningProcess>`). Do not start a second
+server on port 8787 while one is running. If you move the checkout, update the task action and
+shortcut. The morning list is only sent while the server runs and the PC is awake at `brief_time`;
+adjust Windows sleep settings if the PC sleeps before 08:00.
 
 ### Security and operations
 
 - Keep the server on loopback + Tailscale Serve; never use Funnel, port forwarding, or
   `--allow-lan` on an untrusted network.
-- Secrets live only in `~/.rafiq/.env` and the VAPID private key in `~/.rafiq/vapid_private.pem`.
-  Do not commit, paste, or log them; `rafiq doctor` checks names and permissions only. Known token
-  patterns are redacted from server logs, but keep `server.log` private.
+- Secrets live in `~/.rafiq/.env` and the VAPID private key in `~/.rafiq/vapid_private.pem`;
+  `rafiq.db` stores push-registration keys (endpoint, `p256dh`, `auth`) and hashes of device tokens
+  and pairing codes. Do not commit, paste, or log any of these; `rafiq doctor` checks names and
+  permissions only. Known token patterns are redacted from server logs, but keep `server.log`
+  private.
 - Approvals are enforced in code: approve maps to `allow_once`, deny to `reject_once`; the agent's
   `raw_input` never leaves the server via push or Telegram.
-- Back up `~/.rafiq/rafiq.db`, `config.yaml`, `server_id` and (separately and securely)
-  `vapid_private.pem` if you want to keep paired devices and push registrations. Never share the
-  backup; back up `.env` separately, never in git.
+- Back up with the server stopped: `~/.rafiq/rafiq.db`, `config.yaml`, `server_id`, `memory/` and
+  (separately and securely) `vapid_private.pem` if you want to keep paired devices, push
+  registrations and coordinator memory. The database uses SQLite WAL mode: if you must copy while
+  the server is running, also copy `rafiq.db-wal` and `rafiq.db-shm` (or use SQLite's `.backup`
+  command). Never share the backup (it contains device tokens and push keys); back up `.env`
+  separately, never in git.
 - Revoke a lost phone with `uv run rafiq devices revoke <device_id>`.
 - Upgrading: stop the server/task, `git pull`, `cd server; uv sync`, start again. `rafiq serve`
   applies new migrations on start; run `uv run rafiq doctor` afterwards.
@@ -558,8 +572,10 @@ notepad "$env:USERPROFILE\.rafiq\.env"
 
 يحمل `rafiq serve` و`rafiq brief --now` و`rafiq doctor` الملف `~/.rafiq/.env` بنفسها. المتغيرات
 المضبوطة مسبقًا في البيئة لها الأولوية على الملف، والملف لا يتجاوز `config.yaml` أو إعدادات
-`RAFIQ_*`. ولا يُمرَّر إلى الوكيل إلا الأسماء المذكورة في `env_keys` الخاصة به. على Linux/macOS
-استخدم `chmod 600 ~/.rafiq/.env`، وعلى Windows تكفي عادةً صلاحيات ملف المستخدم.
+`RAFIQ_*`. لا يصل إلى الوكيل إلا الأسماء المذكورة في `env_keys` الخاصة به، إضافةً إلى أساسيات
+Windows (`PATH` و`SYSTEMROOT` و`HOME` و`USERPROFILE` وبعض متطلبات ACP) وقيم `env` الثابتة
+الخاصة به. على Linux/macOS استخدم `chmod 600 ~/.rafiq/.env`، وعلى Windows تكفي عادةً صلاحيات
+ملف المستخدم.
 
 ### ٦. افحص كل شيء
 
@@ -622,8 +638,10 @@ tailscale serve status
 ثم سجّل الدخول مجددًا. لا تستخدم `tailscale funnel` لأنه ينشر الخادم على الإنترنت.
 و`tailscale serve --bg` يحفظ إعداده بعد إعادة التشغيل.
 
-أمر `rafiq serve --allow-lan` مخصّص فقط لشبكة محلية موثوقة؛ ويطبع تحذيرًا لأن الاتصال غير مشفّر
-ويمكن لمن في الشبكة رؤية رموز الأجهزة. غير موصى به.
+أمر `rafiq serve --allow-lan` مخصّص فقط لشبكة محلية موثوقة. العلم نفسه لا يغيّر عنوان الاستماع:
+اضبط أيضًا `bind_host` في `config.yaml` (أو `RAFIQ_BIND_HOST`) على ذلك العنوان، وإلا بقي الخادم
+يستمع على 127.0.0.1. ويطبع تحذيرًا لأن الاتصال غير مشفّر ويمكن لمن في الشبكة رؤية رموز الأجهزة.
+غير موصى به.
 
 ### ٨. شغّل الخادم
 
@@ -743,7 +761,7 @@ uv run python scripts/push_probe.py --endpoint https://ntfy.sh/<topic>
 
 <div dir="rtl">
 
-يجب أن يطبع `OK: HTTP 201`. من دون `--p256dh` / `--auth` يُنشأ زوج مفاتيح مؤقت للهاتف، فتُشفَّر
+يجب أن يطبع `OK: HTTP 201 in <N> ms` (مثلًا `OK: HTTP 201 in 42 ms`). من دون `--p256dh` / `--auth` يُنشأ زوج مفاتيح مؤقت للهاتف، فتُشفَّر
 الرسالة تمامًا كما يرسلها رفيق لكن تطبيق ntfy لا يستطيع قراءة المحتوى — يُظهر فقط أن رسالة وصلت،
 وهذا يثبت قبول نقطة الوصول وVAPID والتشفير. مرّر نقطة وصول الهاتف ومفاتيحه (`--p256dh KEY --auth
 SECRET`) للحصول على رسالة مقروءة. سجّل النتيجة في `docs/blueprint/route.md`، والفحص اليومي هو
@@ -787,14 +805,17 @@ TELEGRAM_ALLOWED_USER_ID=123456789
   الجارية، وdsh لا يبلّغ، لذا يسجّل دوره المدة و0 دولار. وعلى اشتراك Claude فإن قيمة الدولار هي
   تكلفة الرموز نفسها على API وليست مبلغًا يُخصم منك.
 - **أوامر مساعدة** (من مجلد `server/`): `uv run rafiq devices list`، `uv run rafiq devices revoke <device_id>`،
-  `uv run rafiq worktree prune --done` (أضف `--yes` لتخطي التأكيد).
+  و`uv run rafiq worktree prune --done` (أضف `--yes` لتخطي التأكيد). يحذف هذا الأمر مجلدات عمل
+  المهام المنتهية والملغاة بالقوة (`git worktree remove --force`)، لذا احفظ أو ثبّت أي تغييرات
+  فيها أولًا؛ تبقى فروع `rafiq/<task>`.
 
 ### تشغيل رفيق عند تسجيل الدخول (بلا صلاحيات مدير)
 
 يشغّل `server/scripts/serve.ps1` الأمر `rafiq serve` مخفيًا، ويضيف مخرجاته إلى
-`~/.rafiq/server.log` (أو `%RAFIQ_DATA_DIR%\server.log`). يجد `uv` على `PATH` أو في مجلدات
-التثبيت الشائعة؛ عدّله إن كان `uv` في مكان آخر. تأكد أن `rafiq doctor` بلا FIX وأن تشغيل
-`rafiq serve` يدويًا يعمل قبل جدولته.
+`~/.rafiq/server.log` (أو `%RAFIQ_DATA_DIR%\server.log`). يعمل السكربت مع Windows PowerShell 5.1
+(`powershell.exe` المستخدم أدناه) وPowerShell 7 (`pwsh.exe`)، ويكتب السجل بترميز UTF-8. يجد `uv`
+على `PATH` أو في مجلدات التثبيت الشائعة؛ عدّله إن كان `uv` في مكان آخر. تأكد أن `rafiq doctor`
+بلا FIX وأن تشغيل `rafiq serve` يدويًا يعمل قبل جدولته.
 
 **الخيار أ: Task Scheduler (الموصى به).**
 
@@ -842,23 +863,28 @@ start "" powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -
 أما `tailscale serve --bg` فيحفظ إعداده، فلا يحتاج مهمة خاصة به.
 
 لإيقاف الخادم: Task Scheduler → اختر `Rafiq Server` → **End**، أو
-`Stop-ScheduledTask -TaskName "Rafiq Server"`. لا تشغّل خادمًا ثانيًا على المنفذ 8787 أثناء عمل
-الأول. إن نقلت النسخة فحدّث إجراء المهمة والاختصار. لا تُرسل القائمة الصباحية إلا والخادم يعمل
-والحاسوب مستيقظ في وقت `brief_time`؛ عدّل إعدادات نوم Windows إن كان الحاسوب ينام قبل الثامنة
-صباحًا.
+`Stop-ScheduledTask -TaskName "Rafiq Server"`. قد تترك إنهاء المهمة عملية `uv`/Python التابعة لها
+تعمل: افحص `Get-NetTCPConnection -LocalPort 8787 -State Listen`، وإن كان المنفذ 8787 ما زال
+يستمع فأوقف العملية المالكة له (`Stop-Process -Id <OwningProcess>`). لا تشغّل خادمًا ثانيًا على
+المنفذ 8787 أثناء عمل الأول. إن نقلت النسخة فحدّث إجراء المهمة والاختصار. لا تُرسل القائمة
+الصباحية إلا والخادم يعمل والحاسوب مستيقظ في وقت `brief_time`؛ عدّل إعدادات نوم Windows إن كان
+الحاسوب ينام قبل الثامنة صباحًا.
 
 ### الأمان والتشغيل
 
 - أبقِ الخادم على loopback مع Tailscale Serve؛ لا تستخدم Funnel أو إعادة توجيه المنافذ أو
   `--allow-lan` على شبكة غير موثوقة.
-- الأسرار في `~/.rafiq/.env` فقط، ومفتاح VAPID الخاص في `~/.rafiq/vapid_private.pem`. لا ترفعها
-  إلى git ولا تلصقها ولا تسجّلها؛ يفحص `rafiq doctor` الأسماء والصلاحيات فقط. تُخفى أنماط الرموز
-  المعروفة في سجلات الخادم، لكن أبقِ `server.log` خاصًا.
+- الأسرار في `~/.rafiq/.env` ومفتاح VAPID الخاص في `~/.rafiq/vapid_private.pem`؛ ويحفظ
+  `rafiq.db` مفاتيح تسجيل الدفع (endpoint و`p256dh` و`auth`) وتجزئات رموز الأجهزة وأكواد
+  الاقتران. لا ترفع أيًّا منها إلى git ولا تلصقها ولا تسجّلها؛ يفحص `rafiq doctor` الأسماء
+  والصلاحيات فقط. تُخفى أنماط الرموز المعروفة في سجلات الخادم، لكن أبقِ `server.log` خاصًا.
 - الموافقات مفروضة في الكود: الموافقة تعني `allow_once` والرفض يعني `reject_once`، ولا يغادر
   `raw_input` الخادم عبر الدفع أو تيليجرام.
-- انسخ احتياطيًا `~/.rafiq/rafiq.db` و`config.yaml` و`server_id` و(بشكل منفصل وآمن)
-  `vapid_private.pem` إن أردت الاحتفاظ بالأجهزة المقترنة وتسجيلات الدفع. لا تشارك النسخة الاحتياطية،
-  وانسخ `.env` منفصلًا وبعيدًا عن git.
+- انسخ احتياطيًا والخادم متوقف: `~/.rafiq/rafiq.db` و`config.yaml` و`server_id` و`memory/`،
+  و(بشكل منفصل وآمن) `vapid_private.pem` إن أردت الاحتفاظ بالأجهزة المقترنة وتسجيلات الدفع وذاكرة
+  المنسّق. تستخدم قاعدة البيانات وضع SQLite WAL: إن اضطررت للنسخ والخادم يعمل فانسخ أيضًا
+  `rafiq.db-wal` و`rafiq.db-shm` (أو استخدم أمر `.backup` في sqlite3). لا تشارك النسخة
+  الاحتياطية (فهي تحوي رموز الأجهزة ومفاتيح الدفع)، وانسخ `.env` منفصلًا وبعيدًا عن git.
 - لإبطال هاتف مفقود: `uv run rafiq devices revoke <device_id>`.
 - للترقية: أوقف الخادم/المهمة، ثم `git pull`، ثم `cd server; uv sync`، ثم شغّل مجددًا. يطبّق
   `rafiq serve` الترحيلات الجديدة عند البدء، وبعدها شغّل `uv run rafiq doctor`.
