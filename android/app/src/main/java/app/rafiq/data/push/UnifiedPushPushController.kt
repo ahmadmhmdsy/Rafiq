@@ -105,7 +105,7 @@ class UnifiedPushPushController(
      *  - TELEGRAM / NONE: PUT the mode without an endpoint (best effort).
      */
     suspend fun bootstrap() {
-        if (sessionStore.load() == null) return
+        val session = sessionStore.load() ?: return
         val mode = try {
             settingsRepository.settings.first().pushMode
         } catch (ce: CancellationException) {
@@ -116,6 +116,20 @@ class UnifiedPushPushController(
         when (mode) {
             PushMode.NTFY -> {
                 val stored = endpointStore.load() ?: return
+                if (stored.serverId != null && stored.serverId != session.serverId) {
+                    log.info(
+                        TAG,
+                        "Stored push endpoint belongs to a previous server; re-registering for " +
+                            session.serverId,
+                    )
+                    reRegisterForCurrentServer()
+                    return
+                }
+                if (stored.serverId == null) {
+                    // Migrate an endpoint stored before server binding existed; it belongs to the
+                    // currently paired server (the old server is already gone).
+                    endpointStore.save(stored.copy(serverId = session.serverId))
+                }
                 _state.value = PushState.Registering
                 completeEndpointRegistration(stored)
             }
@@ -136,6 +150,13 @@ class UnifiedPushPushController(
     }
 
     private suspend fun registerWithoutPush(mode: PushMode) {
+        safeUnregister()
+        endpointStore.clear()
+        _state.value = PushState.Off
+        registerModeOnServer(mode)
+    }
+
+    private suspend fun safeUnregister() {
         try {
             gateway.unregister(appContext, INSTANCE_DEFAULT)
         } catch (ce: CancellationException) {
@@ -143,15 +164,18 @@ class UnifiedPushPushController(
         } catch (t: Throwable) {
             log.warn(TAG, "UnifiedPush unregister failed: " + (t.message ?: t::class.simpleName))
         }
-        endpointStore.clear()
-        _state.value = PushState.Off
-        registerModeOnServer(mode)
     }
 
     private suspend fun registerNtfy() {
         _state.value = PushState.Registering
-        if (sessionStore.load() == null) {
-            throw PushSetupException(REASON_NOT_PAIRED)
+        val session = sessionStore.load()
+            ?: throw PushSetupException(REASON_NOT_PAIRED)
+        // A stored endpoint belongs to the VAPID key of the server that created it. If the app
+        // was paired to a different server, drop it before asking the distributor for a fresh one.
+        val stored = endpointStore.load()
+        if (stored != null && stored.serverId != null && stored.serverId != session.serverId) {
+            safeUnregister()
+            endpointStore.clear()
         }
         val vapid = try {
             agentApi.pushConfig()
@@ -198,6 +222,31 @@ class UnifiedPushPushController(
         agentApi.registerPush(PushRegistration(mode = mode))
     }
 
+    /** Clears the local distributor registration when the server is forgotten. */
+    override suspend fun forgetServer() {
+        safeUnregister()
+        endpointStore.clear()
+        _state.value = PushState.Off
+        log.info(TAG, "Cleared push registration for forgotten server")
+    }
+
+    private suspend fun reRegisterForCurrentServer() {
+        safeUnregister()
+        endpointStore.clear()
+        _state.value = PushState.Registering
+        try {
+            registerNtfy()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            log.warn(
+                TAG,
+                "Push re-registration after server change failed: " + (t.message ?: t::class.simpleName),
+            )
+            _state.value = PushState.Failed(reasonFor(t))
+        }
+    }
+
     override fun onEndpoint(endpoint: PushEndpoint) {
         scope.launch {
             val currentMode = currentMode()
@@ -205,10 +254,16 @@ class UnifiedPushPushController(
                 log.info(TAG, "Ignoring UnifiedPush endpoint while mode is " + currentMode)
                 return@launch
             }
+            val session = sessionStore.load()
+            if (session == null) {
+                log.info(TAG, "Ignoring UnifiedPush endpoint without a paired session")
+                return@launch
+            }
             val stored = StoredPushEndpoint(
                 endpoint = endpoint.url,
                 p256dh = endpoint.pubKeySet?.pubKey,
                 auth = endpoint.pubKeySet?.auth,
+                serverId = session.serverId,
             )
             endpointStore.save(stored)
             if (_state.value == PushState.Registering) {
@@ -223,14 +278,26 @@ class UnifiedPushPushController(
     }
 
     private suspend fun completeEndpointRegistration(stored: StoredPushEndpoint) {
+        val session = sessionStore.load()
+        if (session != null && stored.serverId != null && stored.serverId != session.serverId) {
+            // A re-pair raced the endpoint callback: never send the old server's endpoint to the
+            // new server; the session observer's bootstrap will re-register a fresh endpoint.
+            log.info(TAG, "Skipping registration of an endpoint bound to another server")
+            return
+        }
         try {
-            if (sessionStore.load() != null) {
+            if (session != null) {
+                val bound = if (stored.serverId == null) {
+                    stored.copy(serverId = session.serverId).also { endpointStore.save(it) }
+                } else {
+                    stored
+                }
                 agentApi.registerPush(
                     PushRegistration(
                         mode = PushMode.NTFY,
-                        endpoint = stored.endpoint,
-                        p256dh = stored.p256dh,
-                        auth = stored.auth,
+                        endpoint = bound.endpoint,
+                        p256dh = bound.p256dh,
+                        auth = bound.auth,
                     ),
                 )
             }

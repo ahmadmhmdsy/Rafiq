@@ -119,6 +119,12 @@ class RafiqNotifier(
                     val task = taskFrom(event) ?: continue
                     if (task.state !in NOTIFY_TASK_STATES) continue
                     if (task.id in pendingApprovalTaskIds) continue
+                    // Mirrors server notify.wants(): a needs_you task waiting on an approval is
+                    // covered by approval.requested even when the two events arrive in separate
+                    // batches (WebSocket applies one event per batch, unlike push catch-up).
+                    if (task.state == TaskState.NEEDS_YOU && task.needsYouReason == APPROVAL_REASON) {
+                        continue
+                    }
                     val notificationId = eventNotificationId(event.seq)
                     postTaskUpdate(task, notificationId)
                     posted.add(notificationId)
@@ -129,6 +135,13 @@ class RafiqNotifier(
                     if (brief.isBlank()) continue
                     val notificationId = eventNotificationId(event.seq)
                     postBrief(brief, notificationId)
+                    posted.add(notificationId)
+                }
+
+                EventKinds.SERVER_NOTICE -> {
+                    val text = serverNoticeFrom(event) ?: continue
+                    val notificationId = eventNotificationId(event.seq)
+                    postServerNotice(text, notificationId)
                     posted.add(notificationId)
                 }
             }
@@ -225,6 +238,16 @@ class RafiqNotifier(
             .setContentText(briefSummary(brief))
             .setStyle(NotificationCompat.BigTextStyle().bigText(brief))
             .setContentIntent(openAppPendingIntent(DESTINATION_CHAT, notificationId))
+            .build()
+        notify(notificationId, notification)
+    }
+
+    private fun postServerNotice(text: String, notificationId: Int) {
+        val notification = baseBuilder(CHANNEL_TASKS)
+            .setContentTitle(appContext.getString(R.string.app_name))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openAppPendingIntent(DESTINATION_TASKS, notificationId))
             .build()
         notify(notificationId, notification)
     }
@@ -334,6 +357,9 @@ class RafiqNotifier(
         )
     }
 
+    private fun serverNoticeFrom(event: Event): String? =
+        event.data.string("text") ?: event.data.string("message") ?: event.data.string("summary")
+
     private fun briefFrom(event: Event): String? {
         // contracts.md section 3: brief.posted is {message: ChatMessage}. Keep the old AI Studio
         // "brief" wrapper and flat fields as fallbacks.
@@ -383,6 +409,7 @@ class RafiqNotifier(
             TaskState.BLOCKED,
             TaskState.FAILED,
         )
+        private const val APPROVAL_REASON = "approval"
 
         fun decisionKey(decision: Decision): String =
             if (decision == Decision.APPROVE) "approve" else "deny"

@@ -298,7 +298,25 @@ class UnifiedPushControllerTest {
         assertEquals("p256dh-key", endpointStore.load()?.p256dh)
         assertEquals("auth-key", endpointStore.load()?.auth)
         assertEquals(PushState.Active(PushMode.NTFY, endpointUrl), controller.state.value)
-        assertEquals(listOf(StoredPushEndpoint(endpointUrl, "p256dh-key", "auth-key")), enqueued)
+        assertEquals("srv_1", endpointStore.load()?.serverId)
+        assertEquals(
+            listOf(StoredPushEndpoint(endpointUrl, "p256dh-key", "auth-key", "srv_1")),
+            enqueued,
+        )
+    }
+
+    @Test
+    fun `endpoint callback without a paired session is ignored`() = runBlocking {
+        settings.setPushMode(PushMode.NTFY)
+        sessions.clear()
+        val controller = controller()
+
+        controller.onEndpoint(endpoint)
+
+        assertTrue(api.registrations.isEmpty())
+        assertTrue(enqueued.isEmpty())
+        assertNull(endpointStore.load())
+        assertEquals(PushState.Off, controller.state.value)
     }
 
     @Test
@@ -355,6 +373,33 @@ class UnifiedPushControllerTest {
         assertEquals(PushState.Off, controller.state.value)
     }
 
+    @Test
+    fun `forgetServer clears local push registration and endpoint`() = runBlocking {
+        settings.setPushMode(PushMode.NTFY)
+        endpointStore.save(StoredPushEndpoint(endpointUrl, "p256dh-key", "auth-key", "srv_1"))
+        val controller = controller()
+
+        controller.forgetServer()
+
+        assertEquals(listOf(INSTANCE_DEFAULT), gateway.unregistered)
+        assertNull(endpointStore.load())
+        assertTrue(api.registrations.isEmpty())
+        assertEquals(PushState.Off, controller.state.value)
+    }
+
+    @Test
+    fun `forgetServer still clears local state when distributor unregister fails`() = runBlocking {
+        settings.setPushMode(PushMode.NTFY)
+        gateway.unregisterError = IllegalStateException("distributor gone")
+        endpointStore.save(StoredPushEndpoint(endpointUrl, "p256dh-key", "auth-key", "srv_1"))
+        val controller = controller()
+
+        controller.forgetServer()
+
+        assertNull(endpointStore.load())
+        assertEquals(PushState.Off, controller.state.value)
+    }
+
     // --- bootstrap ---
 
     @Test
@@ -371,6 +416,26 @@ class UnifiedPushControllerTest {
         assertEquals(endpointUrl, registration.endpoint)
         assertEquals("p256dh", registration.p256dh)
         assertEquals("auth", registration.auth)
+        assertEquals(PushState.Active(PushMode.NTFY, endpointUrl), controller.state.value)
+    }
+
+    @Test
+    fun `bootstrap re-registers a fresh endpoint when stored one belongs to a previous server`() = runBlocking {
+        endpointStore.save(StoredPushEndpoint(endpointUrl, "old-p256dh", "old-auth", "srv_old"))
+        settings.setPushMode(PushMode.NTFY)
+        val controller = controller()
+        gateway.onRegister = { controller.onEndpoint(endpoint) }
+
+        controller.bootstrap()
+
+        assertEquals(listOf(INSTANCE_DEFAULT), gateway.unregistered)
+        assertEquals(1, api.registrations.size)
+        val registration = api.registrations.single()
+        assertEquals(PushMode.NTFY, registration.mode)
+        assertEquals(endpointUrl, registration.endpoint)
+        assertEquals("p256dh-key", registration.p256dh)
+        assertEquals("auth-key", registration.auth)
+        assertEquals("srv_1", endpointStore.load()?.serverId)
         assertEquals(PushState.Active(PushMode.NTFY, endpointUrl), controller.state.value)
     }
 

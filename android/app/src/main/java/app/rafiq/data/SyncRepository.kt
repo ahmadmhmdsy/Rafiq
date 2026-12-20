@@ -29,6 +29,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -40,6 +41,15 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
+
+/** A global server notice (push endpoint gone, runner warning, ...) surfaced in the app. */
+data class ServerNotice(
+    val seq: Long,
+    val id: String,
+    val level: String,
+    val text: String,
+    val ts: String,
+)
 
 class SyncRepository(
     private val database: RafiqDatabase,
@@ -63,6 +73,18 @@ class SyncRepository(
     private val _streamingDeltas = MutableStateFlow<Map<String, String>>(emptyMap())
     val streamingDeltas: StateFlow<Map<String, String>> = _streamingDeltas.asStateFlow()
 
+    private val _serverNotices = MutableStateFlow<List<ServerNotice>>(emptyList())
+    val serverNotices: StateFlow<List<ServerNotice>> = _serverNotices.asStateFlow()
+
+    /** Removes [ServerNotice]s up to and including [seq] once the UI has shown them. */
+    suspend fun dismissServerNotice(seq: Long) {
+        withContext(ioDispatcher) {
+            applyMutex.withLock {
+                _serverNotices.update { notices -> notices.filterNot { it.seq <= seq } }
+            }
+        }
+    }
+
     suspend fun apply(events: List<Event>) {
         if (events.isEmpty()) return
         withContext(ioDispatcher) {
@@ -85,6 +107,8 @@ class SyncRepository(
                 if (sortedBatch.isEmpty()) return@withLock
 
                 val nextDeltas = _streamingDeltas.value.toMutableMap()
+                val nextNotices = _serverNotices.value.toMutableList()
+                val noticeCountBefore = nextNotices.size
 
                 database.withTransaction {
                     eventDao.insertAll(sortedBatch.map { it.toEntity() })
@@ -111,6 +135,21 @@ class SyncRepository(
                                 applyBriefPostedEvent(event)
                             }
 
+                            EventKinds.SERVER_NOTICE -> {
+                                val text = event.data.string("text")?.trim()
+                                if (!text.isNullOrEmpty()) {
+                                    nextNotices.add(
+                                        ServerNotice(
+                                            seq = event.seq,
+                                            id = event.id,
+                                            level = event.data.string("level") ?: "info",
+                                            text = text,
+                                            ts = event.ts,
+                                        ),
+                                    )
+                                }
+                            }
+
                             else -> {
                                 // Stored in EventEntity; otherwise ignored.
                             }
@@ -121,6 +160,12 @@ class SyncRepository(
                 }
 
                 _streamingDeltas.value = nextDeltas.toMap()
+                if (nextNotices.size > noticeCountBefore) {
+                    while (nextNotices.size > MAX_SERVER_NOTICES) {
+                        nextNotices.removeAt(0)
+                    }
+                    _serverNotices.value = nextNotices.sortedBy { it.seq }
+                }
                 val newLastSeq = sortedBatch.last().seq
                 settingsRepository.setLastSeq(newLastSeq)
                 log.info(
@@ -189,9 +234,21 @@ class SyncRepository(
             applyMutex.withLock {
                 database.withTransaction {
                     val pendingIds = chatMessageDao.getPendingIds().toSet()
+                    val briefIds = chatMessageDao.getByIds(messages.map { it.id })
+                        .filter { it.role == ROLE_BRIEF }
+                        .mapTo(mutableSetOf()) { it.id }
                     val filtered = messages
                         .filter { it.id !in pendingIds }
-                        .map { it.toEntity(pending = false) }
+                        .map { message ->
+                            val entity = message.toEntity(pending = false)
+                            // The server stores the morning brief as a normal assistant message;
+                            // chat history reloads must not downgrade the local brief card.
+                            if (entity.id in briefIds && entity.role == "assistant") {
+                                entity.copy(role = ROLE_BRIEF)
+                            } else {
+                                entity
+                            }
+                        }
                     if (filtered.isNotEmpty()) {
                         chatMessageDao.upsertAll(filtered)
                     }
@@ -211,6 +268,7 @@ class SyncRepository(
                     eventDao.clear()
                 }
                 _streamingDeltas.value = emptyMap()
+                _serverNotices.value = emptyList()
                 settingsRepository.setLastSeq(0L)
                 log.info(TAG, "Cleared Room cache and reset lastSeq=0")
             }
@@ -218,48 +276,28 @@ class SyncRepository(
     }
 
     suspend fun refresh() {
-        withContext(ioDispatcher) {
-            refreshMutex.withLock {
-                streamJob?.cancel()
-
-                var since = settingsRepository.getLastSeq()
-                log.info(TAG, "Starting sync refresh from lastSeq=$since")
-                try {
-                    while (true) {
-                        val batch = agentApi.eventsSince(since)
-                        if (batch.isEmpty()) break
-                        apply(batch)
-                        val updatedSeq = settingsRepository.getLastSeq()
-                        if (updatedSeq <= since || batch.size < DEFAULT_EVENTS_PAGE_SIZE) break
-                        since = updatedSeq
-                    }
-                } catch (e: ApiException) {
-                    if (e.httpStatus == 401 || e.code == "unauthorized") {
-                        log.warn(TAG, "Sync refresh unauthorized (401)")
-                        eventStream.start(since)
-                    }
-                    throw e
-                }
-
-                val resumeFrom = settingsRepository.getLastSeq()
-                streamJob = streamScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    eventStream.events.collect { event ->
-                        apply(listOf(event))
-                    }
-                }
-                eventStream.start(resumeFrom)
-                log.info(TAG, "Subscribed to EventStream at seq=$resumeFrom")
-            }
-        }
+        syncEventsAndStartStream(foreground = false)
     }
 
     suspend fun refreshOrStartStream() {
+        syncEventsAndStartStream(foreground = true)
+    }
+
+    /**
+     * Pulls the eventsSince backlog, then subscribes to the live stream. The live collector is
+     * always restored, even when the pull fails (and in foreground mode the error is swallowed),
+     * so one transient I/O failure cannot silently stop live updates. [refresh] still rethrows the
+     * failure so pull-to-refresh can show it.
+     */
+    private suspend fun syncEventsAndStartStream(foreground: Boolean) {
         withContext(ioDispatcher) {
             refreshMutex.withLock {
                 streamJob?.cancel()
 
                 var since = settingsRepository.getLastSeq()
-                log.info(TAG, "Starting foreground sync from lastSeq=$since")
+                val startLabel = if (foreground) "Starting foreground sync" else "Starting sync refresh"
+                log.info(TAG, startLabel + " from lastSeq=" + since)
+                var failure: Throwable? = null
                 try {
                     while (true) {
                         val batch = agentApi.eventsSince(since)
@@ -272,16 +310,25 @@ class SyncRepository(
                 } catch (c: CancellationException) {
                     throw c
                 } catch (e: ApiException) {
+                    failure = e
                     if (e.httpStatus == 401 || e.code == "unauthorized") {
-                        log.warn(TAG, "Foreground sync unauthorized (401)")
-                        eventStream.start(since)
-                        throw e
+                        log.warn(
+                            TAG,
+                            if (foreground) "Foreground sync unauthorized (401)" else "Sync refresh unauthorized (401)",
+                        )
+                    } else {
+                        log.warn(
+                            TAG,
+                            (if (foreground) "Foreground" else "Sync refresh") +
+                                " eventsSince failed (" + e.code + "); starting stream",
+                        )
                     }
-                    log.warn(TAG, "Foreground eventsSince failed (${e.code}); starting stream")
                 } catch (t: Throwable) {
+                    failure = t
                     log.warn(
                         TAG,
-                        "Foreground eventsSince unreachable (${t::class.simpleName}); starting stream",
+                        (if (foreground) "Foreground" else "Sync refresh") +
+                            " eventsSince unreachable (" + t::class.simpleName + "); starting stream",
                     )
                 }
 
@@ -292,7 +339,8 @@ class SyncRepository(
                     }
                 }
                 eventStream.start(resumeFrom)
-                log.info(TAG, "Subscribed to EventStream at seq=$resumeFrom")
+                log.info(TAG, "Subscribed to EventStream at seq=" + resumeFrom)
+                if (failure != null) throw failure
             }
         }
     }
@@ -479,6 +527,7 @@ class SyncRepository(
     companion object {
         private const val TAG = "SyncRepository"
         private const val DEFAULT_EVENTS_PAGE_SIZE = 500
+        private const val MAX_SERVER_NOTICES = 20
         const val ROLE_BRIEF = "brief"
     }
 }

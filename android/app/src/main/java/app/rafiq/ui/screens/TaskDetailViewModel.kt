@@ -8,6 +8,7 @@ import app.rafiq.core.contracts.Approval
 import app.rafiq.core.contracts.ApprovalState
 import app.rafiq.core.contracts.ArtifactKind
 import app.rafiq.core.contracts.Decision
+import app.rafiq.core.contracts.Event
 import app.rafiq.core.contracts.Task
 import app.rafiq.core.contracts.TaskArtifact
 import app.rafiq.data.SyncRepository
@@ -19,6 +20,7 @@ import app.rafiq.domain.SettingsRepository
 import app.rafiq.ui.components.ApprovalDecisionCoordinator
 import app.rafiq.ui.components.ApprovalOutcome
 import app.rafiq.ui.components.DeviceAuthResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -119,6 +121,7 @@ class TaskDetailViewModel(
     private val controls = MutableStateFlow(TaskDetailControls())
     private val pendingReplies = MutableStateFlow<List<PendingReplyEntry>>(emptyList())
     private val artifactsState = MutableStateFlow(ArtifactsFetchState())
+    private val backfilledEvents = MutableStateFlow<List<Event>>(emptyList())
     private val decisionCoordinator = ApprovalDecisionCoordinator(
         agentApi = agentApi,
         syncRepository = syncRepository,
@@ -137,9 +140,17 @@ class TaskDetailViewModel(
 
     private val mappedTimeline = combine(
         taskEventsRepository.observeEvents(taskId),
+        backfilledEvents,
         approvalsRepository.observeForTask(taskId),
         pendingReplies,
-    ) { events, taskApprovals, pending ->
+    ) { storedEvents, remoteEvents, taskApprovals, pending ->
+        // Room keeps only the newest events globally; the server still has everything for this
+        // task, so merge its /events answer with the local rows by seq.
+        val events = if (remoteEvents.isEmpty()) {
+            storedEvents
+        } else {
+            (storedEvents + remoteEvents).distinctBy { it.seq }.sortedBy { it.seq }
+        }
         val maxSeq = events.maxOfOrNull { it.seq } ?: 0L
         latestTaskEventSeq = maxSeq
 
@@ -232,6 +243,18 @@ class TaskDetailViewModel(
 
     init {
         refreshArtifacts(force = false)
+        viewModelScope.launch {
+            try {
+                val remote = agentApi.taskEvents(taskId, since = 0)
+                if (remote.isNotEmpty()) {
+                    backfilledEvents.value = remote
+                }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                // Offline or an older server: the Room cache remains the source of truth.
+            }
+        }
     }
 
     fun currentNow(): Instant = nowProvider()

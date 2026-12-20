@@ -131,7 +131,7 @@ class AppContainer(context: Context) {
     val pairingScanner: PairingScanner = CameraPairingScanner(appContext)
     val pairingLinkParser: PairingLinkParser = PairingLinkParser()
 
-    val pushCatchUp: PushCatchUp by lazy { PushCatchUp(httpAgentApi, rafiqNotifier, rafiqLog) }
+    val pushCatchUp: PushCatchUp by lazy { PushCatchUp(httpAgentApi, rafiqNotifier, rafiqLog, syncRepository) }
 
     val approvalActionHandler: ApprovalActionHandler by lazy {
         ApprovalActionHandler(

@@ -321,6 +321,40 @@ class PushNotificationsTest {
         assertNull(shadowOf(notificationManager).getNotification(RafiqNotifier.eventNotificationId(44)))
     }
 
+    @Test
+    fun `needs you task waiting on approval does not duplicate approval notification across batches`() {
+        val approvalPosted = notifier.notifyForEvents(
+            listOf(
+                event(60, EventKinds.APPROVAL_REQUESTED, approvalData("apr_60", "tsk_60"), "tsk_60"),
+            ),
+        )
+        assertEquals(listOf(RafiqNotifier.approvalNotificationId("apr_60")), approvalPosted)
+
+        val approvalTask = Task(
+            id = "tsk_60",
+            title = "Approve me",
+            state = TaskState.NEEDS_YOU,
+            agent = "claude-code",
+            createdAt = "2026-12-19T09:00:00Z",
+            updatedAt = "2026-12-19T09:30:00Z",
+            needsYouReason = "approval",
+        )
+        // WebSocket batches apply one event at a time, so needs_you+approval arrives after the
+        // approval notification without the pendingApprovalTaskIds hint.
+        assertTrue(
+            notifier.notifyForEvents(
+                listOf(event(61, EventKinds.TASK_UPDATED, taskData(approvalTask), approvalTask.id)),
+            ).isEmpty(),
+        )
+        assertNull(shadowOf(notificationManager).getNotification(RafiqNotifier.eventNotificationId(61)))
+
+        val otherTask = approvalTask.copy(id = "tsk_62", needsYouReason = "input needed")
+        val otherPosted = notifier.notifyForEvents(
+            listOf(event(63, EventKinds.TASK_UPDATED, taskData(otherTask), otherTask.id)),
+        )
+        assertEquals(listOf(RafiqNotifier.eventNotificationId(63)), otherPosted)
+    }
+
     // --- brief.posted ---
 
     @Test
@@ -360,6 +394,40 @@ class PushNotificationsTest {
                     ),
                 ),
             ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun `server notice posts notification on tasks channel and opens tasks`() {
+        val posted = notifier.notifyForEvents(
+            listOf(
+                event(
+                    70,
+                    EventKinds.SERVER_NOTICE,
+                    buildJsonObject {
+                        put("level", "warn")
+                        put("text", "Push for Pixel 9 stopped working.")
+                    },
+                ),
+            ),
+        )
+        val id = RafiqNotifier.eventNotificationId(70)
+        assertEquals(listOf(id), posted)
+        val notification = shadowOf(notificationManager).getNotification(id)
+        assertNotNull(notification)
+        assertEquals(RafiqNotifier.CHANNEL_TASKS, notification.channelId)
+        assertEquals("Rafiq", notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals(
+            "Push for Pixel 9 stopped working.",
+            notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+        assertTrue(
+            allTexts(notification).contains("Push for Pixel 9 stopped working."),
+        )
+        val openIntent = shadowOf(notification.contentIntent).savedIntent
+        assertEquals(
+            RafiqNotifier.DESTINATION_TASKS,
+            openIntent.getStringExtra(RafiqNotifier.EXTRA_OPEN_DESTINATION),
         )
     }
 
@@ -560,6 +628,7 @@ class PushNotificationsTest {
             endpoint = "https://ntfy.example/up/abc",
             p256dh = "p256dh-key",
             auth = "auth-key",
+            serverId = "srv_1",
         )
         endpointStore.save(stored)
         assertEquals(stored, endpointStore.load())

@@ -196,9 +196,12 @@ class PairingViewModel(
                 )
 
                 // The one-time code is consumed and the session is saved: pairing has succeeded.
-                // A failed first events fetch must not send the user back to re-pair; the
-                // foreground sync catches up as soon as the server is reachable.
+                // Re-pairing can target a different server or issue a new device token, so never
+                // reuse the previous server's cached tasks/events/lastSeq. A failed first events
+                // fetch must not send the user back to re-pair; the foreground sync catches up
+                // as soon as the server is reachable.
                 try {
+                    syncRepository.clearCacheForReset()
                     syncRepository.refresh()
                 } catch (c: CancellationException) {
                     throw c

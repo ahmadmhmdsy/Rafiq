@@ -3,6 +3,7 @@ package app.rafiq
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -591,6 +592,59 @@ class TaskDetailScreenTest {
         // View changes triggers diff navigation
         composeTestRule.onNodeWithTag("task_detail_view_changes_button").performClick()
         assertEquals("task_2", openedDiffTaskId)
+    }
+
+    @Test
+    fun `task detail backfills history events missing from the trimmed room cache`() = runTest {
+        syncRepository.refresh()
+        val recovered = Event(
+            seq = 50L,
+            id = "evt_recovered",
+            ts = "2026-12-19T08:00:00Z",
+            kind = EventKinds.TASK_OUTPUT,
+            taskId = "task_1",
+            data = buildJsonObject {
+                put("parts", buildJsonArray {
+                    add(buildJsonObject {
+                        put("type", "text")
+                        put("text", "Recovered from history")
+                    })
+                })
+            },
+        )
+        val backfillApi = object : app.rafiq.core.contracts.AgentApi by api {
+            override suspend fun taskEvents(id: String, since: Long): List<Event> =
+                if (id == "task_1") listOf(recovered) else emptyList()
+        }
+        val vm = TaskDetailViewModel(
+            taskId = "task_1",
+            tasksRepository = TasksRepository(database.taskDao()),
+            taskEventsRepository = TaskEventsRepository(database.eventDao(), Dispatchers.Unconfined),
+            approvalsRepository = ApprovalsRepository(database.approvalDao()),
+            agentApi = backfillApi,
+            syncRepository = syncRepository,
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+
+        composeTestRule.setContent {
+            RafiqTheme {
+                TaskDetailScreen(
+                    viewModel = vm,
+                    onBack = {},
+                    onOpenDiff = {},
+                    onOpenApprovals = {},
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            vm.uiState.value.timeline.any {
+                it is TimelineItem.OutputMessage && it.markdown.contains("Recovered from history")
+            }
+        }
+        composeTestRule.onNodeWithTag("task_detail_timeline")
+            .performScrollToNode(hasText("Recovered from history"))
+        composeTestRule.onNodeWithText("Recovered from history").assertIsDisplayed()
     }
 
     @Test

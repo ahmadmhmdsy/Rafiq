@@ -287,6 +287,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             localState.update { it.copy(isForgetting = true) }
             try {
+                pushController?.forgetServer()
                 syncRepository.clearCacheForReset()
                 sessionMonitor.clear()
                 aiProviderStore?.clear()

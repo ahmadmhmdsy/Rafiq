@@ -2,17 +2,29 @@ package app.rafiq
 
 import android.app.NotificationManager
 import android.content.Context
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.Event
 import app.rafiq.core.contracts.EventKinds
+import app.rafiq.core.contracts.PushMode
 import app.rafiq.core.contracts.PushPayload
 import app.rafiq.data.RafiqLog
+import app.rafiq.data.SyncRepository
 import app.rafiq.data.fake.FakeAgentApi
 import app.rafiq.data.fake.FakeBackendState
+import app.rafiq.data.fake.FakeEventStream
+import app.rafiq.data.local.RafiqDatabase
 import app.rafiq.data.push.PushCatchUp
 import app.rafiq.data.push.RafiqNotifier
+import app.rafiq.domain.AppLanguage
+import app.rafiq.domain.AppSettings
+import app.rafiq.domain.SettingsRepository
+import app.rafiq.domain.ThemePreset
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -105,6 +117,64 @@ class PushCatchUpTest {
         assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
     }
 
+    @Test
+    fun `handle with sync repository resumes from persisted seq, pages to the push seq and skips when caught up`() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(context, RafiqDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val settings = InMemorySettings(initialLastSeq = 10L)
+        val syncRepository = SyncRepository(
+            database = database,
+            settingsRepository = settings,
+            agentApi = api,
+            eventStream = FakeEventStream(FakeBackendState(), Dispatchers.Unconfined, RafiqLog()),
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        try {
+            api.events = (11L..120L).map { seq ->
+                if (seq == 120L) {
+                    taskUpdatedEvent(seq, "tsk_120", "needs_you")
+                } else {
+                    Event(
+                        seq = seq,
+                        id = "evt_$seq",
+                        ts = "2026-12-19T10:00:02Z",
+                        kind = "custom.noop",
+                        taskId = "tsk_$seq",
+                        data = buildJsonObject { put("n", seq) },
+                    )
+                }
+            }
+            val catchUp = PushCatchUp(api, notifier, RafiqLog(), syncRepository)
+
+            val posted = catchUp.handle(
+                PushPayload(v = 1, seq = 120, kind = EventKinds.TASK_UPDATED, taskId = "tsk_120"),
+            )
+
+            assertEquals(
+                listOf(10L to 50, 60L to 50, 110L to 50),
+                api.eventsSinceCalls,
+            )
+            assertEquals(listOf(RafiqNotifier.eventNotificationId(120L)), posted)
+            assertNotNull(
+                shadowOf(notificationManager).getNotification(RafiqNotifier.eventNotificationId(120L)),
+            )
+            assertEquals(120L, settings.getLastSeq())
+            assertEquals(110, database.eventDao().count())
+
+            // A duplicate wake-up after the catch-up was applied must not fetch or notify again.
+            api.events = listOf(approvalRequestedEvent(121, "apr_121", "tsk_121"))
+            val second = catchUp.handle(
+                PushPayload(v = 1, seq = 120, kind = EventKinds.TASK_UPDATED, taskId = "tsk_120"),
+            )
+            assertTrue(second.isEmpty())
+            assertEquals(3, api.eventsSinceCalls.size)
+        } finally {
+            syncRepository.stop()
+            database.close()
+        }
+    }
+
     private fun approvalRequestedEvent(seq: Long, approvalId: String, taskId: String): Event = Event(
         seq = seq,
         id = "evt_$seq",
@@ -150,7 +220,38 @@ class PushCatchUpTest {
 
         override suspend fun eventsSince(seq: Long, limit: Int): List<Event> {
             eventsSinceCalls.add(seq to limit)
-            return events
+            return events.filter { it.seq > seq }.sortedBy { it.seq }.take(limit)
+        }
+    }
+
+    private class InMemorySettings(initialLastSeq: Long = 0L) : SettingsRepository {
+        private val state = MutableStateFlow(AppSettings(lastSeq = initialLastSeq))
+        override val settings: Flow<AppSettings> = state.asStateFlow()
+
+        override suspend fun getLastSeq(): Long = state.value.lastSeq
+
+        override suspend fun setLastSeq(seq: Long) {
+            state.value = state.value.copy(lastSeq = seq)
+        }
+
+        override suspend fun setThemePreset(preset: ThemePreset) {
+            state.value = state.value.copy(themePreset = preset)
+        }
+
+        override suspend fun syncLanguageFromSystem(language: AppLanguage) {
+            state.value = state.value.copy(language = language)
+        }
+
+        override suspend fun setPushMode(mode: PushMode) {
+            state.value = state.value.copy(pushMode = mode)
+        }
+
+        override suspend fun setUseFakeServer(enabled: Boolean) {
+            state.value = state.value.copy(useFakeServer = enabled)
+        }
+
+        override suspend fun setConfirmBeforeApprove(confirm: Boolean) {
+            state.value = state.value.copy(confirmBeforeApprove = confirm)
         }
     }
 }

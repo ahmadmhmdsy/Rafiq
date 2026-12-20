@@ -30,7 +30,14 @@ class PushRegisterWorker(
         val endpoint = inputData.getString(KEY_ENDPOINT) ?: return Result.success()
         val app = applicationContext as? RafiqApplication ?: return Result.success()
         val container = app.container
-        if (container.sessionStore.load() == null) return Result.success()
+        val session = container.sessionStore.load() ?: return Result.success()
+        // The endpoint may be bound to the VAPID key of a server this device has since left
+        // (re-pair/forget). Never PUT a stale endpoint to the current server.
+        val stored = container.pushEndpointStore.load()
+        if (stored == null || stored.endpoint != endpoint || stored.serverId != session.serverId) {
+            container.rafiqLog.info(TAG, "Skipping stale push endpoint registration")
+            return Result.success()
+        }
         val registration = PushRegistration(
             mode = PushMode.NTFY,
             endpoint = endpoint,

@@ -3,6 +3,7 @@ package app.rafiq
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.Approval
 import app.rafiq.core.contracts.ApprovalKind
 import app.rafiq.core.contracts.ApprovalState
@@ -28,11 +29,15 @@ import app.rafiq.domain.AppLanguage
 import app.rafiq.domain.AppSettings
 import app.rafiq.domain.SettingsRepository
 import app.rafiq.domain.ThemePreset
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
@@ -404,6 +409,110 @@ class SyncRepositoryTest {
         assertEquals(0, approvalsRepository.observePending().first().size)
         val task = tasksRepository.observeTask(pending.taskId).first()!!
         assertEquals(TaskState.WORKING, task.state)
+    }
+
+    @Test
+    fun `chat history reload preserves the local brief role`() = runTest {
+        val brief = ChatMessage(
+            id = "msg_brief_role",
+            role = "assistant",
+            text = "Good morning.",
+            createdAt = "2026-12-19T05:00:00Z",
+        )
+        syncRepository.apply(
+            listOf(
+                Event(
+                    seq = 1L,
+                    id = "evt_brief_role",
+                    ts = "2026-12-19T05:00:00Z",
+                    kind = EventKinds.BRIEF_POSTED,
+                    taskId = null,
+                    data = buildJsonObject { put("message", RafiqJson.encodeToJsonElement(brief)) },
+                ),
+            ),
+        )
+        assertEquals(ChatRepository.ROLE_BRIEF, chatRepository.observeMessages().first().single().message.role)
+
+        // The server stores the brief as an ordinary assistant chat message; a history reload
+        // must not turn the brief card into a normal assistant bubble.
+        syncRepository.upsertChatMessages(
+            listOf(
+                brief.copy(role = "assistant"),
+                ChatMessage(
+                    id = "msg_normal",
+                    role = "assistant",
+                    text = "Hello",
+                    createdAt = "2026-12-19T05:01:00Z",
+                ),
+            ),
+        )
+
+        val stored = chatRepository.observeMessages().first().associateBy { it.message.id }
+        assertEquals(ChatRepository.ROLE_BRIEF, stored.getValue("msg_brief_role").message.role)
+        assertEquals("assistant", stored.getValue("msg_normal").message.role)
+    }
+
+    @Test
+    fun `server notice is exposed until dismissed`() = runTest {
+        syncRepository.apply(
+            listOf(
+                Event(
+                    seq = 10L,
+                    id = "evt_notice",
+                    ts = "2026-12-19T06:00:00Z",
+                    kind = EventKinds.SERVER_NOTICE,
+                    taskId = null,
+                    data = buildJsonObject {
+                        put("level", "warn")
+                        put("text", "Push for Pixel 9 stopped working.")
+                    },
+                ),
+            ),
+        )
+
+        val notice = syncRepository.serverNotices.value.single()
+        assertEquals(10L, notice.seq)
+        assertEquals("warn", notice.level)
+        assertEquals("Push for Pixel 9 stopped working.", notice.text)
+
+        syncRepository.dismissServerNotice(10L)
+        assertTrue(syncRepository.serverNotices.value.isEmpty())
+    }
+
+    @Test
+    fun `refresh failure still restarts live collection and rethrows for the caller`() = runTest {
+        val failingApi = object : AgentApi by agentApi {
+            override suspend fun eventsSince(seq: Long, limit: Int): List<Event> =
+                throw IOException("offline")
+        }
+        val recovering = SyncRepository(
+            database = database,
+            settingsRepository = settings,
+            agentApi = failingApi,
+            eventStream = eventStream,
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        try {
+            val failure = runCatching { recovering.refresh() }.exceptionOrNull()
+            assertTrue("refresh must surface the failure", failure is IOException)
+
+            val live = sampleTask("live_task", "Live", TaskState.WORKING, "2026-12-17T10:00:00Z")
+            backend.emitEvent(
+                kind = EventKinds.TASK_CREATED,
+                taskId = "live_task",
+                data = RafiqJson.encodeToJsonElement(live).jsonObject,
+            )
+
+            // The stream collector applies asynchronously through Room's transaction executor.
+            val stored = withContext(Dispatchers.Default) {
+                withTimeout(5_000L) {
+                    tasksRepository.observeTask("live_task").filterNotNull().first()
+                }
+            }
+            assertEquals("Live", stored.title)
+        } finally {
+            recovering.stop()
+        }
     }
 
     private fun sampleTask(

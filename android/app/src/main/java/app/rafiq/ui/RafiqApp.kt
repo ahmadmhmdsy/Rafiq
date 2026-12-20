@@ -21,6 +21,8 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -108,7 +110,16 @@ fun RafiqApp(
     val connState by container.eventStream.state.collectAsStateWithLifecycle()
     val sessionInitialized by container.sessionMonitor.initialized.collectAsStateWithLifecycle()
     val isUnauthorized by container.sessionMonitor.isUnauthorized.collectAsStateWithLifecycle()
+    val serverNotices by container.syncRepository.serverNotices.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val firstServerNotice = serverNotices.firstOrNull()
     var isPaired by remember { mutableStateOf<Boolean?>(null) }
+
+    LaunchedEffect(firstServerNotice?.seq) {
+        val notice = firstServerNotice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(notice.text)
+        container.syncRepository.dismissServerNotice(notice.seq)
+    }
 
     LaunchedEffect(container) {
         val loaded = container.sessionMonitor.load()
@@ -239,6 +250,7 @@ fun RafiqApp(
                         .testTag("rafiq_root_scaffold"),
                     containerColor = tokens.background,
                     contentWindowInsets = WindowInsets.safeDrawing,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
                         if (showChrome) {
                             TopAppBar(

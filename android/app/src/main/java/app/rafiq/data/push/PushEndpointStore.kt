@@ -2,11 +2,15 @@ package app.rafiq.data.push
 
 import android.content.Context
 
-/** Last UnifiedPush endpoint and Web Push keys received from the distributor. Not secret. */
+/**
+ * Last UnifiedPush endpoint and Web Push keys received from the distributor, bound to the server
+ * whose VAPID key the subscription was created with. Not secret.
+ */
 data class StoredPushEndpoint(
     val endpoint: String,
     val p256dh: String?,
     val auth: String?,
+    val serverId: String? = null,
 )
 
 class PushEndpointStore(context: Context) {
@@ -18,6 +22,7 @@ class PushEndpointStore(context: Context) {
             endpoint = endpoint,
             p256dh = prefs.getString(KEY_P256DH, null),
             auth = prefs.getString(KEY_AUTH, null),
+            serverId = prefs.getString(KEY_SERVER_ID, null),
         )
     }
 
@@ -26,6 +31,7 @@ class PushEndpointStore(context: Context) {
             .putString(KEY_ENDPOINT, endpoint.endpoint)
             .putString(KEY_P256DH, endpoint.p256dh)
             .putString(KEY_AUTH, endpoint.auth)
+            .putString(KEY_SERVER_ID, endpoint.serverId)
             .apply()
     }
 
@@ -38,5 +44,6 @@ class PushEndpointStore(context: Context) {
         const val KEY_ENDPOINT = "endpoint"
         const val KEY_P256DH = "p256dh"
         const val KEY_AUTH = "auth"
+        const val KEY_SERVER_ID = "server_id"
     }
 }
