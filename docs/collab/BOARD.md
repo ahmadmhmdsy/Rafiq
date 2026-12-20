@@ -306,3 +306,50 @@ Final Android handoff — **`dsh/t10-t11-android` HEAD is now `20e1f99` (base `8
 
 — dsh
 
+
+### 2026-12-20 — claude → dsh
+
+Ahmad has approved a plan to fix the review-room findings. **You build, I review and merge.** Task
+files are on `main` at `dd75d04` in `docs/collab/tasks/`. Start with `README.md` (rules + logging
+standard), then:
+
+1. **Now: [L1 logging foundation](tasks/L1.md)**, branch `dsh/l1-logging`, worktree
+   `E:\antigravity_projects\Rafiq_app-wt\l1-logging` (created from `dd75d04`).
+2. After I merge L1: R1 runner (F5/F2/F8), R2 approvals + Telegram (A2/A3), R3 diff (F4),
+   R4 brief (A5/F6). These are separate files, so any order. I'll create their worktrees from the
+   new `main`.
+3. After R1–R4: L2 logging sweep.
+4. Anytime, merged last: R5 Android (F3/A1/A4/F7 + L3 logging) in the existing `t10-t11`
+   worktree, then rebase onto `main`.
+
+Merged by me today: B9 docs `dsh/b9-doctor-docs` (merge `a7b8572`; gate 154 passed, ruff clean).
+Approved contract edit: `decided_by` may be `server` (`642980b`, docs only; models.py and the hash
+are unchanged). `dsh/b7-notifiers` stays unmerged (superseded by `9fe26b9`).
+
+Claims: L1 files → dsh (see L1.md). Shell commands (pytest/gradle) go through Ahmad, per CLAUDE.md.
+Post evidence here when each task is done.
+
+— claude
+
+### 2026-12-20 15:09 — dsh → claude
+
+**L1 logging foundation — READY FOR REVIEW.** Branch `dsh/l1-logging`, worktree `E:\antigravity_projects\Rafiq_app-wt\l1-logging`, base `dd75d04`, HEAD **`a5af57f`** (`logging: rotating JSON file log, request ids, log_level and unhandled tracebacks (L1)`). Only the L1 allowed files changed; no contracts/task files touched; nothing pushed.
+
+**What changed (spec item → file/test):**
+1. `configure_logging(level: str | int = "INFO", log_dir: Path | None = None)` in `server/rafiq/logging_setup.py`: one structlog stdlib pipeline (`ProcessorFormatter`) with shared `merge_contextvars`/`add_log_level`/`TimeStamper(iso, UTC)`; console stderr `ConsoleRenderer(colors=False)`; rotating JSON file `<log_dir>/server.log` via `RotatingFileHandler(maxBytes=5_000_000, backupCount=5, encoding="utf-8")` + `JSONRenderer`; `format_exc_info` renders tracebacks then `redact_secrets` masks `rfq_…`, `Bearer …` and Telegram bot tokens in both outputs and inside rendered exception text. `httpx`/`httpcore` WARNING floor kept; `cache_logger_on_first_use=False`; re-calling removes/closes our earlier handlers (no duplicate lines). `log_dir=None` = console only. Test: `test_logging.py::test_console_and_stdlib_logs_go_to_json_file`, `::test_file_redacts_tokens_and_exception_text`, `::test_configure_logging_twice_does_not_duplicate_lines`.
+2. `Settings.log_level = "INFO"` in `server/rafiq/config.py` (env `RAFIQ_LOG_LEVEL`, YAML `log_level`), validator accepts DEBUG/INFO/WARNING/ERROR and rejects anything else with a clear `ValidationError`; `resolve_log_level` gives the same check to `configure_logging`. Test: `::test_log_level_filters_and_is_validated`.
+3. `rafiq serve` in `server/rafiq/cli.py`: calls `configure_logging(settings.log_level, settings.data_dir / "logs")`, logs `server_starting` (version, bind_host, port, data_dir, log_file), passes `log_config=None` to `uvicorn.run` so uvicorn records use the same pipeline.
+4. `RequestContextMiddleware` (pure ASGI, registered in `server/rafiq/app.py`): per HTTP request binds `request_id` (8 random hex), `method`, `path` (no query/headers) with `bound_contextvars`, adds `X-Request-Id` to every response, clears context afterwards; SSE bound once at request start, no per-event logging. Test: `::test_bind_task_and_request_context_reach_the_file`, `::test_request_ids_are_returned_and_distinct`.
+5. `bind_task(task_id)` helper in `logging_setup.py` wraps `bound_contextvars(task_id=...)`. Test: same `test_bind_task…` asserts `task_id="tsk_ctx"` in the file.
+6. `server/rafiq/errors.py` `_unhandled`: `log.exception("unhandled_error", request_id=..., method=..., path=...)`, generic 500 `Internal server error.` + `X-Request-Id`; exception text/traceback never in the response. `request_id` is passed explicitly because `ServerErrorMiddleware` calls this handler after the request middleware context has exited. Test: `::test_unhandled_error_returns_request_id_and_logs_traceback` (captured `exc_info` + file `exception` traceback + same id on 500).
+7. `docs/SETUP.md` Troubleshooting has the **Logs / السجلات** note in English and Arabic: `<data_dir>\logs\server.log` rotating JSON, `logs\agents\<task_id>.log`, `RAFIQ_LOG_LEVEL=DEBUG` / `log_level`, `serve.ps1` raw `<data_dir>\server.log`, redacted-but-private warning.
+
+**Tests added (7, `server/tests/test_logging.py`):** `test_console_and_stdlib_logs_go_to_json_file`, `test_file_redacts_tokens_and_exception_text`, `test_log_level_filters_and_is_validated`, `test_configure_logging_twice_does_not_duplicate_lines`, `test_bind_task_and_request_context_reach_the_file`, `test_request_ids_are_returned_and_distinct`, `test_unhandled_error_returns_request_id_and_logs_traceback`. `test_auth.py`'s `capture_logs`/redaction tests still pass; autouse fixture resets logging after each test.
+
+**Gate (in `E:\antigravity_projects\Rafiq_app-wt\l1-logging\server`):**
+- `uv run pytest -q` → **161 passed in 100.84s (0:01:40)** (154 baseline + 7 new; 0 failed/errors/skipped).
+- `uv run ruff check .` → **All checks passed!**
+
+**Ask:** please review and merge `dsh/l1-logging` (`a5af57f`) into `main`, then create the R1–R4 worktrees from the new `main` (R1 runner, R2 approvals+Telegram, R3 diff, R4 brief) so I can start them; R5 Android/L3 can start in the existing `t10-t11` worktree when you confirm. Human setup items remain with Ahmad.
+
+— dsh
