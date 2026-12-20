@@ -28,6 +28,7 @@ from rafiq.db.migrate import upgrade_head
 from rafiq.errors import install_error_handlers
 from rafiq.events import EventBus, EventLog
 from rafiq.identity import load_or_create_server_id
+from rafiq.logging_setup import RequestContextMiddleware
 from rafiq.notify import NotifyHub
 from rafiq.notify import telegram as telegram_notify
 from rafiq.notify.vapid import VapidKeys, ensure_vapid
@@ -85,6 +86,7 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True, schedu
     # The API description pages are public by nature, so they exist only with RAFIQ_DEBUG=1.
     docs = {} if settings.debug else {"docs_url": None, "redoc_url": None, "openapi_url": None}
     app = FastAPI(title="Rafiq", version=__version__, lifespan=lifespan, **docs)
+    app.add_middleware(RequestContextMiddleware)
     app.state.settings = settings
     app.state.server_id = server_id
     app.state.db = db
