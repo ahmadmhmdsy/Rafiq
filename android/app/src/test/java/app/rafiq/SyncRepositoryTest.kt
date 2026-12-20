@@ -477,6 +477,22 @@ class SyncRepositoryTest {
 
         syncRepository.dismissServerNotice(10L)
         assertTrue(syncRepository.serverNotices.value.isEmpty())
+
+        syncRepository.apply(
+            listOf(
+                Event(
+                    seq = 11L,
+                    id = "evt_notice_2",
+                    ts = "2026-12-19T06:05:00Z",
+                    kind = EventKinds.SERVER_NOTICE,
+                    taskId = null,
+                    data = buildJsonObject { put("text", "Second notice") },
+                ),
+            ),
+        )
+        assertEquals(1, syncRepository.serverNotices.value.size)
+        syncRepository.clearCacheForReset()
+        assertTrue(syncRepository.serverNotices.value.isEmpty())
     }
 
     @Test
@@ -510,6 +526,41 @@ class SyncRepositoryTest {
                 }
             }
             assertEquals("Live", stored.title)
+        } finally {
+            recovering.stop()
+        }
+    }
+
+    @Test
+    fun `foreground sync survives failure and still collects live updates`() = runTest {
+        val failingApi = object : AgentApi by agentApi {
+            override suspend fun eventsSince(seq: Long, limit: Int): List<Event> =
+                throw IOException("offline")
+        }
+        val recovering = SyncRepository(
+            database = database,
+            settingsRepository = settings,
+            agentApi = failingApi,
+            eventStream = eventStream,
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        try {
+            // Foreground failures are swallowed so the screen keeps working; the stream restarts.
+            recovering.refreshOrStartStream()
+
+            val live = sampleTask("live_fg_task", "Live foreground", TaskState.WORKING, "2026-12-17T10:00:00Z")
+            backend.emitEvent(
+                kind = EventKinds.TASK_CREATED,
+                taskId = "live_fg_task",
+                data = RafiqJson.encodeToJsonElement(live).jsonObject,
+            )
+
+            val stored = withContext(Dispatchers.Default) {
+                withTimeout(5_000L) {
+                    tasksRepository.observeTask("live_fg_task").filterNotNull().first()
+                }
+            }
+            assertEquals("Live foreground", stored.title)
         } finally {
             recovering.stop()
         }

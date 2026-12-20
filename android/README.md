@@ -18,10 +18,11 @@ approve or deny agent actions from the phone. The blueprint and frozen contracts
   sub-agent runs. The file browser, sub-agent grouping and artifact events are app-side features
   beyond the frozen server contract; see [Server compatibility](#server-compatibility).
 - **Pairing with the camera** (CameraX + ZXing) and **push notifications** (UnifiedPush + ntfy)
-  for approval requests, tasks that need you / are blocked / failed, and the morning brief —
-  including approve/deny actions straight from the notification, on the lock screen and with the
-  app closed. Push requires the server's B7 endpoints (`GET /v1/push/config`,
-  `PUT /v1/devices/me/push`).
+  for approval requests, tasks that need you / are blocked / failed, the morning brief and server
+  notices — including approve/deny actions straight from the notification, on the lock screen and
+  with the app closed. Push requires the server's B7 endpoints (`GET /v1/push/config`,
+  `PUT /v1/devices/me/push`). A stored push endpoint is bound to its server: changing servers
+  re-registers a fresh endpoint, and forgetting the server clears the local registration.
 
 ## Server compatibility
 
@@ -83,8 +84,11 @@ The app is a UnifiedPush connector. Install the **ntfy** Android app as the Unif
 (F-Droid/Play), then in Rafiq open **Settings → Notifications → ntfy (UnifiedPush)**. Rafiq fetches
 the server's VAPID public key, registers with the distributor, sends the endpoint and Web Push keys
 to the server (`PUT /v1/devices/me/push`) and posts a local notification whenever the server pushes
-an ids-only payload (`{"v":1,"seq":…,"kind":…,"task_id":…,"approval_id":…}`). The app wakes, fetches
-`GET /v1/events?since=<seq-1>` and notifies from the fetched events.
+an ids-only payload (`{"v":1,"seq":…,"kind":…,"task_id":…,"approval_id":…}`). The app wakes,
+resumes from its persisted `lastSeq`, pages `GET /v1/events?since=…` until the pushed seq is
+covered, applies the events and notifies from them; a wake for an already-applied seq fetches
+nothing. `server.notice` events (for example a push endpoint that the server dropped) are shown
+as a tasks-channel notification and a snackbar in the app.
 
 On Android 13+ the first push setup asks for the notification permission. Channels:
 `rafiq_approvals` (high), `rafiq_tasks` (default), `rafiq_brief` (default). Approval notifications

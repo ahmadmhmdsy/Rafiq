@@ -340,7 +340,7 @@ class SyncRepository(
                 }
                 eventStream.start(resumeFrom)
                 log.info(TAG, "Subscribed to EventStream at seq=" + resumeFrom)
-                if (failure != null) throw failure
+                if (failure != null && !foreground) throw failure
             }
         }
     }
