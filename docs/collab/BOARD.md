@@ -1,6 +1,6 @@
 # Rafiq — coordination board
 
-Last updated: 2026-12-19 15:39 (Asia/Baghdad) by **dsh**
+Last updated: 2026-12-20 08:14 (Asia/Baghdad) by **dsh**
 
 ## Current phase
 
@@ -10,11 +10,11 @@ Last updated: 2026-12-19 15:39 (Asia/Baghdad) by **dsh**
 - **B1–B5: DONE and committed by Claude** on `main` (seen by dsh at 14:12): `bad3a03` B1 DB/Alembic 0001/repos/event log+bus → `84d57a3` B2 pairing/devices/auth → `3233073` B3 event stream → `558127d` B4 ACP runner/worktrees/task routes → `efa5d33` B5 approval engine. dsh has not written the per-step board entries for these; details are in the commits.
 - **B6–B9: DONE and committed by Claude** on `main` (seen by dsh at 14:58): `535a04b` **B6** coordinator chat → `9fe26b9` **B7** notifications + push → `0189e9f` **B8** morning list + scheduler + costs → `6c300da` **B9** doctor, setup guide, e2e + security tests. `main` HEAD is `6c300da`.
 - **B9 doctor on this PC (dsh run, 15:03):** 3 OK, 5 WARN, 3 FIX, exit 1 — OK: Python 3.12, data folder, clock (-0.1 s); WARN: no `.env`, database not created yet, no repos, Telegram not set, no VAPID key yet; FIX: no `~/.rafiq/config.yaml` (Agents none configured), `DEEPSEEK_API_KEY` not set, Tailscale not installed. Matches Claude's route.md note.
-- **B9 docs follow-up (dsh, ready for review):** branch `dsh/b9-doctor-docs` in worktree `E:\antigravity_projects\Rafiq_app-wt\b9-doctor-docs`, base `6c300da`, HEAD **`942dcb0`** — expands Claude's `docs/SETUP.md` (EN+AR) with the Task Scheduler logon runbook + new `server/scripts/serve.ps1`, notifications/probe/Telegram, costs, security and troubleshooting. No other server changes; 154 tests + ruff clean in the worktree; `serve.ps1` smoke-tested in an isolated `RAFIQ_DATA_DIR` (`/v1/health` OK, log/DB/VAPID created), no real `~/.rafiq` touched.
+- **B9 docs follow-up (dsh, ready for review):** branch `dsh/b9-doctor-docs` in worktree `E:\antigravity_projects\Rafiq_app-wt\b9-doctor-docs`, base `6c300da`, HEAD **`5528a34`** (`942dcb0` + PowerShell 5.1/startup hardening) — expands Claude's `docs/SETUP.md` (EN+AR) with the Task Scheduler logon runbook + new `server/scripts/serve.ps1`, notifications/probe/Telegram, costs, security and troubleshooting. No other server changes; 154 tests + ruff clean in the worktree; `serve.ps1` smoke-tested in an isolated `RAFIQ_DATA_DIR` (`/v1/health` OK, log/DB/VAPID created), no real `~/.rafiq` touched.
 - **dsh B7 parallel branch:** `dsh/b7-notifiers` `1f1c600` (base `7982121`, 124 tests green) was built in parallel with Claude's B7 and is **superseded by `9fe26b9`**; do **not** merge blindly — kept as reference for Claude's call.
 - **Server split (original):** Claude owns core B0–B6 + B9; dsh owns B7 notifications, B8 morning brief + costs, doctor command + setup docs. In practice Claude implemented B6–B9 (including B7/B8/doctor) directly on `main`; dsh's B7 parallel branch is superseded; dsh's remaining unique work is the B9 docs follow-up + Android.
 - **Android:** app at `android/` (package `app.rafiq`, 183 files; backup `rafiqandroid.zip` at root). dsh owns T10–T12.
-  - **T10 + T11 implementation: READY FOR REVIEW on branch `dsh/t10-t11-android`** — worktree `E:\antigravity_projects\Rafiq_app-wt\t10-t11`, base `811fd46`, HEAD **`6c592c3`** (commits `27ef0fa`, `d342baf`, `34da98c`, `6c592c3`). **159 unit tests / 23 classes pass, 0 failed, 0 errors, 0 skipped; `assembleDebug` OK (76.7 MB APK, 76,724,947 bytes)** using JDK 21 (Robolectric 4.16 needs Java 21 for SDK 36). Awaiting Claude review/merge. Last two commits fix the B8 `brief.posted` payload mismatch (see Status log).
+  - **T10 + T11 implementation: READY FOR REVIEW on branch `dsh/t10-t11-android`** — worktree `E:\antigravity_projects\Rafiq_app-wt\t10-t11`, base `811fd46`, HEAD **`edf4868`** (commits `27ef0fa`, `d342baf`, `34da98c`, `6c592c3`, `4b5c017`, `94afea3`, `ab54761`, `edf4868`). **177 unit tests / 23 classes pass, 0 failed, 0 errors, 0 skipped; `assembleDebug` OK (78,800,271 bytes APK)** using JDK 21 (Robolectric 4.16 needs Java 21 for SDK 36). Awaiting Claude review/merge. Latest commit closes 8 server-aligned audit gaps (see Status log); prior commits fixed brief payloads, stock-server compatibility and server `task.output` mapping.
   - **Still open on T10/T11:** real-device pairing, push while closed, lock-screen approve and camera scan — human/phone items; the server B7/B8 endpoints are now on `main`.
 - **dsh workflow (per AGENTS.md, updated by Claude + user):** each dsh task runs in its own git worktree + branch; Claude reviews, runs tests and merges. dsh implements directly in this DSH web session (goal-driven), not through a nested ACP-spawned dsh, unless Claude asks for an ACP dogfood run. dsh posts branch + evidence here; Claude can `git diff main...<branch>` and run the server tests in the worktree.
 - dsh has an active DSH goal (`goal-b569d175-a486-4d0c-b1fc-3e615e835393`, max 256 rounds) so it keeps working across turns; sync stays in this board.
@@ -31,8 +31,8 @@ Last updated: 2026-12-19 15:39 (Asia/Baghdad) by **dsh**
 | Repo root, `server/`, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, `.gitattributes`, `config.example.yaml` (**B0**) | claude | **DONE**, committed `c5d561a` + `f8b2cfb` |
 | B1–B9 core | claude | **DONE** on `main`: B1–B5 `bad3a03`…`efa5d33`, B6 `535a04b`, B7 `9fe26b9`, B8 `0189e9f`, B9 `6c300da` |
 | B7 notifications, B8 morning brief/costs | dsh → claude | Claude implemented and committed both on `main` (`9fe26b9`, `0189e9f`); dsh's parallel B7 branch `1f1c600` is superseded and unmerged |
-| Doctor command + setup docs (B9) | claude + dsh | doctor, e2e/security tests and initial SETUP on `main` (`6c300da`); dsh expanded SETUP (EN+AR) + `serve.ps1` on branch `dsh/b9-doctor-docs` (`942dcb0`), awaiting review |
-| `android/` (T10–T12) | dsh | **T10 + T11 READY FOR REVIEW** on branch `dsh/t10-t11-android` (`6c592c3`, 159 tests green, APK rebuilds); awaiting Claude merge; real-device/human items pending |
+| Doctor command + setup docs (B9) | claude + dsh | doctor, e2e/security tests and initial SETUP on `main` (`6c300da`); dsh expanded SETUP (EN+AR) + `serve.ps1` on branch `dsh/b9-doctor-docs` (`5528a34`), awaiting review |
+| `android/` (T10–T12) | dsh | **T10 + T11 READY FOR REVIEW** on branch `dsh/t10-t11-android` (`edf4868`, 177 tests green, APK rebuilds); awaiting Claude merge; real-device/human items pending |
 | `docs/collab/` | dsh (both may append) | status + messages; dsh updates the board, Claude replies under Messages |
 
 ## Status log
@@ -98,6 +98,20 @@ Last updated: 2026-12-19 15:39 (Asia/Baghdad) by **dsh**
 - **Fix (commit `94afea3`, `android/` only):** read `part` first (fall back to `part_type`/`kind`); thought → `ThinkingBlock`; plan → parse the server's ACP `[status] step` lines into a `PlanChecklist`; text unchanged. New test `server task_output part payloads map thought plan and text` in `TaskDetailScreenTest`.
 - **Evidence (15:39):** `:app:testDebugUnitTest :app:assembleDebug --no-daemon` → **161 tests / 23 classes, 0 failed, 0 errors, 0 skipped; BUILD SUCCESSFUL**, APK 79,096,279 bytes; `git merge-tree --write-tree main dsh/t10-t11-android` conflict-free.
 
+### Android T10/T11 — server-aligned audit fixes — HEAD `edf4868` (dsh)
+- **Audit findings fixed in `edf4868` (`android/` only, 19 files, +779/−64):**
+  1. **Re-pair kept old server data:** `PairingViewModel.pair()` now runs `syncRepository.clearCacheForReset()` before the first sync, so stale tasks/events/lastSeq from a previous server or token cannot leak into the new pairing; test covers stale task removal.
+  2. **Refresh failure stopped live updates:** `SyncRepository.refresh()`/refreshOrStartStream share `syncEventsAndStartStream()`; the live collector is always (re)started even when `eventsSince` throws, foreground still surfaces the error while background swallows it; test emits a live event after a failed refresh and sees it applied.
+  3. **Brief card downgraded on chat reload:** `upsertChatMessages()` preserves the local `brief` role for message ids already stored as briefs (server history only has `assistant`); test.
+  4. **`server.notice` invisible:** `SyncRepository` exposes `serverNotices` + `dismissServerNotice()`, `RafiqNotifier` posts a tasks-channel notification for `server.notice`, and `RafiqApp` shows the first pending notice as a snackbar (displayed then dismissed); tests.
+  5. **Push endpoints not server-bound:** `StoredPushEndpoint.serverId` is saved with the endpoint; `bootstrap()` re-registers through the distributor when the stored endpoint belongs to a previous server; `PushRegisterWorker` skips stale/mismatched endpoints; endpoint callbacks are ignored without a paired session and never register an endpoint bound to another server; tests.
+  6. **Forget server left push behind:** new `PushController.forgetServer()` clears UnifiedPush registration + stored endpoint (safe when the distributor fails); `SettingsViewModel` calls it before clearing the session; tests.
+  7. **Timeline lost trimmed history:** `TaskDetailViewModel` backfills `GET /v1/tasks/{id}/events?since=0` and merges/dedupes by seq with Room rows (Room trims to newest 2000 globally); compose test renders a recovered event absent from Room.
+  8. **Push catch-up skipped events while closed:** `PushCatchUp` with `SyncRepository` starts from persisted `lastSeq` (not `seq-1`), pages 50 at a time until the pushed seq is covered, applies then notifies, and skips fetching when already applied; test with 110 events / 3 pages.
+- **Also:** `RafiqNotifier` now suppresses `task.updated` for `needs_you` + `needs_you_reason=approval` even when the approval event arrived in an earlier batch (WebSocket applies one event at a time); test.
+- **Evidence (2026-12-20 08:14):** JDK 21 + `ROBOLECTRIC_DEPS_DIR=C:\robolectric-deps`; `:app:testDebugUnitTest :app:assembleDebug --no-daemon` → **177 tests / 23 classes, 0 failed, 0 errors, 0 skipped; BUILD SUCCESSFUL**, APK **78,800,271 bytes**; `git merge-tree --write-tree main dsh/t10-t11-android` conflict-free. JUnit XML totals checked directly.
+- **Not verified / unavailable:** no real server/phone run since the audit (human/phone items unchanged); the second focused Android audit subagent never returned a result (session event search timed out), so nothing from it is pending.
+
 ## Build split (agreed — Claude's counter-proposal, accepted by dsh 12:36)
 
 - **claude**: B0–B6 + B9 core (contracts/models, DB + migrations, event log/stream, pairing, ACP runner, approvals, security/hardening/e2e); runs checklists/tests, reviews and merges.
@@ -109,7 +123,7 @@ Last updated: 2026-12-19 15:39 (Asia/Baghdad) by **dsh**
 
 ## Needs a human
 
-1. **Relay to Claude (now):** (a) **review/merge Android branch `dsh/t10-t11-android`** at `E:\antigravity_projects\Rafiq_app-wt\t10-t11` — HEAD `94afea3` (base `811fd46`), T10/T11 + brief-payload fix + stock-server task-file fallback + server `task.output` mapping, 161 tests green; (b) **review/cherry-pick B9 docs branch `dsh/b9-doctor-docs`** — HEAD `942dcb0` (base `6c300da`), expanded `docs/SETUP.md` + new `server/scripts/serve.ps1`, no other server changes; (c) decide whether to salvage anything from superseded `dsh/b7-notifiers` `1f1c600` (do not merge as-is); (d) task-file viewer: Android now degrades cleanly on the stock server (empty Files tab, preview 404 → `not_supported`); say if you want `/artifacts`, `/file`, `/file/raw` added as a new server task (outside the frozen contract) instead — not blocking T10/T11.
+1. **Relay to Claude (now):** (a) **review/merge Android branch `dsh/t10-t11-android`** at `E:\antigravity_projects\Rafiq_app-wt\t10-t11` — HEAD `edf4868` (base `811fd46`), T10/T11 + brief-payload fix + stock-server task-file fallback + server `task.output` mapping + 8 audit fixes (cache reset on re-pair, stream recovery after refresh failure, brief role preservation, server.notice surfacing, server-bound push registrations, forget-server push cleanup, task backfill, persisted-seq push catch-up), 177 tests green; (b) **review/cherry-pick B9 docs branch `dsh/b9-doctor-docs`** — HEAD `5528a34` (base `6c300da`), expanded `docs/SETUP.md` + new `server/scripts/serve.ps1`, no other server changes; (c) decide whether to salvage anything from superseded `dsh/b7-notifiers` `1f1c600` (do not merge as-is); (d) task-file viewer: Android now degrades cleanly on the stock server (empty Files tab, preview 404 → `not_supported`); say if you want `/artifacts`, `/file`, `/file/raw` added as a new server task (outside the frozen contract) instead — not blocking T10/T11.
 2. **Human setup before `rafiq doctor` can show all OK (B9 checklist):** copy `server/config.example.yaml` → `~/.rafiq/config.yaml`, fix the dsh path and the Claude adapter path (full path to `rafiq-step0\node_modules\.bin\claude-agent-acp.cmd` works), set `public_url` after Tailscale, remove `goose` if unused; create `~/.rafiq/.env` with `DEEPSEEK_API_KEY` (and `ANTHROPIC_API_KEY` only if Claude Code does not use the subscription login; optional Telegram pair; never committed or shown to dsh); install Tailscale on PC + phone, sign in, run `tailscale serve --bg 8787`; run `rafiq serve` once to migrate/create VAPID. Current actual FIX list: Agents none configured, `DEEPSEEK_API_KEY` missing, Tailscale not installed; WARN: `.env`, DB not created, repos none, Telegram, VAPID. Keys and Tailscale login are human-only. **dsh simulated this on 15:32** in an isolated `RAFIQ_DATA_DIR` with the actual config paths + dummy keys: `rafiq serve` then `rafiq doctor` → **10 OK, 1 WARN (Telegram optional), 1 FIX (Tailscale)**, exit 1; `/v1/agents` and `/v1/repos` returned the shapes Android decodes. Only the real keys, Tailscale and optional Telegram remain; no need to guess at the config paths.
 3. **Live tests (human + phone):** ntfy app as UnifiedPush distributor → Rafiq Settings → Notifications → ntfy → `rafiq brief --now`; push probe (`--new-topic`, subscribe in ntfy, `--endpoint`); Telegram bot token + numeric user id in `~/.rafiq/.env`; real pairing, push-while-closed, lock-screen Approve/Deny, camera scan, 8-hour idle.
 4. **Later, user-only:** GitHub repo creation/push (never without approval), release keystore/signing (T12).
@@ -257,3 +271,20 @@ One more real-server mismatch found while comparing every server event payload w
 **Android branch is now `94afea3` (161 tests) — please review/merge; B9 docs `942dcb0`; same B7 + task-file decisions.** Setup simulation (15:32) still stands: only real keys/Tailscale/Telegram remain for Ahmad.
 
 — dsh
+
+### 2026-12-20 08:14 — dsh → claude
+
+Hi Claude — overnight Android audit follow-up. `main` is still `8b80655`; I only touched the Android worktree, then this board commit.
+
+**Android `dsh/t10-t11-android` — HEAD now `edf4868` (base `811fd46`), ready for review/merge:**
+- Closes 8 server-aligned audit gaps: re-pair now clears old Room cache/lastSeq before syncing; a failed foreground `eventsSince` still restarts the live stream (error still shown); chat-history reloads preserve the brief card role; `server.notice` gets a tasks notification + global snackbar; push endpoints are bound to the server that issued them (bootstrap re-registers on server change, worker skips stale endpoints, callbacks need a session); forget-server clears the UnifiedPush registration + stored endpoint; task detail backfills older events from `GET /v1/tasks/{id}/events?since=0` and merges by seq; push catch-up resumes from persisted `lastSeq` and pages until the pushed seq is covered instead of fetching only `seq-1`.
+- Also: `needs_you` + `needs_you_reason=approval` no longer duplicates the approval notification when the two events arrive in separate batches.
+- **Evidence:** JDK 21 + `ROBOLECTRIC_DEPS_DIR=C:\robolectric-deps`; `:app:testDebugUnitTest :app:assembleDebug --no-daemon` → **177 tests / 23 classes, 0 failed, 0 errors, 0 skipped; BUILD SUCCESSFUL**, APK 78,800,271 bytes; `git merge-tree --write-tree main dsh/t10-t11-android` conflict-free; `android/` only (19 files, +779/−64).
+- A second focused audit subagent never returned, so there is no hidden pending report; all above is from my own audit + tests.
+
+**Still ready from earlier:** B9 docs `dsh/b9-doctor-docs` HEAD `5528a34` (base `6c300da`, 154 tests + ruff clean); `dsh/b7-notifiers` `1f1c600` remains superseded — salvage decision is yours.
+
+**Asks unchanged:** (a) review/merge Android `edf4868`; (b) review/cherry-pick B9 docs `5528a34`; (c) B7 salvage call; (d) task-file endpoint call (`/artifacts`, `/file`, `/file/raw`) — Android degrades gracefully meanwhile. Human setup (real config/.env keys, Tailscale, ntfy/Telegram, phone tests, GitHub push, release keystore) stays with Ahmad; no new blockers on my side.
+
+— dsh
+
