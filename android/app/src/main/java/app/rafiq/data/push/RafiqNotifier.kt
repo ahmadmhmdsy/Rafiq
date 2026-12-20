@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
@@ -21,13 +22,20 @@ import app.rafiq.core.contracts.EventKinds
 import app.rafiq.core.contracts.Task
 import app.rafiq.core.contracts.TaskState
 import app.rafiq.data.RafiqLog
+import app.rafiq.data.local.ApprovalDao
+import app.rafiq.data.local.RafiqDatabase
 import app.rafiq.data.local.RafiqJson
+import app.rafiq.domain.SettingsRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Turns synced server events into local Android notifications:
@@ -43,9 +51,24 @@ import java.util.UUID
 class RafiqNotifier(
     context: Context,
     private val log: RafiqLog = RafiqLog(),
+    private val settingsRepository: SettingsRepository? = null,
+    private val approvalLookup: (suspend (String) -> ApprovalState?)? = null,
+    private val approvalDao: ApprovalDao? = null,
+    private val database: RafiqDatabase? = null,
+    private val approvalStateLookup: (suspend (String) -> ApprovalState?)? = null,
 ) {
     private val appContext: Context = context.applicationContext
     private val manager = NotificationManagerCompat.from(appContext)
+    private val locallyResolvedApprovalIds = ConcurrentHashMap.newKeySet<String>()
+
+    constructor(context: Context, log: RafiqLog, approvalDao: ApprovalDao) :
+        this(context, log, null, null, approvalDao, null, null)
+
+    constructor(context: Context, log: RafiqLog, database: RafiqDatabase) :
+        this(context, log, null, null, null, database, null)
+
+    constructor(context: Context, log: RafiqLog, approvalLookup: suspend (String) -> ApprovalState?) :
+        this(context, log, null, approvalLookup, null, null, null)
 
     fun ensureChannels() {
         val approvals = NotificationChannel(
@@ -79,9 +102,17 @@ class RafiqNotifier(
      * Called from the sync layer: only shows system notifications while the app is in the
      * background, so events applied in the foreground stay in the in-app UI.
      */
-    fun notifyForBackgroundEvents(events: List<Event>) {
-        if (isAppInForeground()) return
-        notifyForEvents(events)
+    fun notifyForBackgroundEvents(events: List<Event>): List<Int> {
+        if (isAppInForeground()) {
+            val approvalIds = events.mapNotNull { approvalIdFrom(it) }.distinct().joinToString(",")
+            log.info(
+                TAG,
+                "notify_skip_foreground events=" + events.size +
+                    " approval_ids=" + approvalIds.ifEmpty { "-" },
+            )
+            return emptyList()
+        }
+        return notifyForEvents(events)
     }
 
     /** Posts notifications for the relevant events in [events] and returns the posted ids. */
@@ -92,10 +123,30 @@ class RafiqNotifier(
             .filter { it.kind == EventKinds.APPROVAL_RESOLVED }
             .mapNotNull { approvalIdFrom(it) }
             .toSet()
-        val pendingApprovalTaskIds = events.asSequence()
+        locallyResolvedApprovalIds.addAll(resolvedApprovalIds)
+        val requestedApprovals = events.asSequence()
             .filter { it.kind == EventKinds.APPROVAL_REQUESTED }
             .mapNotNull { approvalFrom(it) }
-            .filter { it.state == ApprovalState.PENDING && it.id !in resolvedApprovalIds }
+            .toList()
+        val requestedApprovalIds = events.asSequence()
+            .filter { it.kind == EventKinds.APPROVAL_REQUESTED }
+            .mapNotNull { approvalIdFrom(it) }
+            .toSet()
+        // A stale approval.requested can be newer by seq while the local DB already knows the
+        // approval was resolved (e.g. a worker raced a resolution applied elsewhere). Never post
+        // a notification for an approval that is already resolved, and cancel an existing one.
+        val locallyResolvedIds = requestedApprovalIds.asSequence()
+            .filter { it !in resolvedApprovalIds && isApprovalLocallyResolved(it) }
+            .toMutableSet()
+        requestedApprovals
+            .filter { it.state != ApprovalState.PENDING }
+            .forEach { locallyResolvedIds.add(it.id) }
+        val pendingApprovalTaskIds = requestedApprovals.asSequence()
+            .filter {
+                it.state == ApprovalState.PENDING &&
+                    it.id !in resolvedApprovalIds &&
+                    it.id !in locallyResolvedIds
+            }
             .map { it.taskId }
             .toMutableSet()
 
@@ -107,10 +158,16 @@ class RafiqNotifier(
                 }
 
                 EventKinds.APPROVAL_REQUESTED -> {
-                    val approval = approvalFrom(event) ?: continue
-                    if (approval.state != ApprovalState.PENDING) continue
-                    if (approval.id in resolvedApprovalIds) continue
-                    val notificationId = approvalNotificationId(approval.id)
+                    val approval = approvalFrom(event)
+                    val approvalId = approval?.id ?: approvalIdFrom(event) ?: continue
+                    if (approvalId in resolvedApprovalIds) continue
+                    val notificationId = approvalNotificationId(approvalId)
+                    if (approvalId in locallyResolvedIds) {
+                        cancel(notificationId)
+                        log.info(TAG, "notify_skip_resolved approval_id=" + approvalId)
+                        continue
+                    }
+                    if (approval == null || approval.state != ApprovalState.PENDING) continue
                     postApprovalRequest(approval, notificationId)
                     posted.add(notificationId)
                 }
@@ -170,13 +227,14 @@ class RafiqNotifier(
     /** Keeps the actions so the user can retry when the decision could not reach the server. */
     fun postApprovalDecisionFailed(notificationId: Int, approvalId: String, title: String) {
         val failed = appContext.getString(R.string.notification_approval_failed)
+        val confirm = confirmBeforeApprove()
         val notification = baseBuilder(CHANNEL_APPROVALS)
             .setContentTitle(title)
             .setContentText(failed)
             .setStyle(NotificationCompat.BigTextStyle().bigText(failed))
-            .setContentIntent(openAppPendingIntent(DESTINATION_APPROVALS, notificationId))
-            .addAction(approvalAction(approvalId, title, Decision.APPROVE, notificationId))
-            .addAction(approvalAction(approvalId, title, Decision.DENY, notificationId))
+            .setContentIntent(openAppPendingIntent(DESTINATION_APPROVALS, notificationId, approvalId))
+            .addAction(approvalAction(approvalId, title, Decision.APPROVE, notificationId, confirm))
+            .addAction(approvalAction(approvalId, title, Decision.DENY, notificationId, confirm))
             .build()
         notify(notificationId, notification)
     }
@@ -199,15 +257,20 @@ class RafiqNotifier(
 
     private fun postApprovalRequest(approval: Approval, notificationId: Int) {
         val summary = approval.agent + " · " + approval.kind.name.lowercase()
+        val confirm = confirmBeforeApprove()
         val notification = baseBuilder(CHANNEL_APPROVALS)
             .setContentTitle(approval.title)
             .setContentText(summary)
             .setSubText(appContext.getString(R.string.notification_approval_title))
             .setStyle(NotificationCompat.BigTextStyle().bigText(approval.title))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(openAppPendingIntent(DESTINATION_APPROVALS, notificationId))
-            .addAction(approvalAction(approval.id, approval.title, Decision.APPROVE, notificationId))
-            .addAction(approvalAction(approval.id, approval.title, Decision.DENY, notificationId))
+            .setContentIntent(openAppPendingIntent(DESTINATION_APPROVALS, notificationId, approval.id))
+            .addAction(
+                approvalAction(approval.id, approval.title, Decision.APPROVE, notificationId, confirm),
+            )
+            .addAction(
+                approvalAction(approval.id, approval.title, Decision.DENY, notificationId, confirm),
+            )
             .build()
         notify(notificationId, notification)
     }
@@ -257,39 +320,78 @@ class RafiqNotifier(
         title: String,
         decision: Decision,
         notificationId: Int,
+        confirmBeforeApprove: Boolean,
     ): NotificationCompat.Action {
         val decisionKey = decisionKey(decision)
-        val intent = Intent(appContext, ApprovalActionReceiver::class.java).apply {
-            action = ApprovalActionReceiver.ACTION_APPROVAL_DECISION
-            data = Uri.parse("rafiq://approval/" + Uri.encode(approvalId) + "/" + decisionKey)
-            putExtra(ApprovalActionReceiver.EXTRA_APPROVAL_ID, approvalId)
-            putExtra(ApprovalActionReceiver.EXTRA_DECISION, decisionKey)
-            putExtra(
-                ApprovalActionReceiver.EXTRA_CLIENT_DECISION_ID,
-                clientDecisionId(approvalId, decision),
-            )
-            putExtra(ApprovalActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
-            putExtra(ApprovalActionReceiver.EXTRA_TITLE, title)
-        }
-        val pendingIntent = PendingIntent.getBroadcast(
-            appContext,
-            notificationId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         val labelRes = if (decision == Decision.APPROVE) {
             R.string.notification_action_approve
         } else {
             R.string.notification_action_deny
         }
-        return NotificationCompat.Action(0, appContext.getString(labelRes), pendingIntent)
+        val requiresAuth = confirmBeforeApprove && decision == Decision.APPROVE
+        val pendingIntent = if (requiresAuth && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            // Android 11/12: a notification's authentication-required action flag is not
+            // available, so Approve opens the app's approval screen; the in-app coordinator
+            // runs the same lock/confirm gate before sending the decision.
+            approvalOpenPendingIntent(approvalId, notificationId)
+        } else {
+            val intent = Intent(appContext, ApprovalActionReceiver::class.java).apply {
+                action = ApprovalActionReceiver.ACTION_APPROVAL_DECISION
+                data = Uri.parse("rafiq://approval/" + Uri.encode(approvalId) + "/" + decisionKey)
+                putExtra(ApprovalActionReceiver.EXTRA_APPROVAL_ID, approvalId)
+                putExtra(ApprovalActionReceiver.EXTRA_DECISION, decisionKey)
+                putExtra(
+                    ApprovalActionReceiver.EXTRA_CLIENT_DECISION_ID,
+                    clientDecisionId(approvalId, decision),
+                )
+                putExtra(ApprovalActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+                putExtra(ApprovalActionReceiver.EXTRA_TITLE, title)
+            }
+            PendingIntent.getBroadcast(
+                appContext,
+                notificationId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+        val builder = NotificationCompat.Action.Builder(
+            0,
+            appContext.getString(labelRes),
+            pendingIntent,
+        )
+        if (requiresAuth && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAuthenticationRequired(true)
+        }
+        return builder.build()
     }
 
-    private fun openAppPendingIntent(destination: String, requestCode: Int): PendingIntent {
+    private fun approvalOpenPendingIntent(approvalId: String, requestCode: Int): PendingIntent {
+        val intent = Intent(appContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            data = Uri.parse("rafiq://open/" + DESTINATION_APPROVALS)
+            putExtra(EXTRA_OPEN_DESTINATION, DESTINATION_APPROVALS)
+            putExtra(EXTRA_APPROVAL_ID, approvalId)
+        }
+        return PendingIntent.getActivity(
+            appContext,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun openAppPendingIntent(
+        destination: String,
+        requestCode: Int,
+        approvalId: String? = null,
+    ): PendingIntent {
         val intent = Intent(appContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             data = Uri.parse("rafiq://open/" + destination)
             putExtra(EXTRA_OPEN_DESTINATION, destination)
+            if (approvalId != null) {
+                putExtra(EXTRA_APPROVAL_ID, approvalId)
+            }
         }
         return PendingIntent.getActivity(
             appContext,
@@ -304,6 +406,49 @@ class RafiqNotifier(
             .setSmallIcon(R.drawable.ic_stat_rafiq)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+
+    private fun confirmBeforeApprove(): Boolean {
+        val repo = settingsRepository ?: return false
+        return try {
+            runBlocking { repo.settings.first().confirmBeforeApprove }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            log.warn(TAG, "confirm_before_approve_lookup_failed error=" + t::class.simpleName)
+            false
+        }
+    }
+
+    private fun isApprovalLocallyResolved(approvalId: String): Boolean {
+        if (approvalId in locallyResolvedApprovalIds) return true
+        val daoTarget = approvalDao
+        val dbTarget = database
+        val lookup: suspend (String) -> ApprovalState? = when {
+            approvalLookup != null -> approvalLookup
+            approvalStateLookup != null -> approvalStateLookup
+            daoTarget != null -> { id -> daoTarget.getById(id)?.state }
+            dbTarget != null -> { id -> dbTarget.approvalDao().getById(id)?.state }
+            else -> return false
+        }
+        val state = try {
+            runBlocking { lookup(approvalId) }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            log.warn(
+                TAG,
+                "approval_state_lookup_failed approval_id=" + approvalId +
+                    " error=" + t::class.simpleName,
+            )
+            null
+        }
+        val resolved = state != null && state != ApprovalState.PENDING
+        if (resolved) {
+            locallyResolvedApprovalIds.add(approvalId)
+        }
+        return resolved
+    }
 
     private fun notify(notificationId: Int, notification: Notification) {
         try {
@@ -396,6 +541,7 @@ class RafiqNotifier(
         private const val TAG = "RafiqNotifier"
 
         const val EXTRA_OPEN_DESTINATION = "app.rafiq.extra.OPEN_DESTINATION"
+        const val EXTRA_APPROVAL_ID = "approval_id"
         const val DESTINATION_APPROVALS = "approvals"
         const val DESTINATION_TASKS = "tasks"
         const val DESTINATION_CHAT = "chat"

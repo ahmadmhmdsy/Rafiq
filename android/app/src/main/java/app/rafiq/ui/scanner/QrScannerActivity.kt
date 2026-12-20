@@ -56,6 +56,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.rafiq.R
+import app.rafiq.RafiqApplication
+import app.rafiq.data.RafiqLog
 import app.rafiq.data.pairing.CameraFrameDecoder
 import app.rafiq.ui.theme.RafiqTheme
 import java.util.concurrent.Executors
@@ -70,8 +72,12 @@ class QrScannerActivity : AppCompatActivity() {
 
     private var resultDelivered = false
 
+    private val scannerLog: RafiqLog?
+        get() = (application as? RafiqApplication)?.container?.rafiqLog
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        scannerLog?.info(TAG, "qr_scanner_start")
         enableEdgeToEdge()
         setContent {
             RafiqTheme {
@@ -83,6 +89,8 @@ class QrScannerActivity : AppCompatActivity() {
     private fun finishWithResult(result: String?) {
         if (resultDelivered) return
         resultDelivered = true
+        // Never log the decoded payload: a pairing QR contains the pairing code/token.
+        scannerLog?.info(TAG, "qr_scanner_result delivered=" + (result != null))
         QrScanResultBus.deliver(result)
         if (!isFinishing) finish()
     }
@@ -90,9 +98,14 @@ class QrScannerActivity : AppCompatActivity() {
     override fun onDestroy() {
         if (!resultDelivered && isFinishing) {
             resultDelivered = true
+            scannerLog?.info(TAG, "qr_scanner_cancelled")
             QrScanResultBus.cancel()
         }
         super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "QrScanner"
     }
 }
 
@@ -288,6 +301,9 @@ private fun CameraPreview(
         }
     }
     val delivered = remember { AtomicBoolean(false) }
+    val log = remember {
+        (context.applicationContext as? RafiqApplication)?.container?.rafiqLog ?: RafiqLog()
+    }
 
     AndroidView(
         factory = { previewView },
@@ -299,18 +315,33 @@ private fun CameraPreview(
         val mainExecutor = ContextCompat.getMainExecutor(context)
         val providerFuture = ProcessCameraProvider.getInstance(context)
         var boundProvider: ProcessCameraProvider? = null
-        val listener = Runnable {
-            try {
-                val provider = providerFuture.get()
+        log.info("QrScanner", "camera_preview_start")
+        lateinit var binding: CameraPreviewBinding<ProcessCameraProvider>
+        binding = CameraPreviewBinding(
+            providerFuture = providerFuture,
+            mainExecutor = mainExecutor,
+            log = log,
+            tag = "QrScanner",
+            onBind = bind@{ provider ->
                 boundProvider = provider
+                if (binding.isDisposed() || analysisExecutor.isShutdown) {
+                    log.info("QrScanner", "camera_bind_after_dispose_skipped")
+                    return@bind
+                }
                 val preview = Preview.Builder().build().also {
                     it.setSurfaceProvider(previewView.surfaceProvider)
                 }
                 val analysis = ImageAnalysis.Builder()
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
+                if (analysisExecutor.isShutdown || binding.isDisposed()) {
+                    log.info("QrScanner", "camera_bind_after_dispose_skipped")
+                    return@bind
+                }
+                // Only hand the analyzer to CameraX while the executor can still accept it.
                 analysis.setAnalyzer(analysisExecutor) { image ->
                     try {
+                        if (analysisExecutor.isShutdown || binding.isDisposed()) return@setAnalyzer
                         val text = CameraFrameDecoder.decode(image)
                         if (!text.isNullOrBlank() && delivered.compareAndSet(false, true)) {
                             mainExecutor.execute { onQrText(text) }
@@ -321,6 +352,10 @@ private fun CameraPreview(
                         image.close()
                     }
                 }
+                if (binding.isDisposed() || analysisExecutor.isShutdown) {
+                    log.info("QrScanner", "camera_bind_after_dispose_skipped")
+                    return@bind
+                }
                 provider.unbindAll()
                 provider.bindToLifecycle(
                     lifecycleOwner,
@@ -328,16 +363,18 @@ private fun CameraPreview(
                     preview,
                     analysis,
                 )
-            } catch (_: Throwable) {
-                mainExecutor.execute { onCameraError() }
-            }
-        }
-        providerFuture.addListener(listener, mainExecutor)
+                log.info("QrScanner", "camera_bind_ok")
+            },
+            onError = { onCameraError() },
+        )
+        binding.start()
         onDispose {
-            try {
-                boundProvider?.unbindAll()
-            } catch (_: Throwable) {
-                // Provider already released.
+            binding.dispose {
+                try {
+                    boundProvider?.unbindAll()
+                } catch (_: Throwable) {
+                    // Provider already released.
+                }
             }
             analysisExecutor.shutdown()
         }

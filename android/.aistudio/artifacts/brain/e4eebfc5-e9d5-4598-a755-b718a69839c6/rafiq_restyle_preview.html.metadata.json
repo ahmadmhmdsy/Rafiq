@@ -1,5 +1,0 @@
-{
-  "summary": "Interactive HTML/CSS/JS prototype demonstrating Rafiq's proposed restyling, motion system, and UX enhancements across all 7 screens (Tasks, Task Detail, Approvals, Diff Viewer, Chat, Pairing, and Settings). Includes live Night/Day Desk animated theme switching, English LTR / Arabic RTL toggle, Reduced Motion toggle, shimmer loading preview, reconnect toast, approval storm & hold-to-approve ring, syntax-tinted LTR diff with sticky header, streaming chat with grouped bubbles, and interactive 7-day Costs bar chart.",
-  "updatedAt": "2026-12-19T07:18:53.916407453Z",
-  "userFacing": true
-}

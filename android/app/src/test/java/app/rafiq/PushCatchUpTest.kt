@@ -2,9 +2,13 @@ package app.rafiq
 
 import android.app.NotificationManager
 import android.content.Context
+import android.os.Looper
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.rafiq.core.contracts.AgentApi
+import app.rafiq.core.contracts.ApprovalKind
+import app.rafiq.core.contracts.ApprovalState
 import app.rafiq.core.contracts.Event
 import app.rafiq.core.contracts.EventKinds
 import app.rafiq.core.contracts.PushMode
@@ -14,6 +18,7 @@ import app.rafiq.data.SyncRepository
 import app.rafiq.data.fake.FakeAgentApi
 import app.rafiq.data.fake.FakeBackendState
 import app.rafiq.data.fake.FakeEventStream
+import app.rafiq.data.local.ApprovalEntity
 import app.rafiq.data.local.RafiqDatabase
 import app.rafiq.data.push.PushCatchUp
 import app.rafiq.data.push.RafiqNotifier
@@ -22,6 +27,8 @@ import app.rafiq.domain.AppSettings
 import app.rafiq.domain.SettingsRepository
 import app.rafiq.domain.ThemePreset
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +40,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -129,6 +137,7 @@ class PushCatchUpTest {
             agentApi = api,
             eventStream = FakeEventStream(FakeBackendState(), Dispatchers.Unconfined, RafiqLog()),
             ioDispatcher = Dispatchers.Unconfined,
+            onEventsApplied = { events -> notifier.notifyForBackgroundEvents(events) },
         )
         try {
             api.events = (11L..120L).map { seq ->
@@ -155,7 +164,8 @@ class PushCatchUpTest {
                 listOf(10L to 50, 60L to 50, 110L to 50),
                 api.eventsSinceCalls,
             )
-            assertEquals(listOf(RafiqNotifier.eventNotificationId(120L)), posted)
+            // With a repository, notifications are posted only from onEventsApplied.
+            assertTrue(posted.isEmpty())
             assertNotNull(
                 shadowOf(notificationManager).getNotification(RafiqNotifier.eventNotificationId(120L)),
             )
@@ -175,11 +185,209 @@ class PushCatchUpTest {
         }
     }
 
-    private fun approvalRequestedEvent(seq: Long, approvalId: String, taskId: String): Event = Event(
+    @Test
+    fun `concurrent wakes for the same seq fetch apply and notify once`() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(context, RafiqDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val settings = InMemorySettings(initialLastSeq = 0L)
+        var notifyBatches = 0
+        val syncRepository = SyncRepository(
+            database = database,
+            settingsRepository = settings,
+            agentApi = api,
+            eventStream = FakeEventStream(FakeBackendState(), Dispatchers.Unconfined, RafiqLog()),
+            ioDispatcher = Dispatchers.Unconfined,
+            onEventsApplied = { events ->
+                notifyBatches += 1
+                notifier.notifyForBackgroundEvents(events)
+            },
+        )
+        try {
+            api.events = listOf(taskUpdatedEvent(120, "tsk_120", "needs_you"))
+            val catchUp = PushCatchUp(api, notifier, RafiqLog(), syncRepository)
+            val payload = PushPayload(v = 1, seq = 120, kind = EventKinds.TASK_UPDATED, taskId = "tsk_120")
+
+            val results = coroutineScope {
+                val first = async(Dispatchers.Default) { catchUp.handle(payload) }
+                val second = async(Dispatchers.Default) { catchUp.handle(payload) }
+                listOf(first.await(), second.await())
+            }
+
+            assertTrue(results.all { it.isEmpty() })
+            assertEquals(1, api.eventsSinceCalls.size)
+            assertEquals(1, notifyBatches)
+            assertEquals(1, shadowOf(notificationManager).allNotifications.size)
+            assertNotNull(
+                shadowOf(notificationManager).getNotification(RafiqNotifier.eventNotificationId(120L)),
+            )
+        } finally {
+            syncRepository.stop()
+            database.close()
+        }
+    }
+
+    @Test
+    fun `foreground app skips notifications but still persists catch-up events`() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(context, RafiqDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val settings = InMemorySettings(initialLastSeq = 0L)
+        val log = RafiqLog()
+        val foregroundNotifier = RafiqNotifier(context, log)
+        val syncRepository = SyncRepository(
+            database = database,
+            settingsRepository = settings,
+            agentApi = api,
+            eventStream = FakeEventStream(FakeBackendState(), Dispatchers.Unconfined, log),
+            log = log,
+            ioDispatcher = Dispatchers.Unconfined,
+            onEventsApplied = { events -> foregroundNotifier.notifyForBackgroundEvents(events) },
+        )
+        setProcessForeground(true)
+        try {
+            api.events = listOf(approvalRequestedEvent(50, "apr_fg", "tsk_fg"))
+            val catchUp = PushCatchUp(api, foregroundNotifier, log, syncRepository)
+
+            val posted = catchUp.handle(
+                PushPayload(v = 1, seq = 50, kind = EventKinds.APPROVAL_REQUESTED, taskId = "tsk_fg", approvalId = "apr_fg"),
+            )
+
+            assertTrue(posted.isEmpty())
+            assertNull(
+                shadowOf(notificationManager).getNotification(
+                    RafiqNotifier.approvalNotificationId("apr_fg"),
+                ),
+            )
+            assertEquals(50L, settings.getLastSeq())
+            assertTrue(log.lastLines().any { it.contains("notify_skip_foreground") && it.contains("apr_fg") })
+        } finally {
+            setProcessForeground(false)
+            syncRepository.stop()
+            database.close()
+        }
+    }
+
+    @Test
+    fun `stale approval request after resolution is skipped without notifying`() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(context, RafiqDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val settings = InMemorySettings(initialLastSeq = 0L)
+        val log = RafiqLog()
+        val syncRepository = SyncRepository(
+            database = database,
+            settingsRepository = settings,
+            agentApi = api,
+            eventStream = FakeEventStream(FakeBackendState(), Dispatchers.Unconfined, log),
+            log = log,
+            ioDispatcher = Dispatchers.Unconfined,
+            onEventsApplied = { events -> notifier.notifyForBackgroundEvents(events) },
+        )
+        try {
+            val catchUp = PushCatchUp(api, notifier, log, syncRepository)
+
+            api.events = listOf(approvalEvent(10, "apr_stale", "tsk_stale", EventKinds.APPROVAL_RESOLVED, "approved"))
+            catchUp.handle(
+                PushPayload(v = 1, seq = 10, kind = EventKinds.APPROVAL_RESOLVED, taskId = "tsk_stale", approvalId = "apr_stale"),
+            )
+            assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
+
+            api.events = listOf(approvalRequestedEvent(20, "apr_stale", "tsk_stale"))
+            val posted = catchUp.handle(
+                PushPayload(v = 1, seq = 20, kind = EventKinds.APPROVAL_REQUESTED, taskId = "tsk_stale", approvalId = "apr_stale"),
+            )
+
+            assertTrue(posted.isEmpty())
+            assertNull(
+                shadowOf(notificationManager).getNotification(
+                    RafiqNotifier.approvalNotificationId("apr_stale"),
+                ),
+            )
+            assertTrue(
+                log.lastLines().any { it.contains("notify_skip_resolved") && it.contains("apr_stale") },
+            )
+        } finally {
+            syncRepository.stop()
+            database.close()
+        }
+    }
+
+    @Test
+    fun `notifier skips resolved approval from lookup and cancels a notification resolved after posting`() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(context, RafiqDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val log = RafiqLog()
+        val dbNotifier = RafiqNotifier(
+            context = context,
+            log = log,
+            approvalLookup = { id -> database.approvalDao().getById(id)?.state },
+        )
+        try {
+            database.approvalDao().upsert(
+                ApprovalEntity(
+                    id = "apr_db_done",
+                    taskId = "tsk_db",
+                    agent = "claude-code",
+                    title = "Edit README.md",
+                    kind = ApprovalKind.EDIT,
+                    state = ApprovalState.APPROVED,
+                    createdAt = "2026-12-19T10:00:00Z",
+                    expiresAt = "2026-12-19T10:30:00Z",
+                ),
+            )
+            var posted = dbNotifier.notifyForEvents(listOf(approvalRequestedEvent(30, "apr_db_done", "tsk_db")))
+            assertTrue(posted.isEmpty())
+            assertNull(
+                shadowOf(notificationManager).getNotification(
+                    RafiqNotifier.approvalNotificationId("apr_db_done"),
+                ),
+            )
+            assertTrue(log.lastLines().any { it.contains("notify_skip_resolved") && it.contains("apr_db_done") })
+
+            val pending = ApprovalEntity(
+                id = "apr_db_cancel",
+                taskId = "tsk_db",
+                agent = "claude-code",
+                title = "Edit README.md",
+                kind = ApprovalKind.EDIT,
+                state = ApprovalState.PENDING,
+                createdAt = "2026-12-19T10:00:00Z",
+                expiresAt = "2026-12-19T10:30:00Z",
+            )
+            database.approvalDao().upsert(pending)
+            posted = dbNotifier.notifyForEvents(listOf(approvalRequestedEvent(31, "apr_db_cancel", "tsk_db")))
+            val cancelId = RafiqNotifier.approvalNotificationId("apr_db_cancel")
+            assertEquals(listOf(cancelId), posted)
+            assertNotNull(shadowOf(notificationManager).getNotification(cancelId))
+
+            database.approvalDao().upsert(pending.copy(state = ApprovalState.APPROVED))
+            posted = dbNotifier.notifyForEvents(listOf(approvalRequestedEvent(32, "apr_db_cancel", "tsk_db")))
+            assertTrue(posted.isEmpty())
+            assertNull(shadowOf(notificationManager).getNotification(cancelId))
+            assertTrue(
+                log.lastLines().count { it.contains("notify_skip_resolved") && it.contains("apr_db_cancel") } >= 1,
+            )
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun approvalRequestedEvent(seq: Long, approvalId: String, taskId: String): Event =
+        approvalEvent(seq, approvalId, taskId, EventKinds.APPROVAL_REQUESTED, "pending")
+
+    private fun approvalEvent(
+        seq: Long,
+        approvalId: String,
+        taskId: String,
+        kind: String,
+        state: String,
+    ): Event = Event(
         seq = seq,
         id = "evt_$seq",
         ts = "2026-12-19T10:00:00Z",
-        kind = EventKinds.APPROVAL_REQUESTED,
+        kind = kind,
         taskId = taskId,
         data = buildJsonObject {
             putJsonObject("approval") {
@@ -188,12 +396,41 @@ class PushCatchUpTest {
                 put("agent", "claude-code")
                 put("title", "Edit README.md")
                 put("kind", "edit")
-                put("state", "pending")
+                put("state", state)
                 put("created_at", "2026-12-19T10:00:00Z")
                 put("expires_at", "2026-12-19T10:30:00Z")
             }
         },
     )
+
+    private fun setProcessForeground(foreground: Boolean) {
+        val owner = ProcessLifecycleOwner.get()
+        val type = owner.javaClass
+        val handlerField = runCatching {
+            type.getDeclaredField("handler").apply { isAccessible = true }
+        }.getOrNull()
+        if (handlerField != null && handlerField.get(owner) == null) {
+            val attach = type.declaredMethods.first {
+                it.name.startsWith("attach") && it.parameterCount == 1
+            }
+            attach.invoke(owner, context)
+        }
+        fun invoke(prefix: String) {
+            val method = type.declaredMethods.firstOrNull {
+                it.name.startsWith(prefix) && it.parameterCount == 0
+            } ?: error("ProcessLifecycleOwner method not found: ${prefix}*")
+            method.invoke(owner)
+        }
+        if (foreground) {
+            invoke("activityStarted")
+            invoke("activityResumed")
+        } else {
+            invoke("activityPaused")
+            invoke("dispatchPauseIfNeeded")
+            invoke("activityStopped")
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
 
     private fun taskUpdatedEvent(seq: Long, taskId: String, state: String): Event = Event(
         seq = seq,

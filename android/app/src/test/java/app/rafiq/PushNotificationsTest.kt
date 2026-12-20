@@ -2,6 +2,7 @@ package app.rafiq
 
 import android.Manifest
 import android.app.Application
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
@@ -10,6 +11,7 @@ import app.rafiq.core.contracts.ApiException
 import app.rafiq.core.contracts.Decision
 import app.rafiq.core.contracts.Event
 import app.rafiq.core.contracts.EventKinds
+import app.rafiq.core.contracts.PushMode
 import app.rafiq.core.contracts.PushPayload
 import app.rafiq.core.contracts.Session
 import app.rafiq.core.contracts.SessionStore
@@ -23,6 +25,13 @@ import app.rafiq.data.push.PushEndpointStore
 import app.rafiq.data.push.PushPayloadCodec
 import app.rafiq.data.push.RafiqNotifier
 import app.rafiq.data.push.StoredPushEndpoint
+import app.rafiq.domain.AppLanguage
+import app.rafiq.domain.AppSettings
+import app.rafiq.domain.SettingsRepository
+import app.rafiq.domain.ThemePreset
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
@@ -654,6 +663,276 @@ class PushNotificationsTest {
         assertNull(PushPayloadCodec.decode(""))
     }
 
+    // --- A1: confirm before approve / auth-required approvals ---
+
+    @Test
+    @Config(sdk = [31])
+    fun `confirm before approve requires authentication on the approve action on api 31`() {
+        val confirmNotifier = RafiqNotifier(
+            context = context,
+            log = RafiqLog(),
+            settingsRepository = FakeSettings(confirmBeforeApprove = true),
+        )
+        confirmNotifier.notifyForEvents(
+            listOf(event(300, EventKinds.APPROVAL_REQUESTED, approvalData("apr_auth31", "tsk_auth31"), "tsk_auth31")),
+        )
+        val notification = shadowOf(notificationManager).getNotification(
+            RafiqNotifier.approvalNotificationId("apr_auth31"),
+        )
+        assertNotNull(notification)
+        assertEquals(2, notification.actions.size)
+        assertTrue(notification.actions[0].isAuthenticationRequired())
+        assertFalse(notification.actions[1].isAuthenticationRequired())
+        assertEquals("Approve", notification.actions[0].title.toString())
+        assertEquals("Deny", notification.actions[1].title.toString())
+        assertTrue(shadowOf(notification.actions[0].actionIntent).isBroadcast)
+        assertTrue(shadowOf(notification.actions[1].actionIntent).isBroadcast)
+
+        val plainNotifier = RafiqNotifier(
+            context = context,
+            log = RafiqLog(),
+            settingsRepository = FakeSettings(confirmBeforeApprove = false),
+        )
+        plainNotifier.notifyForEvents(
+            listOf(event(301, EventKinds.APPROVAL_REQUESTED, approvalData("apr_plain31", "tsk_plain31"), "tsk_plain31")),
+        )
+        val plain = shadowOf(notificationManager).getNotification(
+            RafiqNotifier.approvalNotificationId("apr_plain31"),
+        )
+        assertNotNull(plain)
+        assertFalse(plain.actions[0].isAuthenticationRequired())
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun `confirm before approve opens the app from the approve action on api 29`() {
+        val confirmNotifier = RafiqNotifier(
+            context = context,
+            log = RafiqLog(),
+            settingsRepository = FakeSettings(confirmBeforeApprove = true),
+        )
+        confirmNotifier.notifyForEvents(
+            listOf(event(302, EventKinds.APPROVAL_REQUESTED, approvalData("apr_auth29", "tsk_auth29"), "tsk_auth29")),
+        )
+        val notification = shadowOf(notificationManager).getNotification(
+            RafiqNotifier.approvalNotificationId("apr_auth29"),
+        )
+        assertNotNull(notification)
+        assertEquals(2, notification.actions.size)
+
+        val approve = shadowOf(notification.actions[0].actionIntent)
+        assertTrue(approve.isActivity)
+        val approveIntent = approve.savedIntent
+        assertEquals(MainActivity::class.java.name, approveIntent.component?.className)
+        assertEquals("rafiq://open/approvals", approveIntent.dataString)
+        assertEquals(
+            RafiqNotifier.DESTINATION_APPROVALS,
+            approveIntent.getStringExtra(RafiqNotifier.EXTRA_OPEN_DESTINATION),
+        )
+        assertEquals("apr_auth29", approveIntent.getStringExtra(RafiqNotifier.EXTRA_APPROVAL_ID))
+
+        // Deny stays a one-tap broadcast.
+        val deny = shadowOf(notification.actions[1].actionIntent)
+        assertTrue(deny.isBroadcast)
+        assertEquals("deny", deny.savedIntent.getStringExtra(ApprovalActionReceiver.EXTRA_DECISION))
+        assertEquals("apr_auth29", deny.savedIntent.getStringExtra(ApprovalActionReceiver.EXTRA_APPROVAL_ID))
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun `approve action stays a broadcast on api 29 when confirm before approve is off`() {
+        val plainNotifier = RafiqNotifier(
+            context = context,
+            log = RafiqLog(),
+            settingsRepository = FakeSettings(confirmBeforeApprove = false),
+        )
+        plainNotifier.notifyForEvents(
+            listOf(event(303, EventKinds.APPROVAL_REQUESTED, approvalData("apr_plain29", "tsk_plain29"), "tsk_plain29")),
+        )
+        val notification = shadowOf(notificationManager).getNotification(
+            RafiqNotifier.approvalNotificationId("apr_plain29"),
+        )
+        assertNotNull(notification)
+        assertTrue(shadowOf(notification.actions[0].actionIntent).isBroadcast)
+        assertTrue(shadowOf(notification.actions[1].actionIntent).isBroadcast)
+    }
+
+    @Test
+    fun `approval action handler opens app instead of deciding when confirm is on and device is locked`() = runBlocking {
+        val id = RafiqNotifier.approvalNotificationId("apr_locked")
+        notifier.notifyForEvents(
+            listOf(event(310, EventKinds.APPROVAL_REQUESTED, approvalData("apr_locked", "tsk_locked"), "tsk_locked")),
+        )
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        val app = context as Application
+        clearStartedActivities(app)
+        shadowOf(keyguard).setIsDeviceLocked(true)
+        var called = false
+        val log = RafiqLog()
+        try {
+            val handler = ApprovalActionHandler(
+                context = context,
+                sessionStore = sessionStore(Session("http://127.0.0.1:7432", "srv_1", "box", "dev_1", "tok_secret")),
+                decide = { _, _, _ -> called = true },
+                notifier = notifier,
+                log = log,
+                settingsRepository = FakeSettings(confirmBeforeApprove = true),
+            )
+
+            handler.handle("apr_locked", Decision.APPROVE, "cid_locked", id, "Edit src/auth/login.py")
+
+            assertFalse("Locked device must not send an approval decision", called)
+            val started = shadowOf(app).nextStartedActivity
+            assertNotNull("Expected the approval screen to open", started)
+            assertEquals(MainActivity::class.java.name, started.component?.className)
+            assertEquals("rafiq://open/approvals", started.dataString)
+            assertEquals(RafiqNotifier.DESTINATION_APPROVALS, started.getStringExtra(RafiqNotifier.EXTRA_OPEN_DESTINATION))
+            assertEquals("apr_locked", started.getStringExtra(RafiqNotifier.EXTRA_APPROVAL_ID))
+            assertTrue(log.lastLines().any { it.contains("approve_needs_unlock") && it.contains("apr_locked") })
+            assertNotNull(
+                "Notification must stay actionable until the decision is sent",
+                shadowOf(notificationManager).getNotification(id),
+            )
+        } finally {
+            shadowOf(keyguard).setIsDeviceLocked(false)
+        }
+    }
+
+    @Test
+    fun `deny action still decides immediately while locked with confirm on`() = runBlocking {
+        val id = RafiqNotifier.approvalNotificationId("apr_deny_locked")
+        notifier.notifyForEvents(
+            listOf(
+                event(
+                    311,
+                    EventKinds.APPROVAL_REQUESTED,
+                    approvalData("apr_deny_locked", "tsk_locked"),
+                    "tsk_locked",
+                ),
+            ),
+        )
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        val app = context as Application
+        clearStartedActivities(app)
+        shadowOf(keyguard).setIsDeviceLocked(true)
+        var called: Triple<String, Decision, String>? = null
+        try {
+            val handler = ApprovalActionHandler(
+                context = context,
+                sessionStore = sessionStore(Session("http://127.0.0.1:7432", "srv_1", "box", "dev_1", "tok_secret")),
+                decide = { approvalId, decision, clientDecisionId ->
+                    called = Triple(approvalId, decision, clientDecisionId)
+                },
+                notifier = notifier,
+                log = RafiqLog(),
+                settingsRepository = FakeSettings(confirmBeforeApprove = true),
+            )
+
+            handler.handle("apr_deny_locked", Decision.DENY, "cid_deny_locked", id, "Edit src/auth/login.py")
+
+            assertEquals(Triple("apr_deny_locked", Decision.DENY, "cid_deny_locked"), called)
+            assertNull(shadowOf(app).nextStartedActivity)
+            val notification = shadowOf(notificationManager).getNotification(id)
+            assertNotNull(notification)
+            assertEquals("Denied", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            assertTrue(notification.actions.isNullOrEmpty())
+        } finally {
+            shadowOf(keyguard).setIsDeviceLocked(false)
+        }
+    }
+
+    @Test
+    fun `approve still decides while locked when confirm before approve is off`() = runBlocking {
+        val id = RafiqNotifier.approvalNotificationId("apr_plain_locked")
+        notifier.notifyForEvents(
+            listOf(
+                event(
+                    312,
+                    EventKinds.APPROVAL_REQUESTED,
+                    approvalData("apr_plain_locked", "tsk_locked"),
+                    "tsk_locked",
+                ),
+            ),
+        )
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        val app = context as Application
+        clearStartedActivities(app)
+        shadowOf(keyguard).setIsDeviceLocked(true)
+        var called = false
+        try {
+            val handler = ApprovalActionHandler(
+                context = context,
+                sessionStore = sessionStore(Session("http://127.0.0.1:7432", "srv_1", "box", "dev_1", "tok_secret")),
+                decide = { _, _, _ -> called = true },
+                notifier = notifier,
+                log = RafiqLog(),
+                settingsRepository = FakeSettings(confirmBeforeApprove = false),
+            )
+
+            handler.handle("apr_plain_locked", Decision.APPROVE, "cid_plain_locked", id, "Edit src/auth/login.py")
+
+            assertTrue(called)
+            assertNull(shadowOf(app).nextStartedActivity)
+            val notification = shadowOf(notificationManager).getNotification(id)
+            assertNotNull(notification)
+            assertEquals("Approved", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        } finally {
+            shadowOf(keyguard).setIsDeviceLocked(false)
+        }
+    }
+
+    @Test
+    fun `approve decides immediately while unlocked with confirm before approve on`() = runBlocking {
+        val id = RafiqNotifier.approvalNotificationId("apr_unlocked")
+        notifier.notifyForEvents(
+            listOf(
+                event(
+                    313,
+                    EventKinds.APPROVAL_REQUESTED,
+                    approvalData("apr_unlocked", "tsk_unlocked"),
+                    "tsk_unlocked",
+                ),
+            ),
+        )
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        val app = context as Application
+        clearStartedActivities(app)
+        shadowOf(keyguard).setIsDeviceLocked(false)
+        var called = false
+        val handler = ApprovalActionHandler(
+            context = context,
+            sessionStore = sessionStore(Session("http://127.0.0.1:7432", "srv_1", "box", "dev_1", "tok_secret")),
+            decide = { _, _, _ -> called = true },
+            notifier = notifier,
+            log = RafiqLog(),
+            settingsRepository = FakeSettings(confirmBeforeApprove = true),
+        )
+
+        handler.handle("apr_unlocked", Decision.APPROVE, "cid_unlocked", id, "Edit src/auth/login.py")
+
+        assertTrue(called)
+        assertNull(shadowOf(app).nextStartedActivity)
+        val notification = shadowOf(notificationManager).getNotification(id)
+        assertNotNull(notification)
+        assertEquals("Approved", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    }
+
+    @Test
+    fun `posted notifications only alert once`() {
+        notifier.notifyForEvents(
+            listOf(
+                event(320, EventKinds.APPROVAL_REQUESTED, approvalData("apr_once", "tsk_once"), "tsk_once"),
+                event(321, EventKinds.BRIEF_POSTED, briefData("# Morning\n- Item")),
+            ),
+        )
+        val approval = shadowOf(notificationManager).getNotification(RafiqNotifier.approvalNotificationId("apr_once"))
+        assertNotNull(approval)
+        assertTrue((approval.flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0)
+        val brief = shadowOf(notificationManager).getNotification(RafiqNotifier.eventNotificationId(321))
+        assertNotNull(brief)
+        assertTrue((brief.flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0)
+    }
+
     // --- helpers ---
 
     private fun briefData(markdown: String): JsonObject = buildJsonObject {
@@ -705,6 +984,43 @@ class PushNotificationsTest {
         notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
         notification.tickerText,
     ).joinToString("\n") { it?.toString().orEmpty() }
+
+    private fun clearStartedActivities(app: Application) {
+        while (shadowOf(app).nextStartedActivity != null) {
+            // drain
+        }
+    }
+
+    private class FakeSettings(confirmBeforeApprove: Boolean = false) : SettingsRepository {
+        private val state = MutableStateFlow(AppSettings(confirmBeforeApprove = confirmBeforeApprove))
+        override val settings: Flow<AppSettings> = state.asStateFlow()
+
+        override suspend fun getLastSeq(): Long = state.value.lastSeq
+
+        override suspend fun setLastSeq(seq: Long) {
+            state.value = state.value.copy(lastSeq = seq)
+        }
+
+        override suspend fun setThemePreset(preset: ThemePreset) {
+            state.value = state.value.copy(themePreset = preset)
+        }
+
+        override suspend fun syncLanguageFromSystem(language: AppLanguage) {
+            state.value = state.value.copy(language = language)
+        }
+
+        override suspend fun setPushMode(mode: PushMode) {
+            state.value = state.value.copy(pushMode = mode)
+        }
+
+        override suspend fun setUseFakeServer(enabled: Boolean) {
+            state.value = state.value.copy(useFakeServer = enabled)
+        }
+
+        override suspend fun setConfirmBeforeApprove(confirm: Boolean) {
+            state.value = state.value.copy(confirmBeforeApprove = confirm)
+        }
+    }
 
     private fun sessionStore(session: Session?): SessionStore = object : SessionStore {
         private var current: Session? = session

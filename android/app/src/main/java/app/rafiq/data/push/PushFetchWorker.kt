@@ -24,30 +24,63 @@ class PushFetchWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val raw = inputData.getString(KEY_PAYLOAD) ?: return Result.success()
-        val payload = PushPayloadCodec.decode(raw) ?: return Result.success()
         val app = applicationContext as? RafiqApplication ?: return Result.success()
         val container = app.container
-        if (container.sessionStore.load() == null) return Result.success()
+        val log = container.rafiqLog
+        val raw = inputData.getString(KEY_PAYLOAD)
+        if (raw == null) {
+            log.info(TAG, "push_fetch_worker_outcome result=skipped_no_payload")
+            return Result.success()
+        }
+        val payload = PushPayloadCodec.decode(raw)
+        if (payload == null) {
+            log.info(TAG, "push_fetch_worker_outcome result=skipped_bad_payload")
+            return Result.success()
+        }
+        val ref = " seq=" + payload.seq + " kind=" + payload.kind +
+            " approval_id=" + (payload.approvalId ?: "-")
+        log.info(
+            TAG,
+            "push_fetch_worker_start" + ref + " attempt=" + runAttemptCount,
+        )
+        if (container.sessionStore.load() == null) {
+            log.info(TAG, "push_fetch_worker_outcome" + ref + " result=skipped_no_session")
+            return Result.success()
+        }
         return try {
             container.pushCatchUp.handle(payload)
+            log.info(TAG, "push_fetch_worker_outcome" + ref + " result=success")
             Result.success()
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: ApiException) {
-            container.rafiqLog.warn(
+            log.warn(
                 TAG,
                 "Push catch-up failed: " + e.code + " (" + e.httpStatus + ")",
             )
-            if (e.httpStatus == 401 || e.httpStatus == 403) Result.success() else retryOrGiveUp()
+            val ignored = e.httpStatus == 401 || e.httpStatus == 403
+            val result = if (ignored) Result.success() else retryOrGiveUp()
+            log.info(
+                TAG,
+                "push_fetch_worker_outcome" + ref + " result_code=http_" + e.httpStatus +
+                    " result=" + if (ignored) "success_ignored" else if (runAttemptCount < MAX_ATTEMPTS) "retry" else "give_up",
+            )
+            result
         } catch (io: IOException) {
-            container.rafiqLog.warn(
+            log.warn(
                 TAG,
                 "Push catch-up IO failure: " + (io.message ?: io::class.simpleName),
             )
-            retryOrGiveUp()
+            val result = retryOrGiveUp()
+            log.info(
+                TAG,
+                "push_fetch_worker_outcome" + ref + " result_code=io_failure" +
+                    " result=" + if (runAttemptCount < MAX_ATTEMPTS) "retry" else "give_up",
+            )
+            result
         } catch (t: Throwable) {
-            container.rafiqLog.error(TAG, "Push catch-up unexpected failure", t)
+            log.error(TAG, "Push catch-up unexpected failure", t)
+            log.info(TAG, "push_fetch_worker_outcome" + ref + " result_code=error result=success")
             Result.success()
         }
     }

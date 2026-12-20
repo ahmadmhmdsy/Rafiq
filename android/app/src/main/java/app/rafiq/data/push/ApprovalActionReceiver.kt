@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import app.rafiq.RafiqApplication
 import app.rafiq.core.contracts.Decision
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +25,13 @@ class ApprovalActionReceiver : BroadcastReceiver() {
         val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
         val title = intent.getStringExtra(EXTRA_TITLE) ?: approvalId
         val app = context.applicationContext as? RafiqApplication ?: return
+        val log = app.container.rafiqLog
+        val decisionLabel = decision.name.lowercase()
+        log.info(
+            TAG,
+            "approval_action_receiver_start approval_id=" + approvalId + " decision=" + decisionLabel +
+                " notification_id=" + notificationId,
+        )
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
@@ -34,6 +42,20 @@ class ApprovalActionReceiver : BroadcastReceiver() {
                     notificationId = notificationId,
                     title = title,
                 )
+                log.info(
+                    TAG,
+                    "approval_action_receiver_outcome approval_id=" + approvalId +
+                        " decision=" + decisionLabel + " result_code=handled",
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                log.error(
+                    TAG,
+                    "approval_action_receiver_failed approval_id=" + approvalId +
+                        " decision=" + decisionLabel,
+                    t,
+                )
             } finally {
                 pendingResult.finish()
             }
@@ -41,6 +63,7 @@ class ApprovalActionReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        private const val TAG = "ApprovalActionReceiver"
         const val ACTION_APPROVAL_DECISION = "app.rafiq.action.APPROVAL_DECISION"
         const val EXTRA_APPROVAL_ID = "approval_id"
         const val EXTRA_DECISION = "decision"

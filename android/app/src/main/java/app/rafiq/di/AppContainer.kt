@@ -49,11 +49,12 @@ import app.rafiq.domain.ai.AiProviderStore
 import app.rafiq.domain.ai.LlmClient
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
-    val rafiqLog = RafiqLog()
+    val rafiqLog = RafiqLog(appContext)
 
     val fakeBackend = FakeBackendState()
 
@@ -110,7 +111,14 @@ class AppContainer(context: Context) {
         }
     }
 
-    val rafiqNotifier: RafiqNotifier by lazy { RafiqNotifier(appContext, rafiqLog) }
+    val rafiqNotifier: RafiqNotifier by lazy {
+        RafiqNotifier(
+            context = appContext,
+            log = rafiqLog,
+            settingsRepository = settingsRepository,
+            approvalLookup = { approvalId -> database.approvalDao().getById(approvalId)?.state },
+        )
+    }
 
     val pushEndpointStore: PushEndpointStore by lazy { PushEndpointStore(appContext) }
 
@@ -131,7 +139,18 @@ class AppContainer(context: Context) {
     val pairingScanner: PairingScanner = CameraPairingScanner(appContext)
     val pairingLinkParser: PairingLinkParser = PairingLinkParser()
 
-    val pushCatchUp: PushCatchUp by lazy { PushCatchUp(httpAgentApi, rafiqNotifier, rafiqLog, syncRepository) }
+    /** Process-wide single-flight lock shared by every push catch-up worker: fetch -> apply -> notify. */
+    val pushCatchUpMutex: Mutex = Mutex()
+
+    val pushCatchUp: PushCatchUp by lazy {
+        PushCatchUp(
+            agentApi = httpAgentApi,
+            notifier = rafiqNotifier,
+            log = rafiqLog,
+            syncRepository = syncRepository,
+            mutex = pushCatchUpMutex,
+        )
+    }
 
     val approvalActionHandler: ApprovalActionHandler by lazy {
         ApprovalActionHandler(
@@ -142,6 +161,7 @@ class AppContainer(context: Context) {
             },
             notifier = rafiqNotifier,
             log = rafiqLog,
+            settingsRepository = settingsRepository,
         )
     }
 

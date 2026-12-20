@@ -85,9 +85,14 @@ class SyncRepository(
         }
     }
 
-    suspend fun apply(events: List<Event>) {
-        if (events.isEmpty()) return
-        withContext(ioDispatcher) {
+    /**
+     * Applies the events newer than the persisted last seq and returns the sorted batch that was
+     * actually applied (empty when everything was already applied). [onEventsApplied] is invoked
+     * with the applied events that still warrant local notifications.
+     */
+    suspend fun apply(events: List<Event>): List<Event> {
+        if (events.isEmpty()) return emptyList()
+        return withContext<List<Event>>(ioDispatcher) {
             applyMutex.withLock {
                 val currentLastSeq = settingsRepository.getLastSeq()
                 val sortedBatch = events
@@ -104,7 +109,7 @@ class SyncRepository(
                         "Skipped $skippedCount duplicate/stale event(s) (lastSeq=$currentLastSeq)",
                     )
                 }
-                if (sortedBatch.isEmpty()) return@withLock
+                if (sortedBatch.isEmpty()) return@withLock emptyList()
 
                 val nextDeltas = _streamingDeltas.value.toMutableMap()
                 val nextNotices = _serverNotices.value.toMutableList()
@@ -172,9 +177,10 @@ class SyncRepository(
                     TAG,
                     "Applied ${sortedBatch.size} event(s): seq ${sortedBatch.first().seq}..$newLastSeq",
                 )
-                if (onEventsApplied != null) {
+                val notifiableEvents = filterStaleApprovalRequests(sortedBatch)
+                if (onEventsApplied != null && notifiableEvents.isNotEmpty()) {
                     try {
-                        onEventsApplied.invoke(sortedBatch)
+                        onEventsApplied.invoke(notifiableEvents)
                     } catch (c: CancellationException) {
                         throw c
                     } catch (t: Throwable) {
@@ -184,8 +190,47 @@ class SyncRepository(
                         )
                     }
                 }
+                sortedBatch
             }
         }
+    }
+
+    /**
+     * A stale approval.requested carrying an approval the local database already resolved must
+     * not look like a fresh pending approval to the notifier. Drop it here (and log the event)
+     * before handing the batch to [onEventsApplied]; the notifier also checks the DB before
+     * posting as a second line of defence.
+     */
+    private suspend fun filterStaleApprovalRequests(batch: List<Event>): List<Event> {
+        if (batch.none { it.kind == EventKinds.APPROVAL_REQUESTED }) return batch
+        val resolvedInBatch = batch.asSequence()
+            .filter { it.kind == EventKinds.APPROVAL_RESOLVED }
+            .mapNotNull { approvalIdFrom(it) }
+            .toSet()
+        return batch.filter { event ->
+            if (event.kind != EventKinds.APPROVAL_REQUESTED) return@filter true
+            val approvalId = approvalIdFrom(event) ?: return@filter true
+            if (approvalId in resolvedInBatch) return@filter true
+            val state = try {
+                approvalDao.getById(approvalId)?.state
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                log.warn(TAG, "approval_state_lookup_failed approval_id=$approvalId error=${t::class.simpleName}")
+                null
+            }
+            if (state != null && state != ApprovalState.PENDING) {
+                log.info(TAG, "notify_skip_resolved approval_id=$approvalId")
+                false
+            } else {
+                true
+            }
+        }
+    }
+
+    private fun approvalIdFrom(event: Event): String? {
+        val payload = unwrapPayload(event.data, "approval")
+        return payload.string("id") ?: payload.string("approval_id")
     }
 
     suspend fun addPendingChatMessage(message: ChatMessage) {
@@ -410,13 +455,24 @@ class SyncRepository(
     private suspend fun applyApprovalEvent(event: Event) {
         val payload = unwrapPayload(event.data, "approval")
         val fullApproval = decodeOrNull<Approval>(payload)
+        val isRequest = event.kind == EventKinds.APPROVAL_REQUESTED
         if (fullApproval != null) {
+            val existing = approvalDao.getById(fullApproval.id)
+            if (isRequest && existing != null && existing.state != ApprovalState.PENDING) {
+                // Never let a stale request resurrect an approval that is already resolved locally.
+                log.info(TAG, "Ignored stale approval request approval_id=" + fullApproval.id)
+                return
+            }
             approvalDao.upsert(fullApproval.toEntity())
             return
         }
 
         val approvalId = payload.string("id") ?: payload.string("approval_id") ?: return
         val existing = approvalDao.getById(approvalId)?.toDomain() ?: return
+        if (isRequest && existing.state != ApprovalState.PENDING) {
+            log.info(TAG, "Ignored stale approval request approval_id=" + approvalId)
+            return
+        }
         val merged = existing.copy(
             title = payload.string("title") ?: existing.title,
             kind = payload["kind"]?.let { decodeOrNull<ApprovalKind>(it) } ?: existing.kind,

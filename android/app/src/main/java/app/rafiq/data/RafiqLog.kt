@@ -1,31 +1,71 @@
 package app.rafiq.data
 
+import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.Executors
 
-class RafiqLog(private val capacity: Int = MAX_LINES) {
+/**
+ * In-memory diagnostics log mirrored to logcat and a rotating file on disk.
+ *
+ * The in-memory ring buffer is the source for the diagnostics screen; when a [Context] is
+ * supplied each entry is also written to `filesDir/logs/rafiq.log` off the main thread and
+ * emitted to logcat under `Rafiq/<tag>`. Every write is redacted first. File failures are
+ * swallowed so logging can never take down the app.
+ */
+class RafiqLog(
+    context: Context? = null,
+    private val capacity: Int = MAX_LINES,
+) {
+    constructor(capacity: Int) : this(null, capacity)
 
     private val lock = Any()
-    private val buffer = ArrayDeque<String>(capacity)
+    private val buffer = ArrayDeque<String>(capacity.coerceAtLeast(1))
+    private val appContext: Context? = context?.applicationContext
+    private val writer = if (appContext != null) {
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "rafiq-log-writer").apply { isDaemon = true }
+        }
+    } else {
+        null
+    }
 
     private val _lines = MutableStateFlow<List<String>>(emptyList())
     val lines: StateFlow<List<String>> = _lines.asStateFlow()
 
+    init {
+        if (appContext != null) {
+            loadExistingLines(appContext)
+        }
+    }
+
     fun info(tag: String, message: String) {
-        append("I", tag, message)
+        appendEntries("I", tag, listOf(message))
     }
 
     fun warn(tag: String, message: String) {
-        append("W", tag, message)
+        appendEntries("W", tag, listOf(message))
     }
 
     fun error(tag: String, message: String, throwable: Throwable? = null) {
         val suffix = throwable?.let { " (${it::class.simpleName}: ${it.message ?: ""})" } ?: ""
-        append("E", tag, "$message$suffix")
+        val entries = mutableListOf<String>()
+        entries.add(message + suffix)
+        if (throwable != null) {
+            val stackLines = try {
+                throwable.stackTraceToString().trimEnd().lineSequence().drop(1).toList()
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            entries.addAll(stackLines.take(MAX_STACK_TRACE_LINES - 1))
+        }
+        appendEntries("E", tag, entries)
     }
 
     fun lastLines(limit: Int = DIAGNOSTICS_LIMIT): List<String> = synchronized(lock) {
@@ -39,34 +79,122 @@ class RafiqLog(private val capacity: Int = MAX_LINES) {
         }
     }
 
-    private fun append(level: String, tag: String, rawMessage: String) {
+    private fun appendEntries(level: String, tag: String, rawLines: List<String>) {
+        // One log entry per physical line keeps file, logcat and diagnostics lines aligned.
+        val flattened = rawLines.flatMap { it.lineSequence().toList() }
+        if (flattened.isEmpty()) return
         val ts = TIME_FORMATTER.format(Instant.now())
-        val sanitized = redactSecrets(rawMessage)
-        val entry = "$ts $level/$tag: $sanitized"
+        val entries = flattened.map { raw ->
+            val sanitized = redactSecrets(raw)
+            "$ts $level/$tag: $sanitized"
+        }
         synchronized(lock) {
-            if (buffer.size >= capacity) {
-                buffer.removeFirst()
+            for (entry in entries) {
+                while (buffer.size >= capacity.coerceAtLeast(1)) {
+                    buffer.removeFirst()
+                }
+                buffer.addLast(entry)
             }
-            buffer.addLast(entry)
             _lines.value = buffer.toList()
         }
+        for (entry in entries) {
+            logToLogcat(level, tag, entry)
+        }
+        enqueueFileWrite(entries.joinToString(separator = "\n", postfix = "\n"))
     }
+
+    private fun logToLogcat(level: String, tag: String, entry: String) {
+        val logTag = "Rafiq/$tag"
+        try {
+            when (level) {
+                "E" -> Log.e(logTag, entry)
+                "W" -> Log.w(logTag, entry)
+                else -> Log.i(logTag, entry)
+            }
+        } catch (_: Throwable) {
+            // Logcat can be unavailable in some test/JVM environments; never fail a log call.
+        }
+    }
+
+    private fun loadExistingLines(context: Context) {
+        try {
+            val file = logFile(context)
+            if (!file.isFile) return
+            val lines = file.readLines(Charsets.UTF_8)
+                .filter { it.isNotBlank() }
+                .map { redactSecrets(it) }
+                .takeLast(capacity.coerceAtLeast(1))
+            if (lines.isEmpty()) return
+            synchronized(lock) {
+                buffer.clear()
+                lines.forEach { buffer.addLast(it) }
+                _lines.value = buffer.toList()
+            }
+        } catch (_: Throwable) {
+            // A corrupt or unreadable file must not stop logging in this process.
+        }
+    }
+
+    private fun enqueueFileWrite(text: String) {
+        val executor = writer ?: return
+        val context = appContext ?: return
+        try {
+            executor.execute {
+                try {
+                    appendToFile(context, text)
+                } catch (_: Throwable) {
+                    // Disk full / permission revoked: keep the in-memory log and continue.
+                }
+            }
+        } catch (_: Throwable) {
+            // Executor rejected (shutdown); never crash the caller.
+        }
+    }
+
+    private fun appendToFile(context: Context, text: String) {
+        val file = logFile(context)
+        val dir = file.parentFile
+        if (dir != null && !dir.exists()) {
+            dir.mkdirs()
+        }
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        if (file.exists() && file.length() + bytes.size > MAX_FILE_BYTES) {
+            val backup = File(file.parentFile, BACKUP_FILE_NAME)
+            if (backup.exists()) backup.delete()
+            if (!file.renameTo(backup)) {
+                // Rotation failed; try copying then truncating so recent lines still land.
+                backup.writeBytes(file.readBytes())
+                file.writeBytes(ByteArray(0))
+            }
+        }
+        file.appendBytes(bytes)
+    }
+
+    private fun logFile(context: Context): File =
+        File(File(context.filesDir, LOG_DIR), LOG_FILE_NAME)
 
     companion object {
         const val MAX_LINES = 500
         const val DIAGNOSTICS_LIMIT = 300
+        const val MAX_STACK_TRACE_LINES = 40
+        const val MAX_FILE_BYTES = 1_048_576L
+        const val LOG_DIR = "logs"
+        const val LOG_FILE_NAME = "rafiq.log"
+        const val BACKUP_FILE_NAME = "rafiq.log.1"
 
         private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
             .withZone(ZoneOffset.UTC)
 
         private val BEARER_REGEX = Regex("(?i)(bearer\\s+)[A-Za-z0-9._~+/=-]+")
+        private val RFQ_TOKEN_REGEX = Regex("\\brfq_[A-Za-z0-9_-]+")
         private val TOKEN_PAIR_REGEX = Regex(
-            "(?i)\\b(token|pairing_code|pair_code|secret|auth|p256dh)\\s*([=:])\\s*([^\\s,;\"']+)",
+            "(?i)\\b(token|pairing_code|pair_code|secret|auth|p256dh|api[_-]?key)\\s*([=:])\\s*([^\\s,;\"']+)",
         )
         private val PAIRING_CODE_PARAM_REGEX = Regex("([?&]c=)[^&\\s]+")
 
         fun redactSecrets(input: String): String = input
             .replace(BEARER_REGEX, "$1[REDACTED]")
+            .replace(RFQ_TOKEN_REGEX, "[REDACTED]")
             .replace(TOKEN_PAIR_REGEX, "$1$2[REDACTED]")
             .replace(PAIRING_CODE_PARAM_REGEX, "$1[REDACTED]")
     }

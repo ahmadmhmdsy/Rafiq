@@ -93,8 +93,16 @@ as a tasks-channel notification and a snackbar in the app.
 On Android 13+ the first push setup asks for the notification permission. Channels:
 `rafiq_approvals` (high), `rafiq_tasks` (default), `rafiq_brief` (default). Approval notifications
 carry **Approve** / **Deny** actions that call `POST /v1/approvals/{id}/decision` in the background.
-Telegram and None modes only update the device's mode on the server; Telegram alerts come from the
-server's own bot.
+When **Settings → Approvals → Confirm before approving** is on, Android 12+ marks the Approve action
+as requiring device authentication, while Android 11 opens the app's approval screen instead; if a
+locked-device Approve still reaches the handler it opens the app rather than sending the decision.
+Deny remains one tap. Telegram and None modes only update the device's mode on the server; Telegram
+alerts come from the server's own bot.
+
+Push catch-up runs fetch → apply → notify under one process-wide mutex so concurrent wakes cannot
+double-post, and an approval already resolved locally is never re-posted from a stale event.
+Diagnostics and Developer Tools show the last 300 log lines; the same redacted lines are mirrored
+to logcat under `Rafiq/<tag>` and to `filesDir/logs/rafiq.log` (rotated at 1 MB, one backup).
 
 ## Pairing by camera
 
@@ -112,5 +120,7 @@ codes with ZXing and hands the `rafiq://pair?v=1&u=…&c=…&s=…` link to the 
 
 ## Release
 
-Release builds read signing material from `KEYSTORE_PATH`, `STORE_PASSWORD` and `KEY_PASSWORD`;
-never commit keystores or `.env`. Building and publishing a signed APK is a human-only step (T12).
+Release builds read signing material from `KEYSTORE_PATH`, `STORE_PASSWORD` and `KEY_PASSWORD`.
+If any of those environment variables is unset, Gradle skips release signing with a clear message
+(debug builds and unit tests are unaffected). Never commit keystores, passwords, or `.env` files.
+Building and publishing a signed APK is a human-only step (T12).
