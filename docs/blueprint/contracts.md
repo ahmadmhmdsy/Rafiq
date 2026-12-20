@@ -83,7 +83,8 @@ Unknown kinds are ignored by clients (forward compatibility).
   `reject_always` are never chosen in v1.
 - No decision within `approval_timeout_min` (default 30) → `expired`, and the agent gets `reject_once`.
 - `raw_input` is the tool input as pretty JSON, cut to 4000 chars. `decided_by` is a device id,
-  `telegram` or `timeout`.
+  `telegram`, `timeout` or `server` (the server closed it: the task ended, the agent went away,
+  or the server restarted while it was pending).
 
 ## 5. Pairing
 
