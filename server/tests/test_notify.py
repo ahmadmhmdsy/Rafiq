@@ -15,8 +15,9 @@ import httpx
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from structlog.testing import capture_logs
 
-from rafiq.contracts.models import DecisionRequest, Event, PushMode
+from rafiq.contracts.models import Approval, DecisionRequest, Event, PushMode
 from rafiq.db import DeviceRepo, EventRepo
 from rafiq.errors import ApiError
 from rafiq.logging_setup import _mask
@@ -344,11 +345,15 @@ class FakeBot:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict]] = []
         self.next_id = 100
+        self.fail: set[str] = set()
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         method = request.url.path.rsplit("/", 1)[-1]
         body = json.loads(request.content or b"{}")
         self.calls.append((method, body))
+        if method in self.fail:
+            return httpx.Response(200, json={"ok": False, "error_code": 400,
+                                              "description": "Bad Request: query is too old"})
         if method == "sendMessage":
             self.next_id += 1
             return httpx.Response(200, json={"ok": True, "result": {"message_id": self.next_id}})
@@ -401,11 +406,11 @@ def telegram(approvals=None) -> tuple[TelegramNotifier, FakeBot]:
     return n, bot
 
 
-def press(data: str, user: int = OWNER, message_id: int = 101) -> dict:
+def press(data: str, user: int = OWNER, message_id: int = 101, callback_id: str = "cb1") -> dict:
     return {
         "update_id": 9,
         "callback_query": {
-            "id": "cb1",
+            "id": callback_id,
             "from": {"id": user},
             "data": data,
             "message": {"message_id": message_id, "text": "dsh wants to Edit notes.md (edit)"},
@@ -489,6 +494,102 @@ def test_telegram_closes_buttons_when_decided_elsewhere():
     bot = asyncio.run(run())
     (edit,) = bot.made("editMessageText")
     assert edit["message_id"] == 101 and edit["text"].endswith("Denied on the phone")
+
+
+def test_telegram_second_callback_answers_conflict_and_edits():
+    class TelegramApprovals:
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, str, str]] = []
+            self.states: dict[str, str] = {}
+
+        async def decide(self, approval_id: str, req: DecisionRequest, decided_by: str) -> Approval:
+            self.calls.append((approval_id, req.client_decision_id, decided_by))
+            if approval_id in self.states:
+                raise ApiError(409, "conflict", f"This approval was already {self.states[approval_id]}.")
+            state = "approved" if req.decision == "approve" else "denied"
+            self.states[approval_id] = state
+            return Approval.model_validate({
+                "id": approval_id, "task_id": "tsk_1", "agent": "dsh", "title": "Edit notes.md",
+                "kind": "edit", "state": state, "options": [], "locations": [],
+                "created_at": "2026-12-19T10:00:00Z", "expires_at": "2026-12-19T10:30:00Z",
+                "decided_at": "2026-12-19T10:01:00Z", "decided_by": decided_by,
+            })
+
+    async def run():
+        approvals = TelegramApprovals()
+        bot = FakeBot()
+        n = TelegramNotifier(TOKEN, OWNER, approvals, transport=httpx.MockTransport(bot.handler))
+        await n.handle_update(press("a:apr_1", callback_id="cb1"))
+        await n.handle_update(press("a:apr_1", callback_id="cb2"))
+        await n._client.aclose()
+        return approvals, bot
+
+    approvals, bot = asyncio.run(run())
+    assert [c[1] for c in approvals.calls] == ["tg-cb1", "tg-cb2"]  # one attempt per press, no retry
+    answers = bot.made("answerCallbackQuery")
+    assert [a["text"] for a in answers] == ["Done", "This approval was already approved."]
+    edits = bot.made("editMessageText")
+    assert len(edits) == 2
+    assert "Approved on Telegram" in edits[0]["text"]
+    assert "This approval was already approved." in edits[1]["text"]
+
+
+def test_telegram_early_resolved_skips_buttons_and_logs():
+    async def run():
+        n, bot = telegram()
+        with capture_logs() as logs:
+            await n.notify(ev("approval.resolved", {
+                "approval": approval_dict(state="approved", decided_by="telegram")
+            }))
+            await n.notify(ev("approval.requested", {"approval": approval_dict()}))
+        await n._client.aclose()
+        return bot, logs
+
+    bot, logs = asyncio.run(run())
+    (sent,) = bot.made("sendMessage")
+    assert "reply_markup" not in sent
+    assert sent["text"] == "dsh wants to Edit notes.md (edit): Approved on Telegram"
+    assert bot.made("editMessageText") == []
+    entry = next(e for e in logs if e["event"] == "telegram_skip_resolved")
+    assert entry["approval_id"] == "apr_1"
+
+
+def test_telegram_early_resolved_memory_is_bounded():
+    async def run():
+        n, bot = telegram()
+        for i in range(501):
+            await n.notify(ev("approval.resolved", {
+                "approval": approval_dict(id=f"apr_{i}", state="denied", decided_by="telegram")
+            }))
+        size = len(n._resolved_early)
+        await n.notify(ev("approval.requested", {"approval": approval_dict(id="apr_500")}))
+        await n.notify(ev("approval.requested", {"approval": approval_dict(id="apr_0")}))
+        await n._client.aclose()
+        return size, bot
+
+    size, bot = asyncio.run(run())
+    assert size == 500
+    sends = bot.made("sendMessage")
+    assert len(sends) == 2
+    assert "reply_markup" not in sends[0]  # still remembered: plain resolved message
+    assert "reply_markup" in sends[1]  # oldest dropped: back to normal buttons
+
+
+def test_telegram_answer_callback_failure_is_logged_not_raised():
+    async def run():
+        n, bot = telegram()
+        bot.fail.add("answerCallbackQuery")
+        with capture_logs() as logs:
+            await n.handle_update(press("a:apr_1"))
+        await n._client.aclose()
+        return logs, bot
+
+    logs, bot = asyncio.run(run())
+    entry = next(e for e in logs if e["event"] == "telegram_answer_failed")
+    assert entry["error"] == "TelegramError"
+    dumped = json.dumps(logs, default=str)
+    assert TOKEN not in dumped and "api.telegram.org" not in dumped
+    assert bot.made("editMessageText")  # the card is still closed
 
 
 def test_telegram_only_with_both_env_values(monkeypatch):

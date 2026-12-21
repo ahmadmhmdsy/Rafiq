@@ -10,8 +10,10 @@ import time
 from datetime import timedelta
 from pathlib import Path
 
-from acp.schema import ToolCallLocation, ToolCallUpdate
+import pytest
+from acp.schema import PermissionOption, ToolCallLocation, ToolCallUpdate
 from fastapi.testclient import TestClient
+from structlog.testing import capture_logs
 
 from rafiq.app import create_app
 from rafiq.approvals import approval_fields
@@ -118,9 +120,17 @@ def test_repeated_and_conflicting_decisions(make_client):
     assert again.status_code == 200 and again.json() == first.json()
     # The same client id wins even if the body changed: it is a retry of the stored decision.
     assert decide(c, card["id"], "approve", "cid-x").json() == first.json()
-    assert decide(c, card["id"], "deny", "cid-y").json() == first.json()
-    opposite = decide(c, card["id"], "approve", "cid-z")
-    assert opposite.status_code == 409 and opposite.json()["error"]["code"] == "conflict"
+    # Any other decision against a finalized approval is a 409 conflict, even the same verdict.
+    with capture_logs() as logs:
+        same_new_cid = decide(c, card["id"], "deny", "cid-y")
+        opposite = decide(c, card["id"], "approve", "cid-z")
+    for r in (same_new_cid, opposite):
+        assert r.status_code == 409
+        err = r.json()["error"]
+        assert err["code"] == "conflict" and err["message"] == "This approval was already denied."
+    conflicts = [e for e in logs if e["event"] == "approval_decision_conflict"]
+    assert [e["approval_id"] for e in conflicts] == [card["id"], card["id"]]
+    assert all(e["state"] == "denied" and e["decided_by"] for e in conflicts)
     wait_state(c, task["id"], "done")
 
 
@@ -215,6 +225,41 @@ def test_approval_routes_need_a_token_and_known_ids(make_client):
     assert decide(c, "apr_missing", "deny", "z").status_code == 404
     bad = c.get("/v1/approvals", params={"state": "bogus"}, headers=c.hdr)
     assert bad.status_code == 422 and bad.json()["error"]["code"] == "invalid"
+
+
+def test_cancel_expiry_failure_is_logged(make_client, monkeypatch):
+    c = make_client()
+    svc = c.app.state.approvals
+
+    async def boom(*args, **kwargs):
+        raise RuntimeError("expire failed")
+
+    monkeypatch.setattr(svc, "_expire", boom)
+
+    async def run():
+        async with c.app.state.db.session() as s:
+            task = await TaskRepo(s).create("Cancel while waiting", "fake", "app")
+        req = asyncio.create_task(svc.request(
+            task.id,
+            ToolCallUpdate(tool_call_id="t1", title="Edit notes.md", kind="edit", raw_input={"path": "x"}),
+            [PermissionOption(option_id="once", name="Allow", kind="allow_once")],
+        ))
+        for _ in range(200):
+            if svc._waiting:
+                break
+            await asyncio.sleep(0.01)
+        approval_id = next(iter(svc._waiting))
+        await asyncio.sleep(0.05)  # let request() reach `await future`
+        with capture_logs() as logs:
+            req.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await req
+        return approval_id, logs
+
+    approval_id, logs = c.portal.call(run)
+    entry = next(e for e in logs if e["event"] == "approval_expire_on_cancel_failed")
+    assert entry["approval_id"] == approval_id
+    assert entry.get("exc_info") or "exception" in entry
 
 
 # ---------------------------------------------------------------- unit
