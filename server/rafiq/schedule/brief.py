@@ -102,8 +102,10 @@ async def build_brief(s: AsyncSession, tz: str, now: datetime | None = None) -> 
         parts.append("\nNothing is waiting on you.")
     if blocked or failed:
         parts.append(f"\nBlocked or failed ({len(blocked) + len(failed)}):")
-        parts += [_task_line(t, now, "blocked: " + (t.summary or "no reason given")) for t in blocked]
-        parts += [_task_line(t, now, "failed: " + (t.summary or "no reason given")) for t in failed]
+        parts += [_task_line(t, now, "blocked: " + (t.needs_you_reason or t.summary or "no reason given"))
+                  for t in blocked]
+        parts += [_task_line(t, now, "failed: " + (t.needs_you_reason or t.summary or "no reason given"))
+                  for t in failed]
     if done:
         parts.append(f"\nDone in the last 24 hours ({len(done)}):")
         parts += [f"- {t.title} [{t.agent}]" for t in done]
@@ -126,3 +128,15 @@ class BriefService:
             message = await ChatRepo(s).add("assistant", brief.text)
             event = await self.events.append("brief.posted", {"message": message.model_dump()}, session=s)
         return message, event
+
+    async def posted_today(self, now: datetime | None = None) -> bool:
+        """Whether a brief.posted event exists since local midnight today in self.tz."""
+        now = (now or datetime.now(UTC)).astimezone(UTC)
+        midnight = now.astimezone(ZoneInfo(self.tz)).replace(hour=0, minute=0, second=0, microsecond=0)
+        start = iso(midnight.astimezone(UTC))
+        async with self.db.session() as s:
+            found = await s.scalar(
+                select(func.count()).select_from(EventRow)
+                .where(EventRow.kind == "brief.posted", EventRow.ts >= start)
+            )
+        return bool(found)
