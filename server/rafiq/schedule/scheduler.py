@@ -70,12 +70,6 @@ class Scheduler:
         except Exception:  # noqa: BLE001 - a failed catch-up must not stop the scheduler
             log.exception("brief_failed")
 
-    catch_up = catch_up_brief
-    brief_catch_up = catch_up_brief
-    _catch_up_brief = catch_up_brief
-    _catch_up = catch_up_brief
-    _brief_catch_up = catch_up_brief
-
     def start(self) -> None:
         self._sched = AsyncIOScheduler(timezone=self.tz)
         self._sched.add_job(self.morning_brief, self.trigger, id=BRIEF_JOB, coalesce=True,
