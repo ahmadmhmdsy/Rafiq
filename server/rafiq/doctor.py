@@ -67,11 +67,16 @@ def sntp_offset(host: str = NTP_HOST, timeout: float = 3.0) -> float:
 # ---------------------------------------------------------------- checks
 
 
-def check_python(version: tuple[int, int] = sys.version_info[:2]) -> Check:
+def check_python(version: tuple[int, int] | None = None) -> Check:
+    if version is None:
+        version = (sys.version_info[0], sys.version_info[1])
     shown = f"{version[0]}.{version[1]}"
-    if version >= (3, 12):
+    if version[:2] == (3, 12):
         return Check("Python", OK, shown)
-    return Check("Python", FIX, f"{shown} (3.12+ needed)", "uv python install 3.12 && uv sync")
+    return Check(
+        "Python", FIX, "Rafiq needs Python 3.12 (pyproject pins >=3.12,<3.13)",
+        f"Install Python 3.12 ({shown} found): uv python install 3.12 && uv sync",
+    )
 
 
 def check_data_dir(data_dir: Path) -> list[Check]:

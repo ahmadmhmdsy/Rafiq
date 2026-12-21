@@ -135,7 +135,21 @@ def test_clock_unreachable_and_python_too_old():
 
     assert doctor.check_clock(offline).status == WARN
     assert doctor.check_python((3, 11)).status == FIX
-    assert doctor.check_python((3, 13)).status == OK
+    assert doctor.check_python((3, 12)).status == OK
+    assert doctor.check_python((3, 13)).status == FIX
+
+
+def test_check_python_pins_exactly_312(monkeypatch):
+    message = "Rafiq needs Python 3.12 (pyproject pins >=3.12,<3.13)"
+    for version, status in [((3, 11), FIX), ((3, 12), OK), ((3, 13), FIX)]:
+        monkeypatch.setattr(doctor.sys, "version_info", version)
+        check = doctor.check_python()
+        assert check.status == status, version
+        if status == FIX:
+            assert check.detail == message
+            assert "3.12" in check.fix
+        else:
+            assert check.detail == "3.12"
 
 
 def test_unwritable_data_dir_is_fix(tmp_path, monkeypatch):
