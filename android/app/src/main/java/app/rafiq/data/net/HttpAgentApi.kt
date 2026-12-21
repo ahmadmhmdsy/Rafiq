@@ -42,6 +42,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -68,6 +69,10 @@ class HttpAgentApi(
         .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .writeTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false)
+        // Drop idle connections before the server does (uvicorn closes them after 5 s).
+        // Retries are off so a POST is never sent twice; a POST written to a connection
+        // the server already closed fails with "unexpected end of stream".
+        .connectionPool(ConnectionPool(MAX_IDLE_CONNECTIONS, IDLE_KEEP_ALIVE_SECONDS, TimeUnit.SECONDS))
         .addInterceptor(CleartextGuardInterceptor(isDebug))
         .build()
 
@@ -697,6 +702,10 @@ class HttpAgentApi(
         private const val EMPTY_JSON_OBJECT = "{}"
         private const val CONNECT_TIMEOUT_SECONDS = 10L
         private const val READ_TIMEOUT_SECONDS = 30L
+        private const val MAX_IDLE_CONNECTIONS = 5
+
+        /** Below uvicorn's default keep-alive (5 s); see the connection pool comment. */
+        internal const val IDLE_KEEP_ALIVE_SECONDS = 4L
         private const val MAX_GET_RETRIES = 2
         private const val DEFAULT_RETRY_DELAY_MS = 150L
     }

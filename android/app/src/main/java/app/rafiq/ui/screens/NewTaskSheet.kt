@@ -245,7 +245,7 @@ internal fun NewTaskSheetContent(
                 Column(modifier = Modifier.selectableGroup()) {
                     state.repos.forEachIndexed { index, repo ->
                         if (index > 0) HorizontalDivider(color = tokens.border)
-                        val selected = state.selectedRepoPath == repo.path
+                        val selected = state.selectedRepoId == repo.id
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -253,7 +253,7 @@ internal fun NewTaskSheetContent(
                                 .selectable(
                                     selected = selected,
                                     role = Role.RadioButton,
-                                    onClick = { onSelectRepo(repo.path) },
+                                    onClick = { onSelectRepo(repo.id) },
                                 )
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("new_task_repo_${repo.id}"),

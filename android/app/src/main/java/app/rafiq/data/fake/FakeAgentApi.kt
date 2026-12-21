@@ -130,6 +130,17 @@ class FakeAgentApi(
 
     override suspend fun startTask(request: NewTaskRequest): Task = withContext(dispatcher) {
         checkAuthorized("startTask")
+        // Mirror the server: agent and repo are ids from agents()/repos(), never paths.
+        if (backend.agents.none { it.id == request.agent }) {
+            throw ApiException("invalid", "Unknown agent '${request.agent}'.", 400)
+        }
+        if (backend.repos.none { it.id == request.repo }) {
+            throw ApiException(
+                "invalid",
+                "Unknown repo '${request.repo}'. Only repos listed in config.yaml can be used.",
+                400,
+            )
+        }
         val now = Instant.now().toString()
         val task = backend.mutex.withLock {
             val id = "task_${backend.tasks.size + 1}"

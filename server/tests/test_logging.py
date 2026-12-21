@@ -187,3 +187,25 @@ def test_unhandled_error_returns_request_id_and_logs_traceback(tmp_path):
     assert file_entry["request_id"] == again.headers["X-Request-Id"]
     assert "Traceback (most recent call last)" in file_entry["exception"]
     assert "RuntimeError: boom-for-log" in file_entry["exception"]
+
+
+def test_expected_api_errors_log_their_reason(tmp_path):
+    configure_logging("INFO", tmp_path / "logs")
+    app = create_app(Settings())
+
+    @app.get("/v1/test-invalid")
+    async def bad() -> dict[str, bool]:
+        from rafiq.errors import invalid
+
+        raise invalid("Unknown repo 'E:/x'. Only repos listed in config.yaml can be used.")
+
+    with capture_logs() as logs:
+        response = TestClient(app).get("/v1/test-invalid")
+        unauth = TestClient(app).get("/v1/tasks")
+
+    assert response.status_code == 400 and unauth.status_code == 401
+    entries = [item for item in logs if item["event"] == "api_error"]
+    assert len(entries) == 1  # the 401 is logged as auth_failed, not twice
+    assert entries[0]["status"] == 400
+    assert entries[0]["code"] == "invalid"
+    assert "Unknown repo" in entries[0]["reason"]

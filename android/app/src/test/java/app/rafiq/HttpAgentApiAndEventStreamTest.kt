@@ -125,6 +125,26 @@ class HttpAgentApiAndEventStreamTest {
     }
 
     @Test
+    fun `idle connections are dropped before the server closes them`() = runBlocking {
+        // uvicorn closes idle keep-alive connections after 5 s. With retries off, a POST
+        // written to such a connection fails with "unexpected end of stream" (seen on a
+        // real phone over adb reverse). The pool must not reuse a connection idle that long.
+        assertTrue(HttpAgentApi.IDLE_KEEP_ALIVE_SECONDS < 5)
+        val api = HttpAgentApi(sessionStore = sessionStore, log = log, isDebug = true)
+        val url = "http://127.0.0.1:${server.port}"
+        repeat(3) { server.enqueue(MockResponse().setBody("{\"status\":\"ok\",\"server_id\":\"srv_1\"}")) }
+
+        api.health(url)
+        api.health(url)
+        assertEquals(0, server.takeRequest().sequenceNumber)
+        assertEquals(1, server.takeRequest().sequenceNumber) // quick calls share a connection
+
+        Thread.sleep((HttpAgentApi.IDLE_KEEP_ALIVE_SECONDS * 1000) + 500)
+        api.health(url)
+        assertEquals(0, server.takeRequest().sequenceNumber) // fresh connection after idling
+    }
+
+    @Test
     fun `error body json becomes ApiException with code message and httpStatus`() = runBlocking {
         server.enqueue(
             MockResponse()

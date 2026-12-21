@@ -30,7 +30,7 @@ data class NewTaskSheetState(
     val agents: List<AgentInfo> = emptyList(),
     val repos: List<RepoInfo> = emptyList(),
     val selectedAgentId: String? = null,
-    val selectedRepoPath: String? = null,
+    val selectedRepoId: String? = null,
     val isLoadingOptions: Boolean = false,
     val optionsError: String? = null,
     val isSubmitting: Boolean = false,
@@ -40,7 +40,7 @@ data class NewTaskSheetState(
         get() = title.isNotBlank() &&
             prompt.isNotBlank() &&
             !selectedAgentId.isNullOrBlank() &&
-            !selectedRepoPath.isNullOrBlank() &&
+            !selectedRepoId.isNullOrBlank() &&
             !isSubmitting &&
             !isLoadingOptions
 }
@@ -251,14 +251,14 @@ class TasksViewModel(
                 val validAgent = current.selectedAgentId
                     ?.takeIf { id -> agents.any { it.id == id && it.available } }
                     ?: agents.firstOrNull { it.available }?.id
-                val validRepo = current.selectedRepoPath
-                    ?.takeIf { path -> repos.any { it.path == path } }
-                    ?: repos.firstOrNull()?.path
+                val validRepo = current.selectedRepoId
+                    ?.takeIf { id -> repos.any { it.id == id } }
+                    ?: repos.firstOrNull()?.id
                 newTaskSheet.value = current.copy(
                     agents = agents,
                     repos = repos,
                     selectedAgentId = validAgent,
-                    selectedRepoPath = validRepo,
+                    selectedRepoId = validRepo,
                     isLoadingOptions = false,
                     optionsError = null,
                 )
@@ -285,14 +285,14 @@ class TasksViewModel(
         newTaskSheet.value = newTaskSheet.value.copy(selectedAgentId = agentId, submitError = null)
     }
 
-    fun selectNewTaskRepo(repoPath: String) {
-        newTaskSheet.value = newTaskSheet.value.copy(selectedRepoPath = repoPath, submitError = null)
+    fun selectNewTaskRepo(repoId: String) {
+        newTaskSheet.value = newTaskSheet.value.copy(selectedRepoId = repoId, submitError = null)
     }
 
     fun submitNewTask() {
         val sheet = newTaskSheet.value
         val agent = sheet.selectedAgentId ?: return
-        val repo = sheet.selectedRepoPath ?: return
+        val repo = sheet.selectedRepoId ?: return
         if (!sheet.canSubmit) return
 
         viewModelScope.launch {
@@ -312,7 +312,7 @@ class TasksViewModel(
                     agents = newTaskSheet.value.agents,
                     repos = newTaskSheet.value.repos,
                     selectedAgentId = newTaskSheet.value.agents.firstOrNull { it.available }?.id,
-                    selectedRepoPath = newTaskSheet.value.repos.firstOrNull()?.path,
+                    selectedRepoId = newTaskSheet.value.repos.firstOrNull()?.id,
                 )
             }.onFailure { error ->
                 newTaskSheet.value = newTaskSheet.value.copy(

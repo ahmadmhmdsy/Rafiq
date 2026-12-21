@@ -290,6 +290,9 @@ class TasksScreenTest {
                 .isNotEmpty()
         }
         composeTestRule.onNodeWithText("Fix login flow").assertIsDisplayed()
+        // The server matches repos by id; sending the path gives 400 "Unknown repo".
+        val created = runBlocking { api.tasks().first { it.title == "Fix login flow" } }
+        assertEquals("repo_1", created.repo)
     }
 
     private class InMemorySettings : SettingsRepository {

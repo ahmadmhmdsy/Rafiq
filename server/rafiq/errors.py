@@ -67,6 +67,10 @@ def _response(status: int, code: str, message: str) -> JSONResponse:
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api_error(_req: Request, exc: ApiError) -> JSONResponse:
+        # Expected errors: one warning with the reason the client sees, so a bare
+        # "400" in the log can be traced. 401s are already logged as auth_failed.
+        if exc.status != 401:
+            log.warning("api_error", status=exc.status, code=exc.code, reason=exc.message)
         return _response(exc.status, exc.code, exc.message)
 
     @app.exception_handler(StarletteHTTPException)
