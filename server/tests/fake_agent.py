@@ -19,6 +19,7 @@ import asyncio
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,7 @@ from acp.schema import (
     AgentMessageChunk,
     AgentPlanUpdate,
     Cost,
+    CurrentModeUpdate,
     InitializeResponse,
     NewSessionResponse,
     PermissionOption,
@@ -57,6 +59,11 @@ class FakeAgent:
         self.cwd = Path.cwd()
         self.mode = "auto"
         self.turns = 0
+        self.mode_sets = 0
+        self.cancelled = False
+        pid_file = os.environ.get("FAKE_AGENT_PID_FILE")
+        if pid_file:
+            Path(pid_file).write_text(str(os.getpid()), encoding="utf-8")
 
     def on_connect(self, conn: Any) -> None:
         self.conn = conn
@@ -64,6 +71,11 @@ class FakeAgent:
     async def initialize(
         self, protocol_version: int, client_capabilities: Any = None, client_info: Any = None, **kwargs: Any
     ) -> InitializeResponse:
+        delay = float(os.environ.get("FAKE_AGENT_SLOW_INIT", "0") or 0)
+        if delay > 0:
+            await asyncio.sleep(delay)
+        if os.environ.get("FAKE_AGENT_FAIL_INIT") == "1":
+            raise RuntimeError("fake initialize failed")
         return InitializeResponse(protocol_version=protocol_version)
 
     async def new_session(self, cwd: str, mcp_servers: Any = None, **kwargs: Any) -> NewSessionResponse:
@@ -78,10 +90,15 @@ class FakeAgent:
         return NewSessionResponse(session_id="fake-session-1", modes=modes)
 
     async def set_session_mode(self, session_id: str, mode_id: str, **kwargs: Any) -> SetSessionModeResponse:
+        refuse = os.environ.get("FAKE_AGENT_REFUSE_MODE", "")
+        if refuse == "1" or (refuse == "after_start" and self.mode_sets >= 1):
+            raise RuntimeError("session mode change refused")
+        self.mode_sets += 1
         self.mode = mode_id
         return SetSessionModeResponse()
 
     async def cancel(self, session_id: str, **kwargs: Any) -> None:
+        self.cancelled = True
         return None
 
     async def say(self, sid: str, text: str) -> None:
@@ -90,6 +107,7 @@ class FakeAgent:
     async def prompt(self, session_id: str, prompt: list[Any], **kwargs: Any) -> PromptResponse:
         text = " ".join(getattr(b, "text", "") for b in prompt).strip()
         sid = session_id
+        self.cancelled = False
         if text == "hang":
             await self.say(sid, "Working on it")
             await asyncio.sleep(3600)
@@ -117,6 +135,24 @@ class FakeAgent:
                 await self.say(sid, f"c{i} ")
                 await asyncio.sleep(0.01)
             return PromptResponse(stop_reason="end_turn")
+        if text == "drift":
+            self.mode = "auto"
+            await self.conn.session_update(
+                session_id=sid,
+                update=CurrentModeUpdate(session_update="current_mode_update", current_mode_id="auto"),
+            )
+            deadline = time.monotonic() + 1.0
+            while not self.cancelled and self.mode == "auto" and time.monotonic() < deadline:
+                await asyncio.sleep(0.02)
+            if self.cancelled:
+                return PromptResponse(stop_reason="cancelled")
+            if self.mode == "auto":
+                # The switch back failed; wait briefly for the runner to cancel, never write unapproved.
+                deadline = time.monotonic() + 1.0
+                while not self.cancelled and time.monotonic() < deadline:
+                    await asyncio.sleep(0.02)
+                return PromptResponse(stop_reason="cancelled")
+            await asyncio.sleep(0.05)
 
         await self.say(sid, "Hello ")
         await self.say(sid, "world")

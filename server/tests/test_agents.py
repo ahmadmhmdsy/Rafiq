@@ -10,10 +10,13 @@ import time
 from pathlib import Path
 
 import pytest
-from acp.schema import PermissionOption
+from acp.schema import PermissionOption, ToolCallUpdate
 from fastapi.testclient import TestClient
+from structlog.testing import capture_logs
 
 from rafiq.agents import DenyAllGate, agent_env, choose_outcome
+from rafiq.agents import service as service_module
+from rafiq.agents.runner import AcpRunner, _Client
 from rafiq.agents.service import QUEUED, RESTARTED
 from rafiq.agents.worktrees import cap_diff, parse_diff
 from rafiq.app import create_app
@@ -236,6 +239,148 @@ def test_session_mode_not_offered_blocks(make_client):
     c = make_client(agents={"fake": fake_agent().model_copy(update={"session_mode": "plan"})})
     task = wait_state(c, new_task(c).json()["id"], "blocked")
     assert "session mode 'plan'" in task["needs_you_reason"]
+
+
+def test_cancel_during_start_kills_agent(make_client, tmp_path: Path):
+    pid_file = tmp_path / "agent.pid"
+    c = make_client(agents={"fake": fake_agent(env={
+        "FAKE_AGENT_SLOW_INIT": "30",
+        "FAKE_AGENT_PID_FILE": str(pid_file),
+    })})
+    task = new_task(c).json()
+    wait_for(lambda: pid_file.exists() and pid_file.read_text(encoding="utf-8").strip())
+    wait_for(lambda: c.app.state.tasks.starting.get(task["id"]) is not None)
+    runner = c.app.state.tasks.starting[task["id"]]
+    wait_for(lambda: runner.proc is not None)
+    proc = runner.proc
+
+    with capture_logs() as logs:
+        r = c.post(f"/v1/tasks/{task['id']}/cancel", headers=c.hdr)
+    assert r.status_code == 200 and r.json()["state"] == "cancelled"
+    wait_for(lambda: proc.returncode is not None, timeout=5)
+    assert task["id"] not in c.app.state.tasks._runners
+    assert task["id"] not in c.app.state.tasks.starting
+    running = c.portal.call(asyncio.all_tasks)
+    assert not [t for t in running if t.get_name().startswith("rafiq-updates-")]
+    entry = next(e for e in logs if e["event"] == "agent_start_cancelled")
+    assert entry["task_id"] == task["id"]
+
+
+def test_mode_refused_at_start_blocks(make_client):
+    c = make_client(agents={"fake": fake_agent(env={"FAKE_AGENT_REFUSE_MODE": "1"})})
+    with capture_logs() as logs:
+        task = wait_state(c, new_task(c).json()["id"], "blocked")
+    assert task["needs_you_reason"] == "Agent refused session mode 'default'"
+    wt = Path(c.app.state.settings.data_dir) / "worktrees" / task["id"]
+    assert not (wt / "notes.md").exists()
+    entry = next(e for e in logs if e["event"] == "mode_force_failed")
+    assert entry["task_id"] == task["id"] and entry.get("exc_info")
+
+
+def test_agent_start_failure_is_logged(make_client):
+    c = make_client(agents={"fake": fake_agent(env={"FAKE_AGENT_FAIL_INIT": "1"})})
+    with capture_logs() as logs:
+        task = wait_state(c, new_task(c).json()["id"], "blocked")
+    assert task["needs_you_reason"] == (
+        f"Agent failed to start (RequestError); see logs/agents/{task['id']}.log"
+    )
+    entry = next(e for e in logs if e["event"] == "agent_start_failed")
+    assert entry["task_id"] == task["id"] and entry["agent"] == "Fake"
+    assert entry.get("exc_info") or "exception" in entry
+
+
+def test_mode_drift_is_restored_and_permission_still_asks(make_client):
+    c = make_client()
+    gate = ApproveGate()
+    c.app.state.tasks.gate = gate
+    with capture_logs() as logs:
+        task = wait_state(c, new_task(c, "drift").json()["id"], "needs_you")
+    assert gate.calls == [("Edit notes.md", ["allow_always", "allow_once", "reject_once"])]
+    wt = Path(c.app.state.settings.data_dir) / "worktrees" / task["id"]
+    assert (wt / "notes.md").read_text(encoding="utf-8") == "written (once)\n"
+    names = [e["event"] for e in logs]
+    assert names.count("mode_drift_detected") + names.count("mode_restored") >= 2
+    assert names.index("mode_drift_detected") < names.index("mode_restored")
+    notices = events(c, task["id"], "server.notice")
+    assert any("switched it back to 'default'" in n["data"]["text"] and n["data"]["level"] == "warn"
+               for n in notices)
+
+
+def test_mode_drift_that_cannot_be_restored_blocks(make_client):
+    c = make_client(agents={"fake": fake_agent(env={"FAKE_AGENT_REFUSE_MODE": "after_start"})})
+    gate = ApproveGate()
+    c.app.state.tasks.gate = gate
+    with capture_logs() as logs:
+        task = wait_state(c, new_task(c, "drift").json()["id"], "blocked")
+    assert task["needs_you_reason"] == "Agent left the approval mode and could not be switched back"
+    assert gate.calls == []
+    wt = Path(c.app.state.settings.data_dir) / "worktrees" / task["id"]
+    assert not (wt / "notes.md").exists()
+    notices = events(c, task["id"], "server.notice")
+    assert any(n["data"]["level"] == "error" and "could not be switched back" in n["data"]["text"]
+               for n in notices)
+    assert not any("switched it back to" in n["data"]["text"] for n in notices)
+    entry = next(e for e in logs if e["event"] == "mode_restore_failed")
+    assert entry["task_id"] == task["id"] and entry.get("exc_info")
+
+
+async def test_permission_denied_while_mode_drift_logs(tmp_path: Path):
+    gate = ApproveGate()
+
+    async def emit(kind: str, data: dict) -> None:
+        return None
+
+    runner = AcpRunner(task_id="t-drift", agent=fake_agent(), cwd=tmp_path, env={},
+                       log_path=tmp_path / "agent.log", emit=emit, gate=gate)
+    runner.mode_drift = True
+    with capture_logs() as logs:
+        resp = await _Client(runner).request_permission(
+            session_id="s1",
+            tool_call=ToolCallUpdate(tool_call_id="t1", title="Edit notes.md", kind="edit"),
+            options=[
+                PermissionOption(option_id="always", name="Always", kind="allow_always"),
+                PermissionOption(option_id="no", name="Reject", kind="reject_once"),
+            ],
+        )
+    assert gate.calls == []
+    assert resp.outcome.option_id == "no"
+    entry = next(e for e in logs if e["event"] == "permission_denied_mode_drift")
+    assert entry["task_id"] == "t-drift" and entry["wanted"] == "default"
+
+
+async def test_wait_turns_logs_cancel_timeout(monkeypatch):
+    async def stubborn() -> None:
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            await asyncio.sleep(60)
+
+    task = asyncio.create_task(stubborn())
+    await asyncio.sleep(0)  # let it enter the try block
+    task.cancel()
+    await asyncio.sleep(0)  # deliver the cancellation: it swallows it and sleeps again
+    monkeypatch.setattr(service_module, "CANCEL_WAIT_S", 0.05)
+    svc = object.__new__(service_module.TaskService)
+    try:
+        with capture_logs() as logs:
+            await svc._wait_turns([task], "task_stubborn")
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    entry = next(e for e in logs if e["event"] == "turn_cancel_timeout")
+    assert entry["task_id"] == "task_stubborn" and entry["pending"] == 1
+
+
+def test_turn_started_and_ended_are_logged(make_client):
+    c = make_client()
+    with capture_logs() as logs:
+        task = new_task(c, "env").json()
+        wait_state(c, task["id"], "done")
+    started = [e for e in logs if e["event"] == "turn_started" and e.get("task_id") == task["id"]]
+    ended = [e for e in logs if e["event"] == "turn_ended" and e.get("task_id") == task["id"]]
+    assert started and ended
+    assert ended[-1]["stop_reason"] == "end_turn"
+    assert isinstance(ended[-1]["seconds"], float) and ended[-1]["seconds"] >= 0
 
 
 def test_refusal_fails(make_client):

@@ -47,6 +47,7 @@ SUMMARY_MAX = 4000
 FLUSH_INTERVAL_S = 0.5
 STDIO_LIMIT = 16 * 1024 * 1024
 START_TIMEOUT_S = 120
+MODE_RESTORE_TIMEOUT_S = 10.0
 
 
 class PermissionGate(Protocol):
@@ -167,6 +168,10 @@ class _Client:
     async def request_permission(
         self, session_id: str, tool_call: ToolCallUpdate, options: list[PermissionOption], **kwargs: Any
     ) -> RequestPermissionResponse:
+        if self.r.mode_drift or self.r.mode_lost:
+            log.warning("permission_denied_mode_drift", task_id=self.r.task_id, mode=self.r._mode,
+                        wanted=self.r.agent.session_mode)
+            return choose_outcome("deny", options)
         await self.r.drain()
         await self.r.output.boundary()
         tool_call = self.r.merged_tool_call(tool_call)
@@ -234,6 +239,9 @@ class AcpRunner:
         self._stopping = False
         self._tool_calls: dict[str, dict[str, str]] = {}
         self._tool_fields: dict[str, dict[str, Any]] = {}  # everything the agent said per tool call
+        self._mode: str | None = None
+        self.mode_drift = False
+        self.mode_lost = False
         self._mode_fix: asyncio.Task[None] | None = None
         self._updates: asyncio.Queue[Any] = asyncio.Queue()
         self._consumer: asyncio.Task[None] | None = None
@@ -267,7 +275,12 @@ class AcpRunner:
             session = await asyncio.wait_for(conn.new_session(cwd=str(self.cwd), mcp_servers=[]),
                                              START_TIMEOUT_S)
             self.session_id = session.session_id
+            self._mode = session.modes.current_mode_id if session.modes else None
             await self._force_mode(session.modes)
+        except asyncio.CancelledError:
+            log.warning("agent_start_cancelled", task_id=self.task_id)
+            await asyncio.shield(self._abort(stack))
+            raise
         except RunnerError:
             await self._abort(stack)
             raise
@@ -279,6 +292,7 @@ class AcpRunner:
             raise RunnerError("Agent did not answer while starting (timeout).") from None
         except Exception as exc:  # noqa: BLE001 - any start failure blocks the task
             code = self.exit_code
+            log.exception("agent_start_failed", task_id=self.task_id, agent=self.agent.name)
             await self._abort(stack)
             detail = f"exit code {code}" if code is not None else type(exc).__name__
             raise RunnerError(f"Agent failed to start ({detail}); see logs/agents/{self.task_id}.log")\
@@ -291,8 +305,15 @@ class AcpRunner:
         available = {m.id for m in modes.available_modes} if modes else set()
         if wanted not in available:
             raise RunnerError(f"Agent does not offer session mode '{wanted}'; refusing to run it.")
-        if modes.current_mode_id != wanted:
-            await self._conn.set_session_mode(session_id=self.session_id, mode_id=wanted)
+        if self._mode != wanted:
+            try:
+                await self._conn.set_session_mode(session_id=self.session_id, mode_id=wanted)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("mode_force_failed", task_id=self.task_id, mode=self._mode, wanted=wanted)
+                raise RunnerError(f"Agent refused session mode '{wanted}'") from None
+            self._mode = wanted
 
     async def prompt(self, text: str) -> str:
         """Run one prompt turn; returns the ACP stop reason. Raises if the process dies."""
@@ -319,8 +340,12 @@ class AcpRunner:
 
     async def cancel(self) -> None:
         if self.alive and self.session_id:
-            with contextlib.suppress(Exception):
+            try:
                 await asyncio.wait_for(self._conn.cancel(session_id=self.session_id), 5)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.warning("agent_cancel_failed", task_id=self.task_id, exc_info=True)
 
     async def drain(self, timeout: float = 30) -> None:
         """Wait until every update received so far has been handled."""
@@ -355,8 +380,10 @@ class AcpRunner:
 
     async def _abort(self, stack: AsyncExitStack) -> None:
         await self._close(stack)
-        if self._consumer:
-            self._consumer.cancel()
+        consumer, self._consumer = self._consumer, None
+        if consumer is not None and not consumer.done():
+            consumer.cancel()
+            await asyncio.gather(consumer, return_exceptions=True)
 
     @staticmethod
     async def _close(stack: AsyncExitStack) -> None:
@@ -411,21 +438,56 @@ class AcpRunner:
         await self.emit("task.tool_call", info)
 
     async def _mode_changed(self, mode_id: str) -> None:
+        self._mode = mode_id
         wanted = self.agent.session_mode
         if not wanted or mode_id == wanted or self.session_id is None:
             return
-        log.warning("agent_mode_changed", task_id=self.task_id, mode=mode_id, wanted=wanted)
-        await self.emit("server.notice", {
-            "level": "warn",
-            "text": f"Agent switched to mode '{mode_id}'; Rafiq switched it back to '{wanted}'.",
-        })
+        self.mode_drift = True
+        log.warning("mode_drift_detected", task_id=self.task_id, mode=mode_id, wanted=wanted)
 
         async def fix() -> None:
-            with contextlib.suppress(Exception):
-                await self._conn.set_session_mode(session_id=self.session_id, mode_id=wanted)
+            try:
+                try:
+                    await asyncio.wait_for(
+                        self._conn.set_session_mode(session_id=self.session_id, mode_id=wanted),
+                        MODE_RESTORE_TIMEOUT_S,
+                    )
+                except asyncio.CancelledError:
+                    raise
+                except Exception:  # noqa: BLE001 - any failure/timeout loses the approval mode
+                    log.exception("mode_restore_failed", task_id=self.task_id, mode=mode_id, wanted=wanted)
+                    self.mode_lost = True
+                    try:
+                        await self.emit("server.notice", {
+                            "level": "error",
+                            "text": f"Agent left approval mode '{wanted}' and could not be switched back; "
+                                    "the task was stopped.",
+                        })
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:
+                        log.exception("mode_restore_notice_failed", task_id=self.task_id)
+                    await self.cancel()
+                    return
+                self._mode = wanted
+                self.mode_drift = False
+                log.info("mode_restored", task_id=self.task_id, mode=wanted)
+                try:
+                    await self.emit("server.notice", {
+                        "level": "warn",
+                        "text": f"Agent switched to mode '{mode_id}'; Rafiq switched it back to '{wanted}'.",
+                    })
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    log.exception("mode_restore_notice_failed", task_id=self.task_id)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - a background fix must never die silently
+                log.exception("mode_restore_background_failed", task_id=self.task_id)
 
         # Not awaited here: the agent may be waiting for this notification to be handled.
-        self._mode_fix = asyncio.create_task(fix())
+        self._mode_fix = asyncio.create_task(fix(), name=f"rafiq-mode-fix-{self.task_id}")
 
 
 __all__ = ["AcpRunner", "DenyAllGate", "PermissionGate", "RequestError", "RunnerError", "choose_outcome"]

@@ -28,6 +28,7 @@ from rafiq.contracts.models import NewTaskRequest, Task, TaskDiff, TaskState
 from rafiq.db import CostRepo, Database, TaskRepo
 from rafiq.errors import conflict, invalid, not_found
 from rafiq.events import EventLog
+from rafiq.logging_setup import bind_task
 
 log = structlog.get_logger("rafiq.agents.service")
 
@@ -35,6 +36,8 @@ QUEUED = "Queued"
 RESTARTED = "Server restarted while the agent was working."
 REVIEW = "review"
 TERMINAL = {TaskState.DONE, TaskState.CANCELLED}
+CANCEL_WAIT_S = 10
+MODE_LOST_REASON = "Agent left the approval mode and could not be switched back"
 
 
 class TaskService:
@@ -51,6 +54,7 @@ class TaskService:
         self.gate: PermissionGate = gate or DenyAllGate()
         self._slots = asyncio.Semaphore(settings.max_parallel_tasks)
         self._runners: dict[str, AcpRunner] = {}
+        self.starting: dict[str, AcpRunner] = {}  # runners whose start() is still in progress
         self._locks: dict[str, asyncio.Lock] = {}
         self._turns: dict[str, set[asyncio.Task[None]]] = {}
         self._ended: set[str] = set()  # cancelled / marked done: running turns end quietly
@@ -113,7 +117,7 @@ class TaskService:
         if runner is not None:
             await runner.cancel()
         await self._stop_runner(task_id)
-        self._cancel_turns(task_id)
+        await self._wait_turns(self._cancel_turns(task_id), task_id)
         return await self._update(task_id, state=TaskState.CANCELLED, needs_you_reason=None)
 
     async def mark_done(self, task_id: str) -> Task:
@@ -142,7 +146,7 @@ class TaskService:
     async def shutdown(self) -> None:
         self._closing = True
         for task_id in list(self._turns):
-            self._cancel_turns(task_id)
+            await self._wait_turns(self._cancel_turns(task_id), task_id)
         for task_id in list(self._runners):
             await self._stop_runner(task_id)
 
@@ -168,50 +172,67 @@ class TaskService:
         turn.add_done_callback(lambda t: self._turns.get(task_id, set()).discard(t))
 
     async def _turn(self, task_id: str, text: str) -> None:
-        try:
-            async with self._locks.setdefault(task_id, asyncio.Lock()):
-                queued = self._slots.locked()
-                if queued:
-                    await self._update(task_id, summary=QUEUED)
-                async with self._slots:
-                    if task_id in self._ended or self._closing:
-                        return
+        with bind_task(task_id):
+            started = time.monotonic()
+            log.info("turn_started", task_id=task_id)
+            stop_reason = "error"
+            try:
+                async with self._locks.setdefault(task_id, asyncio.Lock()):
+                    queued = self._slots.locked()
                     if queued:
-                        await self._update(task_id, summary=None)
-                    await self._run_turn(task_id, text)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001 - never let a turn crash silently
-            log.exception("turn_crashed", task_id=task_id)
-            if not self._quiet(task_id):
-                await self._fail(task_id, "Internal error while running the agent; see the server log.")
+                        await self._update(task_id, summary=QUEUED)
+                    async with self._slots:
+                        if task_id in self._ended or self._closing:
+                            stop_reason = "cancelled"
+                            return
+                        if queued:
+                            await self._update(task_id, summary=None)
+                        stop_reason = await self._run_turn(task_id, text)
+            except asyncio.CancelledError:
+                stop_reason = "cancelled"
+                raise
+            except Exception:  # noqa: BLE001 - never let a turn crash silently
+                log.exception("turn_crashed", task_id=task_id)
+                stop_reason = "crashed"
+                if not self._quiet(task_id):
+                    await self._fail(task_id, "Internal error while running the agent; see the server log.")
+            finally:
+                log.info("turn_ended", task_id=task_id, stop_reason=stop_reason,
+                         seconds=round(time.monotonic() - started, 3))
 
-    async def _run_turn(self, task_id: str, text: str) -> None:
+    async def _run_turn(self, task_id: str, text: str) -> str:
         runner = self._runners.get(task_id)
         if runner is None or not runner.alive:
             runner = await self._start_runner(task_id)
             if runner is None:
-                return
+                return "blocked"
         started = time.monotonic()
         try:
             stop_reason = await runner.prompt(text)
+        except asyncio.CancelledError:
+            raise
         except Exception as exc:  # noqa: BLE001
             await self._record_cost(task_id, runner, time.monotonic() - started)
             if self._quiet(task_id):
-                return
+                return "cancelled"
+            if runner.mode_lost:
+                await self._stop_runner(task_id)
+                await self._block(task_id, MODE_LOST_REASON)
+                return "blocked"
             if not runner.alive or isinstance(exc, ConnectionError):
                 code = await runner.wait_exit(2)
                 await self._stop_runner(task_id)
                 await self._block(task_id, f"The agent stopped unexpectedly (exit code {code}).")
-            else:
-                log.warning("prompt_failed", task_id=task_id, error=type(exc).__name__)
-                await self._stop_runner(task_id)
-                await self._fail(task_id, f"The agent reported an error: {exc}"[:500])
-            return
+                return "blocked"
+            log.warning("prompt_failed", task_id=task_id, error=type(exc).__name__)
+            await self._stop_runner(task_id)
+            await self._fail(task_id, f"The agent reported an error: {exc}"[:500])
+            return "failed"
         await self._record_cost(task_id, runner, time.monotonic() - started)
         if self._quiet(task_id):
-            return
+            return "cancelled"
         await self._finish_turn(task_id, runner, stop_reason)
+        return stop_reason
 
     async def _record_cost(self, task_id: str, runner: AcpRunner, seconds: float) -> None:
         """One costs row per agent turn: run time always, USD and tokens when the agent reports them."""
@@ -226,6 +247,10 @@ class TaskService:
             log.warning("cost_record_failed", task_id=task_id)
 
     async def _finish_turn(self, task_id: str, runner: AcpRunner, stop_reason: str) -> None:
+        if runner.mode_lost:
+            await self._stop_runner(task_id)
+            await self._block(task_id, MODE_LOST_REASON)
+            return
         summary = runner.take_summary()
         if summary:
             await self.events.append("task.report", {"summary": summary}, task_id=task_id)
@@ -273,11 +298,14 @@ class TaskService:
             task_id=task_id, agent=agent, cwd=Path(rt.worktree_path), env=agent_env(agent),
             log_path=self.settings.data_dir / "logs" / "agents" / f"{task_id}.log", emit=emit, gate=self,
         )
+        self.starting[task_id] = runner
         try:
             await runner.start()
         except RunnerError as exc:
             await self._block(task_id, str(exc))
             return None
+        finally:
+            self.starting.pop(task_id, None)
         self._runners[task_id] = runner
         await self._update(task_id, acp_session_id=runner.session_id)
         return runner
@@ -288,11 +316,21 @@ class TaskService:
         if runner is not None:
             await runner.stop()
 
-    def _cancel_turns(self, task_id: str) -> None:
+    def _cancel_turns(self, task_id: str) -> list[asyncio.Task[None]]:
         current = asyncio.current_task()
+        tasks: list[asyncio.Task[None]] = []
         for turn in list(self._turns.get(task_id, ())):
             if turn is not current:
                 turn.cancel()
+                tasks.append(turn)
+        return tasks
+
+    async def _wait_turns(self, tasks: list[asyncio.Task[None]], task_id: str) -> None:
+        if not tasks:
+            return
+        _done, pending = await asyncio.wait(tasks, timeout=CANCEL_WAIT_S)
+        if pending:
+            log.warning("turn_cancel_timeout", task_id=task_id, pending=len(pending))
 
     def _quiet(self, task_id: str) -> bool:
         return self._closing or task_id in self._ended
