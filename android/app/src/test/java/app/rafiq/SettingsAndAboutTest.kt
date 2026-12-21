@@ -19,7 +19,6 @@ import app.rafiq.core.contracts.CostDay
 import app.rafiq.core.contracts.Device
 import app.rafiq.core.contracts.PushController
 import app.rafiq.core.contracts.PushMode
-import app.rafiq.core.contracts.PushRegistration
 import app.rafiq.core.contracts.PushState
 import app.rafiq.core.contracts.Session
 import app.rafiq.core.contracts.SessionStore
@@ -185,9 +184,8 @@ class SettingsAndAboutTest {
     }
 
     @Test
-    fun `notifications choices call pushController use and registerPush with exact helper copy`() {
+    fun `notifications choices call pushController use and show helper copy`() {
         val usedModes = mutableListOf<PushMode>()
-        val registered = mutableListOf<PushRegistration>()
         val trackingPush = object : PushController {
             private val _state = MutableStateFlow<PushState>(PushState.Off)
             override val state: StateFlow<PushState> = _state.asStateFlow()
@@ -199,9 +197,6 @@ class SettingsAndAboutTest {
         val stubApi = object : AgentApi by fakeApi {
             override suspend fun devices(): List<Device> = emptyList()
             override suspend fun costs(days: Int): List<CostDay> = emptyList()
-            override suspend fun registerPush(registration: PushRegistration) {
-                registered.add(registration)
-            }
         }
 
         val viewModel = SettingsViewModel(
@@ -226,7 +221,9 @@ class SettingsAndAboutTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText("Push arrives in a later build").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Instant push through the ntfy app (UnifiedPush distributor)")
+            .performScrollTo()
+            .assertIsDisplayed()
         composeTestRule.onNodeWithText("Alerts come from your own bot; set it up on the server").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("The app checks for news when you open it").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_push_option_ntfy_status", useUnmergedTree = true).assertIsDisplayed()
@@ -239,7 +236,6 @@ class SettingsAndAboutTest {
         composeTestRule.waitForIdle()
 
         assertEquals(listOf(PushMode.NTFY, PushMode.TELEGRAM, PushMode.NONE), usedModes)
-        assertEquals(listOf(PushMode.NTFY, PushMode.TELEGRAM, PushMode.NONE), registered.map { it.mode })
     }
 
     @Test

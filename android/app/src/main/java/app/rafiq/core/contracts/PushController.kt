@@ -12,4 +12,7 @@ sealed interface PushState {
 interface PushController {
     val state: StateFlow<PushState>
     suspend fun use(mode: PushMode)
+
+    /** Drops this device's local push registration (called when the server is forgotten). */
+    suspend fun forgetServer() = Unit
 }

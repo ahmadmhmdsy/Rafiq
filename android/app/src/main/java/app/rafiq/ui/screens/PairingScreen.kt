@@ -283,7 +283,7 @@ fun PairingScreen(
                 if (uiState.scannerAvailable) {
                     OutlinedButton(
                         onClick = viewModel::scanQrCode,
-                        enabled = !uiState.isPairing,
+                        enabled = !uiState.isPairing && !uiState.isScanning,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -300,7 +300,9 @@ fun PairingScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.pairing_scan_qr),
+                            text = stringResource(
+                                if (uiState.isScanning) R.string.pairing_scanning else R.string.pairing_scan_qr,
+                            ),
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }

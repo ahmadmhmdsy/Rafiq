@@ -72,6 +72,9 @@ interface ChatMessageDao {
     @Query("SELECT id FROM chat_messages WHERE pending = 1")
     suspend fun getPendingIds(): List<String>
 
+    @Query("SELECT * FROM chat_messages WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<String>): List<ChatMessageEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ChatMessageEntity)
 

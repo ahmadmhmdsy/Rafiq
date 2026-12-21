@@ -11,11 +11,18 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.ApiException
+import app.rafiq.core.contracts.Event
+import app.rafiq.core.contracts.EventKinds
+import app.rafiq.core.contracts.PairResponse
 import app.rafiq.core.contracts.PairingLink
 import app.rafiq.core.contracts.PairingScanner
+import app.rafiq.core.contracts.PushController
 import app.rafiq.core.contracts.PushMode
+import app.rafiq.core.contracts.PushState
 import app.rafiq.core.contracts.Session
 import app.rafiq.core.contracts.SessionStore
+import app.rafiq.core.contracts.Task
+import app.rafiq.core.contracts.TaskState
 import app.rafiq.data.RafiqLog
 import app.rafiq.data.SyncRepository
 import app.rafiq.data.UnauthorizedReportingAgentApi
@@ -24,6 +31,7 @@ import app.rafiq.data.fake.FakeBackendState
 import app.rafiq.data.fake.FakeEventStream
 import app.rafiq.data.pairing.UnavailablePairingScanner
 import app.rafiq.data.local.RafiqDatabase
+import app.rafiq.data.local.RafiqJson
 import app.rafiq.data.repository.TasksRepository
 import app.rafiq.domain.AppLanguage
 import app.rafiq.domain.AppSettings
@@ -42,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -59,6 +68,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import org.robolectric.annotation.Config
 import java.io.IOException
 
@@ -202,6 +213,74 @@ class PairingFlowTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `real link disables fake mode and keeps pairing when the first sync fails`() = runTest {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        try {
+            assertTrue(settings.settings.first().useFakeServer)
+            val stub = object : AgentApi by api {
+                override suspend fun health(baseUrl: String): String = "srv_real"
+
+                override suspend fun pair(link: PairingLink, deviceName: String): PairResponse {
+                    assertEquals("http://192.168.1.50:7432", link.baseUrl)
+                    assertEquals("REALCODE", link.code)
+                    return PairResponse(
+                        deviceId = "dev_real",
+                        token = "tok_real_secret",
+                        serverId = "srv_real",
+                        serverName = "Home Box",
+                    )
+                }
+
+                override suspend fun eventsSince(seq: Long, limit: Int): List<Event> =
+                    throw IOException("server offline")
+            }
+            val vm = createViewModel(stub)
+            var paired = false
+            val collectJob = launch {
+                vm.pairedEvents.first()
+                paired = true
+            }
+
+            vm.onLinkChange("rafiq://pair?v=1&u=http%3A%2F%2F192.168.1.50%3A7432&c=REALCODE&s=srv_real")
+            vm.pair()
+            collectJob.join()
+
+            assertTrue(paired)
+            assertNull(vm.uiState.value.error)
+            assertFalse(settings.settings.first().useFakeServer)
+            val saved = sessionMonitor.load()
+            assertNotNull(saved)
+            assertEquals("srv_real", saved?.serverId)
+            assertEquals("http://192.168.1.50:7432", saved?.baseUrl)
+            assertEquals("tok_real_secret", saved?.token)
+            assertFalse(log.lastLines(300).any { it.contains("tok_real_secret") })
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `failed real pairing restores fake mode and keeps no session`() = runTest {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        try {
+            val stub = object : AgentApi by api {
+                override suspend fun health(baseUrl: String): String = throw IOException("unreachable")
+            }
+            val vm = createViewModel(stub)
+            vm.onLinkChange("rafiq://pair?v=1&u=http%3A%2F%2F192.168.1.50%3A7432&c=REALCODE&s=srv_real")
+            vm.pair()
+
+            assertEquals(PairingError.UNREACHABLE, vm.uiState.value.error)
+            assertTrue(settings.settings.first().useFakeServer)
+            assertNull(sessionMonitor.load())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test
     fun `pairing screen hides scan qr when unavailable and shows when available`() {
         val vmUnavailable = createViewModel(api, UnavailablePairingScanner())
@@ -286,6 +365,59 @@ class PairingFlowTest {
         composeTestRule.onNodeWithTag("pairing_fill_test_link_button").assertDoesNotExist()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `pairing clears cached data from the previous server before syncing`() = runTest {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        try {
+            val staleTask = Task(
+                id = "stale_task",
+                title = "Old server task",
+                state = TaskState.WORKING,
+                agent = "claude-code",
+                repo = "~/old-project",
+                branch = "main",
+                createdAt = "2026-12-18T10:00:00Z",
+                updatedAt = "2026-12-18T10:00:00Z",
+            )
+            syncRepository.apply(
+                listOf(
+                    Event(
+                        seq = 9L,
+                        id = "evt_stale",
+                        ts = "2026-12-18T10:00:00Z",
+                        kind = EventKinds.TASK_CREATED,
+                        taskId = "stale_task",
+                        data = RafiqJson.encodeToJsonElement(staleTask).jsonObject,
+                    ),
+                ),
+            )
+            assertEquals(9L, settings.getLastSeq())
+            assertEquals(1, tasksRepository.observeTasks().first().size)
+
+            val vm = createViewModel(api)
+            var paired = false
+            val collectJob = launch {
+                vm.pairedEvents.first()
+                paired = true
+            }
+
+            vm.onLinkChange("rafiq://pair?v=1&u=http%3A%2F%2F10.0.2.2%3A7432&c=TESTCODE&s=srv_fake")
+            vm.pair()
+            collectJob.join()
+
+            assertTrue(paired)
+            assertNull(vm.uiState.value.error)
+            assertEquals("srv_fake", sessionMonitor.load()?.serverId)
+            val tasks = tasksRepository.observeTasks().first()
+            assertEquals(3, tasks.size)
+            assertTrue(tasks.none { it.id == "stale_task" })
+            assertTrue(settings.getLastSeq() > 0L)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test
     fun `settings server displays session and forget clears session room and lastSeq`() = runTest {
         sessionMonitor.save(
@@ -301,10 +433,19 @@ class PairingFlowTest {
         assertTrue(tasksRepository.observeTasks().first().isNotEmpty())
         assertTrue(settings.getLastSeq() > 0L)
 
+        var pushForgotten = false
+        val pushController = object : PushController {
+            override val state: StateFlow<PushState> = MutableStateFlow<PushState>(PushState.Off)
+            override suspend fun use(mode: PushMode) = Unit
+            override suspend fun forgetServer() {
+                pushForgotten = true
+            }
+        }
         val settingsVm = SettingsViewModel(
             settingsRepository = settings,
             sessionMonitor = sessionMonitor,
             syncRepository = syncRepository,
+            pushController = pushController,
         )
         var forgotten = false
 
@@ -338,6 +479,7 @@ class PairingFlowTest {
         composeTestRule.waitForIdle()
 
         assertTrue(forgotten)
+        assertTrue(pushForgotten)
         assertNull(sessionMonitor.load())
         assertEquals(0L, settings.getLastSeq())
         assertEquals(0, database.taskDao().observeCount().first())

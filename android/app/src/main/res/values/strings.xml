@@ -215,7 +215,7 @@
     <!-- Settings > Notifications -->
     <string name="settings_section_notifications">Notifications</string>
     <string name="settings_push_ntfy">ntfy (UnifiedPush)</string>
-    <string name="settings_push_ntfy_desc">Push arrives in a later build</string>
+    <string name="settings_push_ntfy_desc">Instant push through the ntfy app (UnifiedPush distributor)</string>
     <string name="settings_push_telegram">Telegram alerts</string>
     <string name="settings_push_telegram_desc">Alerts come from your own bot; set it up on the server</string>
     <string name="settings_push_none">None</string>
@@ -225,6 +225,36 @@
     <string name="settings_push_state_active">Active</string>
     <string name="settings_push_state_failed">Failed: %1$s</string>
     <string name="settings_push_register_error">Could not update notification mode on server.</string>
+    <string name="push_failure_not_paired">pair the phone first</string>
+    <string name="push_failure_server">push is not configured on the server (check B7/VAPID)</string>
+    <string name="push_failure_server_register">could not reach the server</string>
+    <string name="push_failure_session">session expired, pair again</string>
+    <string name="push_failure_no_distributor">install and select a UnifiedPush app such as ntfy</string>
+    <string name="push_failure_no_response">the distributor did not respond</string>
+    <string name="push_failure_unknown">could not set up push</string>
+    <string name="push_failure_network">no network</string>
+    <string name="push_failure_action">the distributor needs attention</string>
+    <string name="push_failure_distributor">distributor registration failed</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_approvals">Approval requests</string>
+    <string name="notification_channel_approvals_desc">Tool actions an agent is waiting for you to approve or deny</string>
+    <string name="notification_channel_tasks">Task updates</string>
+    <string name="notification_channel_tasks_desc">Tasks that need you, are blocked, or failed</string>
+    <string name="notification_channel_brief">Morning brief</string>
+    <string name="notification_channel_brief_desc">Rafiq morning list</string>
+    <string name="notification_approval_title">Approval needed</string>
+    <string name="notification_approval_decided">Decision sent</string>
+    <string name="notification_approval_approved">Approved</string>
+    <string name="notification_approval_denied">Denied</string>
+    <string name="notification_approval_failed">Could not send your decision. Open Rafiq to try again.</string>
+    <string name="notification_approval_gone">This approval is no longer pending.</string>
+    <string name="notification_action_approve">Approve</string>
+    <string name="notification_action_deny">Deny</string>
+    <string name="notification_task_needs_you">Task needs you</string>
+    <string name="notification_task_blocked">Task blocked</string>
+    <string name="notification_task_failed">Task failed</string>
+    <string name="notification_brief_title">Morning brief</string>
 
     <!-- Settings > Costs -->
     <string name="settings_section_costs">Costs</string>
@@ -245,6 +275,16 @@
     <string name="pairing_button_working">Pairing…</string>
     <string name="pairing_paste_link">Paste</string>
     <string name="pairing_fill_test_link">Fill test link</string>
+    <string name="pairing_scanning">Opening camera…</string>
+    <string name="scanner_title">Scan pairing QR</string>
+    <string name="scanner_hint">Point the camera at the QR code printed by rafiq pair</string>
+    <string name="scanner_cancel">Cancel</string>
+    <string name="scanner_grant">Allow camera</string>
+    <string name="scanner_open_settings">Open settings</string>
+    <string name="scanner_permission_title">Camera permission needed</string>
+    <string name="scanner_permission_body">Rafiq uses the camera only to scan the pairing QR code. Allow camera access to scan, or go back and paste the link instead.</string>
+    <string name="scanner_no_camera">This device has no camera. Paste the pairing link instead.</string>
+    <string name="scanner_camera_error">Camera unavailable. Paste the pairing link instead.</string>
     <string name="pairing_error_invalid_link">Link not valid</string>
     <string name="pairing_error_unreachable">Server not reachable</string>
     <string name="pairing_error_wrong_server">Wrong server</string>

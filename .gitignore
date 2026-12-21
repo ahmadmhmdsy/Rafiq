@@ -26,6 +26,7 @@ android/build/
 android/app/build/
 android/**/build/
 android/.idea/
+android/.robolectric-deps/
 *.apk
 *.aab
 

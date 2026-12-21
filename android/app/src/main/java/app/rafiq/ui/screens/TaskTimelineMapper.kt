@@ -15,6 +15,7 @@ import app.rafiq.ui.components.parseApprovalKindOrOther
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -128,11 +129,13 @@ object TaskTimelineMapper {
     ): List<TimelineItem> {
         val items = mutableListOf<TimelineItem>()
         val emittedApprovalIds = mutableSetOf<String>()
+        val toolCallIndex = mutableMapOf<String, Int>()
+        val planIndex = mutableListOf<Int>()
 
-        for (event in events) {
+        for (event in mergeOutputChunks(events)) {
             when (event.kind) {
-                EventKinds.TASK_OUTPUT -> mapTaskOutput(event, items)
-                EventKinds.TASK_TOOL_CALL -> mapToolCall(event, items)
+                EventKinds.TASK_OUTPUT -> mapTaskOutput(event, items, toolCallIndex, planIndex)
+                EventKinds.TASK_TOOL_CALL -> mapToolCall(event, items, toolCallIndex)
                 EventKinds.TASK_REPORT -> mapReport(event, items)
                 EventKinds.TASK_ARTIFACT -> mapArtifact(event, items)
                 EventKinds.APPROVAL_REQUESTED,
@@ -192,7 +195,61 @@ object TaskTimelineMapper {
         return items
     }
 
-    private fun mapTaskOutput(event: Event, out: MutableList<TimelineItem>) {
+    /**
+     * The server streams a single agent message or thought as several task.output events that share
+     * a part_id (flushed at most twice per second). Merge adjacent chunks of the same part so the
+     * timeline shows one message/thinking card instead of one bubble per flush. Plan snapshots and
+     * parts split by another event (for example an approval request) stay in place.
+     */
+    private fun mergeOutputChunks(events: List<Event>): List<Event> {
+        if (events.size < 2) return events
+        val merged = ArrayList<Event>(events.size)
+        var index = 0
+        while (index < events.size) {
+            val event = events[index]
+            val partId = event.data.str("part_id")
+            val kind = outputPartKind(event)
+            if (event.kind != EventKinds.TASK_OUTPUT || partId.isNullOrBlank() ||
+                (kind != "text" && kind != "thought")
+            ) {
+                merged.add(event)
+                index++
+                continue
+            }
+            var next = index + 1
+            val text = StringBuilder(event.data.str("text") ?: "")
+            while (next < events.size) {
+                val candidate = events[next]
+                if (candidate.kind != EventKinds.TASK_OUTPUT ||
+                    candidate.data.str("part_id") != partId ||
+                    outputPartKind(candidate) != kind
+                ) break
+                text.append(candidate.data.str("text") ?: "")
+                next++
+            }
+            if (next == index + 1) {
+                merged.add(event)
+            } else {
+                merged.add(
+                    event.copy(data = JsonObject(event.data + ("text" to JsonPrimitive(text.toString())))),
+                )
+            }
+            index = next
+        }
+        return merged
+    }
+
+    private fun outputPartKind(event: Event): String? =
+        event.data.str("part")?.lowercase()
+            ?: event.data.str("part_type")?.lowercase()
+            ?: event.data.str("kind")?.lowercase()
+
+    private fun mapTaskOutput(
+        event: Event,
+        out: MutableList<TimelineItem>,
+        toolCallIndex: MutableMap<String, Int>,
+        planIndex: MutableList<Int>,
+    ) {
         val data = event.data
         val role = data.str("role") ?: "assistant"
 
@@ -213,7 +270,7 @@ object TaskTimelineMapper {
                     "plan" -> {
                         val steps = parsePlanSteps(obj["steps"] ?: obj["items"] ?: obj["plan"])
                         if (steps.isNotEmpty()) {
-                            out.add(TimelineItem.PlanChecklist(key, event.seq, steps, event.ts))
+                            putPlan(out, planIndex, TimelineItem.PlanChecklist(key, event.seq, steps, event.ts))
                         }
                     }
 
@@ -226,16 +283,16 @@ object TaskTimelineMapper {
                             ?: "Tool call"
                         val status = parseToolStatus(obj.str("status"))
                         val detail = obj.str("raw_input") ?: obj.str("output") ?: obj.str("path")
-                        out.add(
-                            TimelineItem.ToolCallRow(
-                                key = key,
-                                seq = event.seq,
-                                kind = kind,
-                                title = title,
-                                status = status,
-                                detail = detail,
-                                ts = event.ts,
-                            ),
+                        putToolCall(
+                            out = out,
+                            toolCallIndex = toolCallIndex,
+                            toolCallId = obj.str("tool_call_id") ?: obj.str("id"),
+                            event = event,
+                            kind = kind,
+                            title = title,
+                            status = status,
+                            detail = detail,
+                            fallbackKey = key,
                         )
                     }
 
@@ -273,7 +330,9 @@ object TaskTimelineMapper {
 
         val planSteps = parsePlanSteps(data["plan"] ?: data["steps"])
         if (planSteps.isNotEmpty()) {
-            out.add(
+            putPlan(
+                out,
+                planIndex,
                 TimelineItem.PlanChecklist(
                     key = "evt_${event.seq}_plan",
                     seq = event.seq,
@@ -285,7 +344,9 @@ object TaskTimelineMapper {
 
         val text = data.str("markdown") ?: data.str("text") ?: data.str("content")
         if (!text.isNullOrBlank()) {
-            val partKind = data.str("part_type")?.lowercase() ?: data.str("kind")?.lowercase()
+            // The server emits {part_id, part, text} where part is "text", "thought" or "plan".
+            // Older/fake payloads used part_type or kind; support all three.
+            val partKind = outputPartKind(event)
             when (partKind) {
                 "thought", "thinking" -> out.add(
                     TimelineItem.ThinkingBlock(
@@ -295,6 +356,31 @@ object TaskTimelineMapper {
                         ts = event.ts,
                     ),
                 )
+                "plan" -> {
+                    val steps = parsePlanLines(text)
+                    if (steps.isNotEmpty()) {
+                        putPlan(
+                            out,
+                            planIndex,
+                            TimelineItem.PlanChecklist(
+                                key = "evt_${event.seq}_plan_text",
+                                seq = event.seq,
+                                steps = steps,
+                                ts = event.ts,
+                            ),
+                        )
+                    } else {
+                        out.add(
+                            TimelineItem.OutputMessage(
+                                key = "evt_${event.seq}_msg",
+                                seq = event.seq,
+                                role = role,
+                                markdown = text,
+                                ts = event.ts,
+                            ),
+                        )
+                    }
+                }
                 else -> out.add(
                     TimelineItem.OutputMessage(
                         key = "evt_${event.seq}_msg",
@@ -308,7 +394,11 @@ object TaskTimelineMapper {
         }
     }
 
-    private fun mapToolCall(event: Event, out: MutableList<TimelineItem>) {
+    private fun mapToolCall(
+        event: Event,
+        out: MutableList<TimelineItem>,
+        toolCallIndex: MutableMap<String, Int>,
+    ) {
         val data = event.data
         val kind = parseApprovalKindOrOther(data.str("kind") ?: data.str("tool_kind"))
         val title = data.str("title")
@@ -319,17 +409,52 @@ object TaskTimelineMapper {
             ?: "Tool call"
         val status = parseToolStatus(data.str("status"))
         val detail = data.str("raw_input") ?: data.str("command") ?: data.str("path")
-        out.add(
-            TimelineItem.ToolCallRow(
-                key = "evt_${event.seq}_tool",
-                seq = event.seq,
-                kind = kind,
-                title = title,
-                status = status,
-                detail = detail,
-                ts = event.ts,
-            ),
+        putToolCall(
+            out = out,
+            toolCallIndex = toolCallIndex,
+            toolCallId = data.str("tool_call_id") ?: data.str("id"),
+            event = event,
+            kind = kind,
+            title = title,
+            status = status,
+            detail = detail,
+            fallbackKey = "evt_${event.seq}_tool",
         )
+    }
+
+    /**
+     * The server emits task.tool_call once when a tool starts and again when it progresses or
+     * finishes, all with the same tool_call_id. Keep one row per tool call and update it in place
+     * (its stable key avoids rebuilding the row) so the timeline never shows duplicate tool rows.
+     */
+    private fun putToolCall(
+        out: MutableList<TimelineItem>,
+        toolCallIndex: MutableMap<String, Int>,
+        toolCallId: String?,
+        event: Event,
+        kind: ApprovalKind,
+        title: String,
+        status: ToolCallStatus,
+        detail: String?,
+        fallbackKey: String,
+    ) {
+        val id = toolCallId?.takeIf { it.isNotBlank() }
+        val row = TimelineItem.ToolCallRow(
+            key = if (id != null) "tool_$id" else fallbackKey,
+            seq = event.seq,
+            kind = kind,
+            title = title,
+            status = status,
+            detail = detail,
+            ts = event.ts,
+        )
+        val existing = id?.let { toolCallIndex[it] }
+        if (existing != null) {
+            out[existing] = row
+        } else {
+            if (id != null) toolCallIndex[id] = out.size
+            out.add(row)
+        }
     }
 
     private fun mapReport(event: Event, out: MutableList<TimelineItem>) {
@@ -416,6 +541,61 @@ object TaskTimelineMapper {
                 ts = event.ts,
             ),
         )
+    }
+
+    /**
+     * A plan update is a full snapshot: replace the previous checklist in place so old snapshots
+     * do not linger as stale cards. The key and seq stay stable so the row is not rebuilt.
+     */
+    private fun putPlan(
+        out: MutableList<TimelineItem>,
+        planIndex: MutableList<Int>,
+        card: TimelineItem.PlanChecklist,
+    ) {
+        val existing = planIndex.firstOrNull()
+        if (existing == null) {
+            planIndex.add(out.size)
+            out.add(card)
+        } else {
+            val previous = out.getOrNull(existing) as? TimelineItem.PlanChecklist
+            out[existing] = if (previous != null) card.copy(key = previous.key, seq = previous.seq) else card
+        }
+    }
+
+    /**
+     * Server plan updates arrive as one text block with ACP "[status] step" lines. An unmarked
+     * continuation line belongs to the previous step; plain unmarked lines (older payloads) remain
+     * separate pending steps.
+     */
+    private fun parsePlanLines(text: String): List<PlanStep> {
+        val steps = mutableListOf<PlanStep>()
+        val pattern = Regex("""^\[([A-Za-z_]+)]\s*(.*)${'$'}""")
+        var sawStatus = false
+        text.lineSequence().forEach { raw ->
+            val line = raw.trim()
+            if (line.isEmpty()) return@forEach
+            val parsed = pattern.matchEntire(line)
+            if (parsed == null) {
+                if (sawStatus && steps.isNotEmpty()) {
+                    val last = steps.removeAt(steps.lastIndex)
+                    steps.add(last.copy(title = (last.title + "\n" + line).trim()))
+                } else {
+                    steps.add(PlanStep(title = line, status = PlanStepStatus.PENDING))
+                }
+                return@forEach
+            }
+            sawStatus = true
+            val title = parsed.groupValues[2].trim()
+            if (title.isEmpty()) return@forEach
+            val status = when (parsed.groupValues[1].lowercase()) {
+                "completed", "done" -> PlanStepStatus.COMPLETED
+                "in_progress", "working", "running" -> PlanStepStatus.IN_PROGRESS
+                "cancelled", "skipped" -> PlanStepStatus.CANCELLED
+                else -> PlanStepStatus.PENDING
+            }
+            steps.add(PlanStep(title = title, status = status))
+        }
+        return steps
     }
 
     private fun parsePlanSteps(element: JsonElement?): List<PlanStep> {

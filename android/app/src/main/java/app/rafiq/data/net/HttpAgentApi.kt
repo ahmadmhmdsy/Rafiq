@@ -138,7 +138,7 @@ class HttpAgentApi(
 
     override suspend fun sendToTask(taskId: String, text: String) {
         val session = requireSession()
-        val url = buildUrl(session.baseUrl, listOf("v1", "tasks", taskId, "send"))
+        val url = buildUrl(session.baseUrl, listOf("v1", "tasks", taskId, "messages"))
         val payload = RafiqJson.encodeToString(buildJsonObject { put("text", text) })
         executeAuthedPost(url, session, payload)
     }
@@ -166,11 +166,8 @@ class HttpAgentApi(
 
     override suspend fun approvals(pendingOnly: Boolean): List<Approval> {
         val session = requireSession()
-        val url = buildUrl(
-            session.baseUrl,
-            listOf("v1", "approvals"),
-            mapOf("pending" to pendingOnly.toString()),
-        )
+        val query = if (pendingOnly) mapOf("state" to "pending") else emptyMap()
+        val url = buildUrl(session.baseUrl, listOf("v1", "approvals"), query)
         val body = executeAuthedGet(url, session)
         return decodeBody(body, httpStatus = 200)
     }
@@ -181,7 +178,7 @@ class HttpAgentApi(
         clientDecisionId: String,
     ): Approval {
         val session = requireSession()
-        val url = buildUrl(session.baseUrl, listOf("v1", "approvals", approvalId, "decide"))
+        val url = buildUrl(session.baseUrl, listOf("v1", "approvals", approvalId, "decision"))
         val payload = RafiqJson.encodeToString(
             DecisionRequest(decision = decision, clientDecisionId = clientDecisionId),
         )
@@ -211,7 +208,7 @@ class HttpAgentApi(
             put("limit", limit.toString())
             if (before != null) put("before", before)
         }
-        val url = buildUrl(session.baseUrl, listOf("v1", "chat", "history"), query)
+        val url = buildUrl(session.baseUrl, listOf("v1", "chat", "messages"), query)
         val body = executeAuthedGet(url, session)
         return decodeBody(body, httpStatus = 200)
     }
@@ -275,9 +272,9 @@ class HttpAgentApi(
 
     override suspend fun registerPush(registration: PushRegistration) {
         val session = requireSession()
-        val url = buildUrl(session.baseUrl, listOf("v1", "push"))
+        val url = buildUrl(session.baseUrl, listOf("v1", "devices", "me", "push"))
         val payload = RafiqJson.encodeToString(registration)
-        executeAuthedPost(url, session, payload)
+        executeAuthedPut(url, session, payload)
     }
 
     override suspend fun costs(days: Int): List<CostDay> {
@@ -294,8 +291,20 @@ class HttpAgentApi(
     override suspend fun taskArtifacts(taskId: String): List<TaskArtifact> {
         val session = requireSession()
         val url = buildUrl(session.baseUrl, listOf("v1", "tasks", taskId, "artifacts"))
-        val body = executeAuthedGet(url, session)
-        return decodeBody(body, httpStatus = 200)
+        return try {
+            val body = executeAuthedGet(url, session)
+            decodeBody(body, httpStatus = 200)
+        } catch (e: ApiException) {
+            // The frozen server contract (docs/blueprint/contracts.md) has no /artifacts route, so a
+            // stock Rafiq server answers 404. Treat that as "no files" instead of a broken Files tab;
+            // a server that does implement the route still fills the tab unchanged.
+            if (e.httpStatus == 404) {
+                log.info(TAG, "GET /v1/tasks/$taskId/artifacts -> 404; server has no artifacts endpoint, showing no files")
+                emptyList()
+            } else {
+                throw e
+            }
+        }
     }
 
     override suspend fun taskFile(taskId: String, path: String): TaskFileContent {
@@ -306,8 +315,12 @@ class HttpAgentApi(
             listOf("v1", "tasks", taskId, "file"),
             mapOf("path" to safePath),
         )
-        val body = executeAuthedGet(url, session)
-        return decodeBody(body, httpStatus = 200)
+        return try {
+            val body = executeAuthedGet(url, session)
+            decodeBody(body, httpStatus = 200)
+        } catch (e: ApiException) {
+            throw unsupportedFilePreview(e)
+        }
     }
 
     override suspend fun taskFileBytes(taskId: String, path: String): ByteArray {
@@ -324,12 +337,28 @@ class HttpAgentApi(
             .header("Authorization", "Bearer ${session.token}")
             .header("Accept", "*/*")
             .build()
-        return executeBytesWithRetry(
-            request = request,
-            authenticated = true,
-            maxBytes = TaskFileUtils.MAX_IMAGE_PREVIEW_BYTES,
-        )
+        return try {
+            executeBytesWithRetry(
+                request = request,
+                authenticated = true,
+                maxBytes = TaskFileUtils.MAX_IMAGE_PREVIEW_BYTES,
+            )
+        } catch (e: ApiException) {
+            throw unsupportedFilePreview(e)
+        }
     }
+
+    /** A stock server has no /file or /file/raw route (outside the frozen contract): make the 404 clear. */
+    private fun unsupportedFilePreview(e: ApiException): ApiException =
+        if (e.httpStatus == 404) {
+            ApiException(
+                code = "not_supported",
+                message = "File previews are not available on this server.",
+                httpStatus = 404,
+            )
+        } else {
+            e
+        }
 
     private fun requireSafePath(path: String): String =
         TaskFileUtils.validateSafeRelativePath(path)
@@ -357,6 +386,20 @@ class HttpAgentApi(
         val request = Request.Builder()
             .url(url)
             .post(jsonBody.toRequestBody(JSON_MEDIA_TYPE))
+            .header("Authorization", "Bearer ${session.token}")
+            .header("Accept", JSON_MEDIA_TYPE_STR)
+            .build()
+        return executeWithRetry(request, authenticated = true)
+    }
+
+    private suspend fun executeAuthedPut(
+        url: HttpUrl,
+        session: Session,
+        jsonBody: String,
+    ): String {
+        val request = Request.Builder()
+            .url(url)
+            .put(jsonBody.toRequestBody(JSON_MEDIA_TYPE))
             .header("Authorization", "Bearer ${session.token}")
             .header("Accept", JSON_MEDIA_TYPE_STR)
             .build()

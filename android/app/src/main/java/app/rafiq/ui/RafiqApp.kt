@@ -21,6 +21,8 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -47,6 +49,7 @@ import androidx.navigation.toRoute
 import app.rafiq.BuildConfig
 import app.rafiq.R
 import app.rafiq.core.contracts.ConnState
+import app.rafiq.data.push.RafiqNotifier
 import app.rafiq.di.AppContainer
 import app.rafiq.ui.navigation.RafiqRoute
 import app.rafiq.ui.screens.AboutScreen
@@ -85,7 +88,11 @@ import kotlinx.coroutines.flow.map
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RafiqApp(container: AppContainer) {
+fun RafiqApp(
+    container: AppContainer,
+    openDestination: String? = null,
+    onOpenDestinationHandled: () -> Unit = {},
+) {
     val settingsViewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(
             settingsRepository = container.settingsRepository,
@@ -103,7 +110,16 @@ fun RafiqApp(container: AppContainer) {
     val connState by container.eventStream.state.collectAsStateWithLifecycle()
     val sessionInitialized by container.sessionMonitor.initialized.collectAsStateWithLifecycle()
     val isUnauthorized by container.sessionMonitor.isUnauthorized.collectAsStateWithLifecycle()
+    val serverNotices by container.syncRepository.serverNotices.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val firstServerNotice = serverNotices.firstOrNull()
     var isPaired by remember { mutableStateOf<Boolean?>(null) }
+
+    LaunchedEffect(firstServerNotice?.seq) {
+        val notice = firstServerNotice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(notice.text)
+        container.syncRepository.dismissServerNotice(notice.seq)
+    }
 
     LaunchedEffect(container) {
         val loaded = container.sessionMonitor.load()
@@ -174,6 +190,26 @@ fun RafiqApp(container: AppContainer) {
         }
 
         val navController = rememberNavController()
+        LaunchedEffect(openDestination) {
+            val destination = openDestination ?: return@LaunchedEffect
+            val route: RafiqRoute? = when (destination) {
+                RafiqNotifier.DESTINATION_APPROVALS -> RafiqRoute.Approvals
+                RafiqNotifier.DESTINATION_TASKS -> RafiqRoute.Tasks
+                RafiqNotifier.DESTINATION_CHAT -> RafiqRoute.Chat
+                else -> null
+            }
+            if (route != null) {
+                navController.navigate(route) {
+                    if (destination == RafiqNotifier.DESTINATION_TASKS) {
+                        popUpTo<RafiqRoute.Tasks> { inclusive = true }
+                    } else {
+                        popUpTo<RafiqRoute.Tasks> { saveState = false }
+                    }
+                    launchSingleTop = true
+                }
+            }
+            onOpenDestinationHandled()
+        }
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentDestination = backStackEntry?.destination
         val activeTab = TopLevelTabs.firstOrNull { tab ->
@@ -214,6 +250,7 @@ fun RafiqApp(container: AppContainer) {
                         .testTag("rafiq_root_scaffold"),
                     containerColor = tokens.background,
                     contentWindowInsets = WindowInsets.safeDrawing,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
                         if (showChrome) {
                             TopAppBar(

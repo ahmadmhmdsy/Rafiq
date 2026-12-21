@@ -3,6 +3,7 @@ package app.rafiq.di
 import android.content.Context
 import androidx.room.Room
 import app.rafiq.BuildConfig
+import app.rafiq.RafiqApplication
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.EventStream
 import app.rafiq.core.contracts.PairingScanner
@@ -28,8 +29,13 @@ import app.rafiq.data.net.OkHttpEventStream
 import app.rafiq.data.net.RoutingAgentApi
 import app.rafiq.data.net.RoutingEventStream
 import app.rafiq.data.net.StreamLifecycleCoordinator
-import app.rafiq.data.pairing.UnavailablePairingScanner
-import app.rafiq.data.push.NoPushController
+import app.rafiq.data.pairing.CameraPairingScanner
+import app.rafiq.data.push.ApprovalActionHandler
+import app.rafiq.data.push.PushCatchUp
+import app.rafiq.data.push.PushEndpointHandler
+import app.rafiq.data.push.PushEndpointStore
+import app.rafiq.data.push.RafiqNotifier
+import app.rafiq.data.push.UnifiedPushPushController
 import app.rafiq.data.repository.ApprovalsRepository
 import app.rafiq.data.repository.ChatRepository
 import app.rafiq.data.repository.TaskEventsRepository
@@ -43,11 +49,12 @@ import app.rafiq.domain.ai.AiProviderStore
 import app.rafiq.domain.ai.LlmClient
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
-    val rafiqLog = RafiqLog()
+    val rafiqLog = RafiqLog(appContext)
 
     val fakeBackend = FakeBackendState()
 
@@ -61,7 +68,9 @@ class AppContainer(context: Context) {
     private val fakeAgentApi: FakeAgentApi = FakeAgentApi(fakeBackend, log = rafiqLog)
     private val fakeEventStream: FakeEventStream = FakeEventStream(fakeBackend, log = rafiqLog)
 
-    private val httpAgentApi: HttpAgentApi = HttpAgentApi(
+    // Real HTTP client. Background workers (push catch-up, approval notification actions,
+    // endpoint registration) use it directly so debug fake-server mode never swallows pushes.
+    val httpAgentApi: HttpAgentApi = HttpAgentApi(
         sessionStore = sessionMonitor,
         log = rafiqLog,
         isDebug = BuildConfig.DEBUG,
@@ -102,9 +111,59 @@ class AppContainer(context: Context) {
         }
     }
 
-    val pushController: PushController = NoPushController()
-    val pairingScanner: PairingScanner = UnavailablePairingScanner()
+    val rafiqNotifier: RafiqNotifier by lazy {
+        RafiqNotifier(
+            context = appContext,
+            log = rafiqLog,
+            settingsRepository = settingsRepository,
+            approvalLookup = { approvalId -> database.approvalDao().getById(approvalId)?.state },
+        )
+    }
+
+    val pushEndpointStore: PushEndpointStore by lazy { PushEndpointStore(appContext) }
+
+    val unifiedPushPushController: UnifiedPushPushController by lazy {
+        UnifiedPushPushController(
+            context = appContext,
+            agentApi = agentApi,
+            sessionStore = sessionMonitor,
+            settingsRepository = settingsRepository,
+            endpointStore = pushEndpointStore,
+            log = rafiqLog,
+            activityProvider = { (appContext as? RafiqApplication)?.currentActivity },
+        )
+    }
+
+    val pushController: PushController get() = unifiedPushPushController
+    val pushEndpointHandler: PushEndpointHandler get() = unifiedPushPushController
+    val pairingScanner: PairingScanner = CameraPairingScanner(appContext)
     val pairingLinkParser: PairingLinkParser = PairingLinkParser()
+
+    /** Process-wide single-flight lock shared by every push catch-up worker: fetch -> apply -> notify. */
+    val pushCatchUpMutex: Mutex = Mutex()
+
+    val pushCatchUp: PushCatchUp by lazy {
+        PushCatchUp(
+            agentApi = httpAgentApi,
+            notifier = rafiqNotifier,
+            log = rafiqLog,
+            syncRepository = syncRepository,
+            mutex = pushCatchUpMutex,
+        )
+    }
+
+    val approvalActionHandler: ApprovalActionHandler by lazy {
+        ApprovalActionHandler(
+            context = appContext,
+            sessionStore = sessionMonitor,
+            decide = { approvalId, decision, clientDecisionId ->
+                httpAgentApi.decide(approvalId, decision, clientDecisionId)
+            },
+            notifier = rafiqNotifier,
+            log = rafiqLog,
+            settingsRepository = settingsRepository,
+        )
+    }
 
     val database: RafiqDatabase by lazy {
         Room.databaseBuilder(
@@ -126,6 +185,7 @@ class AppContainer(context: Context) {
             agentApi = agentApi,
             eventStream = eventStream,
             log = rafiqLog,
+            onEventsApplied = { events -> rafiqNotifier.notifyForBackgroundEvents(events) },
         )
     }
 
@@ -134,6 +194,7 @@ class AppContainer(context: Context) {
             syncRepository = syncRepository,
             sessionStore = sessionMonitor,
             log = rafiqLog,
+            onAppForeground = { rafiqNotifier.cancelAll() },
         )
     }
 

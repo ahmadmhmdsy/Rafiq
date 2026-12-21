@@ -63,9 +63,13 @@ private val OpenSourceLibraries = listOf(
     OpenSourceLibrary(name = "AndroidX DataStore Preferences", license = "Apache-2.0"),
     OpenSourceLibrary(name = "AndroidX Lifecycle & Navigation Compose", license = "Apache-2.0"),
     OpenSourceLibrary(name = "AndroidX Room", license = "Apache-2.0"),
+    OpenSourceLibrary(name = "AndroidX WorkManager", license = "Apache-2.0"),
+    OpenSourceLibrary(name = "CameraX", license = "Apache-2.0"),
     OpenSourceLibrary(name = "Kotlinx Coroutines", license = "Apache-2.0"),
     OpenSourceLibrary(name = "Kotlinx Serialization", license = "Apache-2.0"),
     OpenSourceLibrary(name = "OkHttp", license = "Apache-2.0"),
+    OpenSourceLibrary(name = "UnifiedPush Android Connector", license = "Apache-2.0"),
+    OpenSourceLibrary(name = "ZXing Core", license = "Apache-2.0"),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
