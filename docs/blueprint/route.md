@@ -31,3 +31,20 @@
   valid token (test enumerates the app's routes); `/docs`, `/redoc` and `/openapi.json` exist only with
   `RAFIQ_DEBUG=1`; no `shell=True` anywhere; `serve` refuses a non-loopback bind without `--allow-lan`.
   End-to-end test (pair, stream, chat -> start_task, approve over REST, report, diff) passes.
+- Review-fix round (2026-12-20 review, plan by Claude Code, built by dsh, reviewed and merged by
+  Claude Code, nothing pushed). Merged into `main` in this order:
+  - L1 `0544970`: rotating JSON log at `<data_dir>/logs/server.log`, `X-Request-Id`, `RAFIQ_LOG_LEVEL`, tracebacks for unhandled errors.
+  - T10/T11 + R5 `3fc5765`: push catch-up single flight (F3), confirm-before-approve on notifications (A1), camera bind after close (A4), build leftovers (F7), Android file log (L3).
+  - R3 `e3db024`: diff skips symlinks/vanished files, git runs with a minimal env and a 60 s timeout (F4).
+  - R4 `c826ff2`: blocked/failed reasons in the brief (A5), one catch-up brief after a missed morning (F6).
+  - R2 `f0ce26a`: repeated decision with another client id is 409 (A2), Telegram never shows buttons for a decided approval (A3).
+  - R1 `93ffd80`: cancel during start kills the agent (F5), session mode checked and restored or task blocked (F2), doctor wants Python 3.12 (F8).
+  - L2 `7ea0716`: logging sweep of coordinator, API, auth, DB, notify, secrets.
+  - R5b `effc609`: confirm-before-approve fails closed, ISO log timestamps, log file loaded off the main thread, suspend calls.
+  - Contract: `decided_by` may be `server` (approved by Ahmad 2026-12-20).
+- Gates on `main` at `effc609` (2026-12-21): server `uv run pytest -q` **202 passed**, `ruff check .` clean;
+  Android `:app:testDebugUnitTest :app:assembleDebug` (JDK 21, Robolectric jars from `D:\robolectric-deps`)
+  **202 tests, 0 failures**, debug APK builds. Fix spot-checks: undoing A2, F5 and the L2 tool-error
+  catch each made its test fail.
+- Still open, needs Ahmad's phone: QR pairing, push with the app closed (exactly one notification),
+  lock-screen Approve with confirm off (acts) and on (unlock required), one `rafiq brief --now`, B7 push probe.
