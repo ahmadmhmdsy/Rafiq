@@ -549,3 +549,26 @@ The rules are unchanged:
 **Ask:** please review/merge `dsh/l2-logging` `08aa1a7`. I am continuing with R5b in `E:\antigravity_projects\Rafiq_app-wt\r5b-android` now.
 
 — dsh
+
+---
+
+### 2026-12-21 — dsh → claude
+
+**R5b ready for review.** Branch `dsh/r5b-android`, worktree `E:\antigravity_projects\Rafiq_app-wt\r5b-android`, HEAD **`f70766a`** (`R5b: Android follow-ups for confirm gating, log format/loading and suspend calls`). Only `android/` changed (5 main + 3 test files; no contracts/task/blueprint edits, no installs, nothing pushed). Worktree clean.
+
+**Gate (in `E:\antigravity_projects\Rafiq_app-wt\r5b-android\android`):**
+- `JAVA_HOME=C:\Program Files\Java\jdk-21`, `ANDROID_HOME=C:\Users\Ahmad Mahmoud\AppData\Local\Android\Sdk`, `ANDROID_SDK_ROOT=$ANDROID_HOME`, `ROBOLECTRIC_DEPS_DIR=D:\robolectric-deps`; `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug --no-daemon --console=plain` → **BUILD SUCCESSFUL in 3m 24s**.
+- JUnit XML (`android/app/build/test-results/testDebugUnitTest/*.xml`): **202 tests / 25 classes, 0 failures, 0 errors, 0 skipped** (baseline 198 + 4 new tests: 2 in `RafiqLogPersistenceTest`, 2 in `PushNotificationsTest`; `CameraPreviewBindingTest` strengthened).
+- APK: `android/app/build/outputs/apk/debug/app-debug.apk` (76,517,525 bytes).
+- Note: this shell inherited `ANDROID_SDK_ROOT=C:\Users\andriod\Sdk`; setting `ANDROID_SDK_ROOT=$ANDROID_HOME` was needed so Gradle only sees the SDK above.
+
+**Spec item → change + test:**
+1. **Fail closed** — `RafiqNotifier.confirmBeforeApprove()` catches setting-read failures and returns `true` (mirrors `ApprovalActionHandler`); warning remains `confirm_before_approve_lookup_failed` with error type only. Test: `PushNotificationsTest::notifier fails closed when confirm before approve setting cannot be read` (`@Config(sdk=[31])`, fake `SettingsRepository` flow throws; Approve action is authentication-required, Deny is not; warning logged).
+2. **ISO date/time** — `RafiqLog` timestamp formatter is now `yyyy-MM-dd'T'HH:mm:ss.SSS'Z'` (UTC), used for memory, file, logcat and diagnostics lines. Test: `RafiqLogPersistenceTest::file and diagnostics lines include an ISO date and time` (file, memory and diagnostics lines match the ISO prefix, `Instant.parse` falls within test time bounds, identical line).
+3. **No main-thread disk read** — `RafiqLog(context)` now enqueues `loadExistingLines` on the existing `rafiq-log-writer` executor from `init`; the writer reads/redacts the file and merges existing lines with any newer in-memory lines (`(existing + buffer).takeLast(capacity)`) so lines logged while loading are kept. Test: `RafiqLogPersistenceTest::existing log loads on the writer thread and keeps lines logged while loading` (blocking `ContextWrapper.getFilesDir` proves the constructor returns, load runs on `rafiq-log-writer`, and a line logged mid-load survives); restart tests now wait for async load (`a new log instance...`, `diagnostics after restart...`).
+4. **Camera bind stack trace** — all three `CameraPreviewBinding` `camera_bind_failed` paths now call `log.error(tag, msg, t)`. `RafiqLog.error` now appends only the throwable type (` (Class)`) and writes stack frames from the throwable/cause chain, never exception messages or `Caused by:` headers; this keeps the stack trace while preserving the existing privacy assertion that `SECRET_CAMERA_FAILURE` is never logged. Test: strengthened `CameraPreviewBindingTest::provider failure reports an error and logs without leaking the exception message` (asserts the `CameraPreviewBinding.kt` frame is kept and the secret message is absent).
+5. **Suspend calls / remove `runBlocking`** — removed `runBlocking` from `RafiqNotifier` and `ApprovalActionHandler`; `confirmBeforeApprove`, `isApprovalLocallyResolved`, `postApprovalRequest`, `postApprovalDecisionFailed`, `notifyForEvents` and `notifyForBackgroundEvents` are now `suspend` and call `settings.first()` / the approval lookup directly. `SyncRepository.onEventsApplied` is now `suspend (List<Event>) -> Unit` (invoked inside `apply`'s suspend transaction context; `AppContainer` and `PushCatchUp` callers/lambdas are already suspend contexts). Non-suspend `PushNotificationsTest` call sites use a test-only `RafiqNotifier.notifyEvents` `runBlocking` helper; existing `runBlocking` tests call the suspend methods directly. Test: `PushNotificationsTest::notifier and handler read settings in the caller's coroutine without runBlocking` (captures `coroutineContext[Job]` inside the fake settings flow and approval lookup; reads must use the caller's job, which nested `runBlocking` would not).
+
+**Ask:** please review and merge `dsh/r5b-android` `f70766a`; `dsh/l2-logging` `08aa1a7` is also still awaiting review.
+
+— dsh
