@@ -29,9 +29,12 @@ import app.rafiq.domain.AppLanguage
 import app.rafiq.domain.AppSettings
 import app.rafiq.domain.SettingsRepository
 import app.rafiq.domain.ThemePreset
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
@@ -44,6 +47,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -110,7 +114,7 @@ class PushNotificationsTest {
     @Test
     fun `approval requested posts high priority notification with approve and deny broadcast actions`() {
         val id = RafiqNotifier.approvalNotificationId("apr_1")
-        val posted = notifier.notifyForEvents(
+        val posted = notifier.notifyEvents(
             listOf(
                 event(
                     seq = 1042,
@@ -187,7 +191,7 @@ class PushNotificationsTest {
 
     @Test
     fun `approval requested is skipped when it is not pending`() {
-        val posted = notifier.notifyForEvents(
+        val posted = notifier.notifyEvents(
             listOf(
                 event(
                     seq = 1,
@@ -204,12 +208,12 @@ class PushNotificationsTest {
     @Test
     fun `approval resolved cancels the matching approval notification`() {
         val id = RafiqNotifier.approvalNotificationId("apr_1")
-        notifier.notifyForEvents(
+        notifier.notifyEvents(
             listOf(event(10, EventKinds.APPROVAL_REQUESTED, approvalData("apr_1", "tsk_1"), "tsk_1")),
         )
         assertNotNull(shadowOf(notificationManager).getNotification(id))
 
-        val posted = notifier.notifyForEvents(
+        val posted = notifier.notifyEvents(
             listOf(
                 event(
                     seq = 11,
@@ -234,7 +238,7 @@ class PushNotificationsTest {
             updatedAt = "2026-12-19T09:30:00Z",
             needsYouReason = "Waiting for approval",
         )
-        val posted = notifier.notifyForEvents(
+        val posted = notifier.notifyEvents(
             listOf(
                 event(20, EventKinds.APPROVAL_REQUESTED, approvalData("apr_2", "tsk_2"), "tsk_2"),
                 event(
@@ -273,7 +277,7 @@ class PushNotificationsTest {
                 updatedAt = "2026-12-19T09:30:00Z",
                 needsYouReason = "Reason for $state",
             )
-            val posted = notifier.notifyForEvents(
+            val posted = notifier.notifyEvents(
                 listOf(event(seq, EventKinds.TASK_UPDATED, taskData(task), task.id)),
             )
             val id = RafiqNotifier.eventNotificationId(seq)
@@ -308,7 +312,7 @@ class PushNotificationsTest {
         val done = working.copy(id = "tsk_d", state = TaskState.DONE)
         val cancelled = working.copy(id = "tsk_c", state = TaskState.CANCELLED)
         assertTrue(
-            notifier.notifyForEvents(
+            notifier.notifyEvents(
                 listOf(
                     event(40, EventKinds.TASK_UPDATED, taskData(working), "tsk_w"),
                     event(41, EventKinds.TASK_UPDATED, taskData(done), "tsk_d"),
@@ -320,7 +324,7 @@ class PushNotificationsTest {
         // A task NEEDS_YOU update in the same batch as its pending approval is covered by the
         // approval notification already; show only the approval.
         val needsYou = working.copy(id = "tsk_5", state = TaskState.NEEDS_YOU)
-        val posted = notifier.notifyForEvents(
+        val posted = notifier.notifyEvents(
             listOf(
                 event(43, EventKinds.APPROVAL_REQUESTED, approvalData("apr_5", "tsk_5"), "tsk_5"),
                 event(44, EventKinds.TASK_UPDATED, taskData(needsYou), "tsk_5"),
@@ -332,7 +336,7 @@ class PushNotificationsTest {
 
     @Test
     fun `needs you task waiting on approval does not duplicate approval notification across batches`() {
-        val approvalPosted = notifier.notifyForEvents(
+        val approvalPosted = notifier.notifyEvents(
             listOf(
                 event(60, EventKinds.APPROVAL_REQUESTED, approvalData("apr_60", "tsk_60"), "tsk_60"),
             ),
@@ -351,14 +355,14 @@ class PushNotificationsTest {
         // WebSocket batches apply one event at a time, so needs_you+approval arrives after the
         // approval notification without the pendingApprovalTaskIds hint.
         assertTrue(
-            notifier.notifyForEvents(
+            notifier.notifyEvents(
                 listOf(event(61, EventKinds.TASK_UPDATED, taskData(approvalTask), approvalTask.id)),
             ).isEmpty(),
         )
         assertNull(shadowOf(notificationManager).getNotification(RafiqNotifier.eventNotificationId(61)))
 
         val otherTask = approvalTask.copy(id = "tsk_62", needsYouReason = "input needed")
-        val otherPosted = notifier.notifyForEvents(
+        val otherPosted = notifier.notifyEvents(
             listOf(event(63, EventKinds.TASK_UPDATED, taskData(otherTask), otherTask.id)),
         )
         assertEquals(listOf(RafiqNotifier.eventNotificationId(63)), otherPosted)
@@ -369,7 +373,7 @@ class PushNotificationsTest {
     @Test
     fun `brief posted notifies with first line summary and opens chat`() {
         val markdown = "# Morning list\n- Review the auth PR\n- Merge B2 pairing"
-        val posted = notifier.notifyForEvents(
+        val posted = notifier.notifyEvents(
             listOf(
                 event(
                     50,
@@ -392,9 +396,9 @@ class PushNotificationsTest {
 
     @Test
     fun `notifyForEvents returns empty for empty input and blank brief`() {
-        assertTrue(notifier.notifyForEvents(emptyList()).isEmpty())
+        assertTrue(notifier.notifyEvents(emptyList()).isEmpty())
         assertTrue(
-            notifier.notifyForEvents(
+            notifier.notifyEvents(
                 listOf(
                     event(
                         51,
@@ -408,7 +412,7 @@ class PushNotificationsTest {
 
     @Test
     fun `server notice posts notification on tasks channel and opens tasks`() {
-        val posted = notifier.notifyForEvents(
+        val posted = notifier.notifyEvents(
             listOf(
                 event(
                     70,
@@ -445,7 +449,7 @@ class PushNotificationsTest {
     @Test
     fun `postApprovalDecided replaces the notification without action buttons`() {
         val id = RafiqNotifier.approvalNotificationId("apr_1")
-        notifier.notifyForEvents(
+        notifier.notifyEvents(
             listOf(event(60, EventKinds.APPROVAL_REQUESTED, approvalData("apr_1", "tsk_1"), "tsk_1")),
         )
 
@@ -465,7 +469,7 @@ class PushNotificationsTest {
     @Test
     fun `postApprovalDecisionFailed keeps retry actions and postApprovalGone removes them`() {
         val id = RafiqNotifier.approvalNotificationId("apr_1")
-        notifier.postApprovalDecisionFailed(id, "apr_1", "Edit src/auth/login.py")
+        runBlocking { notifier.postApprovalDecisionFailed(id, "apr_1", "Edit src/auth/login.py") }
         val failed = shadowOf(notificationManager).getNotification(id)
         assertNotNull(failed)
         assertEquals(
@@ -488,7 +492,7 @@ class PushNotificationsTest {
 
     @Test
     fun `cancelAll removes every posted notification`() {
-        notifier.notifyForEvents(
+        notifier.notifyEvents(
             listOf(
                 event(70, EventKinds.APPROVAL_REQUESTED, approvalData("apr_7", "tsk_7"), "tsk_7"),
                 event(
@@ -529,7 +533,7 @@ class PushNotificationsTest {
     @Test
     fun `approval action handler sends decision and marks notification approved`() = runBlocking {
         val id = RafiqNotifier.approvalNotificationId("apr_1")
-        notifier.notifyForEvents(
+        notifier.notifyEvents(
             listOf(event(80, EventKinds.APPROVAL_REQUESTED, approvalData("apr_1", "tsk_1"), "tsk_1")),
         )
         var called: Triple<String, Decision, String>? = null
@@ -555,7 +559,7 @@ class PushNotificationsTest {
     @Test
     fun `approval action handler keeps retry actions on server failure`() = runBlocking {
         val id = RafiqNotifier.approvalNotificationId("apr_1")
-        notifier.notifyForEvents(
+        notifier.notifyEvents(
             listOf(event(81, EventKinds.APPROVAL_REQUESTED, approvalData("apr_1", "tsk_1"), "tsk_1")),
         )
         val handler = ApprovalActionHandler(
@@ -581,7 +585,7 @@ class PushNotificationsTest {
     fun `approval action handler treats 404 409 and 410 as already gone`() = runBlocking {
         for (status in listOf(404, 409, 410)) {
             val id = RafiqNotifier.approvalNotificationId("apr_gone_$status")
-            notifier.notifyForEvents(
+            notifier.notifyEvents(
                 listOf(
                     event(
                         seq = 90L + status,
@@ -673,7 +677,7 @@ class PushNotificationsTest {
             log = RafiqLog(),
             settingsRepository = FakeSettings(confirmBeforeApprove = true),
         )
-        confirmNotifier.notifyForEvents(
+        confirmNotifier.notifyEvents(
             listOf(event(300, EventKinds.APPROVAL_REQUESTED, approvalData("apr_auth31", "tsk_auth31"), "tsk_auth31")),
         )
         val notification = shadowOf(notificationManager).getNotification(
@@ -693,7 +697,7 @@ class PushNotificationsTest {
             log = RafiqLog(),
             settingsRepository = FakeSettings(confirmBeforeApprove = false),
         )
-        plainNotifier.notifyForEvents(
+        plainNotifier.notifyEvents(
             listOf(event(301, EventKinds.APPROVAL_REQUESTED, approvalData("apr_plain31", "tsk_plain31"), "tsk_plain31")),
         )
         val plain = shadowOf(notificationManager).getNotification(
@@ -711,7 +715,7 @@ class PushNotificationsTest {
             log = RafiqLog(),
             settingsRepository = FakeSettings(confirmBeforeApprove = true),
         )
-        confirmNotifier.notifyForEvents(
+        confirmNotifier.notifyEvents(
             listOf(event(302, EventKinds.APPROVAL_REQUESTED, approvalData("apr_auth29", "tsk_auth29"), "tsk_auth29")),
         )
         val notification = shadowOf(notificationManager).getNotification(
@@ -746,7 +750,7 @@ class PushNotificationsTest {
             log = RafiqLog(),
             settingsRepository = FakeSettings(confirmBeforeApprove = false),
         )
-        plainNotifier.notifyForEvents(
+        plainNotifier.notifyEvents(
             listOf(event(303, EventKinds.APPROVAL_REQUESTED, approvalData("apr_plain29", "tsk_plain29"), "tsk_plain29")),
         )
         val notification = shadowOf(notificationManager).getNotification(
@@ -760,7 +764,7 @@ class PushNotificationsTest {
     @Test
     fun `approval action handler opens app instead of deciding when confirm is on and device is locked`() = runBlocking {
         val id = RafiqNotifier.approvalNotificationId("apr_locked")
-        notifier.notifyForEvents(
+        notifier.notifyEvents(
             listOf(event(310, EventKinds.APPROVAL_REQUESTED, approvalData("apr_locked", "tsk_locked"), "tsk_locked")),
         )
         val keyguard = context.getSystemService(KeyguardManager::class.java)
@@ -801,7 +805,7 @@ class PushNotificationsTest {
     @Test
     fun `deny action still decides immediately while locked with confirm on`() = runBlocking {
         val id = RafiqNotifier.approvalNotificationId("apr_deny_locked")
-        notifier.notifyForEvents(
+        notifier.notifyEvents(
             listOf(
                 event(
                     311,
@@ -844,7 +848,7 @@ class PushNotificationsTest {
     @Test
     fun `approve still decides while locked when confirm before approve is off`() = runBlocking {
         val id = RafiqNotifier.approvalNotificationId("apr_plain_locked")
-        notifier.notifyForEvents(
+        notifier.notifyEvents(
             listOf(
                 event(
                     312,
@@ -884,7 +888,7 @@ class PushNotificationsTest {
     @Test
     fun `approve decides immediately while unlocked with confirm before approve on`() = runBlocking {
         val id = RafiqNotifier.approvalNotificationId("apr_unlocked")
-        notifier.notifyForEvents(
+        notifier.notifyEvents(
             listOf(
                 event(
                     313,
@@ -919,7 +923,7 @@ class PushNotificationsTest {
 
     @Test
     fun `posted notifications only alert once`() {
-        notifier.notifyForEvents(
+        notifier.notifyEvents(
             listOf(
                 event(320, EventKinds.APPROVAL_REQUESTED, approvalData("apr_once", "tsk_once"), "tsk_once"),
                 event(321, EventKinds.BRIEF_POSTED, briefData("# Morning\n- Item")),
@@ -933,7 +937,107 @@ class PushNotificationsTest {
         assertTrue((brief.flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0)
     }
 
+    // --- R5b ---
+
+    @Test
+    @Config(sdk = [31])
+    fun `notifier fails closed when confirm before approve setting cannot be read`() {
+        val log = RafiqLog()
+        val brokenNotifier = RafiqNotifier(
+            context = context,
+            log = log,
+            settingsRepository = FakeSettings(readFailure = IllegalStateException("datastore unavailable")),
+        )
+
+        brokenNotifier.notifyEvents(
+            listOf(
+                event(
+                    330,
+                    EventKinds.APPROVAL_REQUESTED,
+                    approvalData("apr_broken", "tsk_broken"),
+                    "tsk_broken",
+                ),
+            ),
+        )
+
+        val notification = shadowOf(notificationManager).getNotification(
+            RafiqNotifier.approvalNotificationId("apr_broken"),
+        )
+        assertNotNull(notification)
+        assertEquals(2, notification.actions.size)
+        assertTrue(
+            "Approve must require authentication when the settings read fails",
+            notification.actions[0].isAuthenticationRequired(),
+        )
+        assertFalse(notification.actions[1].isAuthenticationRequired())
+        assertTrue(log.lastLines().any { it.contains("confirm_before_approve_lookup_failed") })
+    }
+
+    @Test
+    fun `notifier and handler read settings in the caller's coroutine without runBlocking`() = runBlocking {
+        val callerJob = currentCoroutineContext()[Job]
+        var notifierSettingsJob: Job? = null
+        var notifierLookupJob: Job? = null
+        val notifierWithFlows = RafiqNotifier(
+            context = context,
+            log = RafiqLog(),
+            settingsRepository = FakeSettings(
+                customSettings = flow {
+                    notifierSettingsJob = currentCoroutineContext()[Job]
+                    emit(AppSettings(confirmBeforeApprove = true))
+                },
+            ),
+            approvalLookup = {
+                notifierLookupJob = currentCoroutineContext()[Job]
+                null
+            },
+        )
+
+        notifierWithFlows.notifyForEvents(
+            listOf(
+                event(
+                    340,
+                    EventKinds.APPROVAL_REQUESTED,
+                    approvalData("apr_suspend", "tsk_suspend"),
+                    "tsk_suspend",
+                ),
+            ),
+        )
+
+        assertSame("notifier settings read must use the caller's coroutine", callerJob, notifierSettingsJob)
+        assertSame("approval lookup must use the caller's coroutine", callerJob, notifierLookupJob)
+
+        var handlerSettingsJob: Job? = null
+        val handler = ApprovalActionHandler(
+            context = context,
+            sessionStore = sessionStore(Session("http://127.0.0.1:7432", "srv_1", "box", "dev_1", "tok_secret")),
+            decide = { _, _, _ -> },
+            notifier = notifierWithFlows,
+            log = RafiqLog(),
+            settingsRepository = FakeSettings(
+                customSettings = flow {
+                    handlerSettingsJob = currentCoroutineContext()[Job]
+                    emit(AppSettings(confirmBeforeApprove = false))
+                },
+            ),
+            deviceLockedProvider = { false },
+        )
+
+        handler.handle(
+            "apr_suspend",
+            Decision.APPROVE,
+            "cid_suspend",
+            RafiqNotifier.approvalNotificationId("apr_suspend"),
+            "Edit src/auth/login.py",
+        )
+
+        assertSame("handler settings read must use the caller's coroutine", callerJob, handlerSettingsJob)
+    }
+
     // --- helpers ---
+
+    private fun RafiqNotifier.notifyEvents(events: List<Event>): List<Int> =
+        runBlocking { notifyForEvents(events) }
 
     private fun briefData(markdown: String): JsonObject = buildJsonObject {
         putJsonObject("message") {
@@ -991,9 +1095,15 @@ class PushNotificationsTest {
         }
     }
 
-    private class FakeSettings(confirmBeforeApprove: Boolean = false) : SettingsRepository {
+    private class FakeSettings(
+        confirmBeforeApprove: Boolean = false,
+        readFailure: Throwable? = null,
+        customSettings: Flow<AppSettings>? = null,
+    ) : SettingsRepository {
         private val state = MutableStateFlow(AppSettings(confirmBeforeApprove = confirmBeforeApprove))
-        override val settings: Flow<AppSettings> = state.asStateFlow()
+        override val settings: Flow<AppSettings> = customSettings
+            ?: readFailure?.let { failure -> flow<AppSettings> { throw failure } }
+            ?: state.asStateFlow()
 
         override suspend fun getLastSeq(): Long = state.value.lastSeq
 

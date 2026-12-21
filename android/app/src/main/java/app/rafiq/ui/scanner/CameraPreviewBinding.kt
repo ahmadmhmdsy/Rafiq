@@ -38,14 +38,14 @@ class CameraPreviewBinding<T : Any>(
             if (disposed) {
                 log.info(tag, "camera_bind_after_dispose_skipped")
             } else {
-                log.warn(tag, "camera_bind_failed error=" + (ce.cause ?: ce)::class.simpleName)
+                log.error(tag, "camera_bind_failed error=" + (ce.cause ?: ce)::class.simpleName, ce)
                 reportError()
             }
         } catch (t: Throwable) {
             if (disposed) {
                 log.info(tag, "camera_bind_after_dispose_skipped")
             } else {
-                log.warn(tag, "camera_bind_failed error=" + (t.cause ?: t)::class.simpleName)
+                log.error(tag, "camera_bind_failed error=" + (t.cause ?: t)::class.simpleName, t)
                 reportError()
             }
         }
@@ -60,7 +60,7 @@ class CameraPreviewBinding<T : Any>(
             providerFuture.addListener(listener, mainExecutor)
         } catch (t: Throwable) {
             if (!disposed) {
-                log.warn(tag, "camera_bind_failed error=" + t::class.simpleName)
+                log.error(tag, "camera_bind_failed error=" + t::class.simpleName, t)
                 reportError()
             }
         }

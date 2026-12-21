@@ -12,7 +12,6 @@ import app.rafiq.data.RafiqLog
 import app.rafiq.domain.SettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 
 /**
  * Sends an approval decision triggered from a notification action and updates the notification
@@ -113,10 +112,10 @@ class ApprovalActionHandler(
         }
     }
 
-    private fun confirmBeforeApprove(): Boolean {
+    private suspend fun confirmBeforeApprove(): Boolean {
         val repo = settingsRepository ?: return false
         return try {
-            runBlocking { repo.settings.first().confirmBeforeApprove }
+            repo.settings.first().confirmBeforeApprove
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {

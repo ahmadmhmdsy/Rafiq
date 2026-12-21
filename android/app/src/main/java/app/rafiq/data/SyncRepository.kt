@@ -58,7 +58,7 @@ class SyncRepository(
     private val eventStream: EventStream,
     private val log: RafiqLog = RafiqLog(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val onEventsApplied: ((List<Event>) -> Unit)? = null,
+    private val onEventsApplied: (suspend (List<Event>) -> Unit)? = null,
 ) {
     private val taskDao = database.taskDao()
     private val approvalDao = database.approvalDao()

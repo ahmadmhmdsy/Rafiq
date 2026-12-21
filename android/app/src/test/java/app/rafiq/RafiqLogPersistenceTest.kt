@@ -1,9 +1,16 @@
 package app.rafiq
 
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import app.rafiq.data.RafiqLog
 import java.io.File
+import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -67,6 +74,26 @@ class RafiqLogPersistenceTest {
     }
 
     @Test
+    fun `file and diagnostics lines include an ISO date and time`() {
+        val log = RafiqLog(context)
+        val before = Instant.now().minusSeconds(2)
+        log.info("Persist", "iso-line")
+        waitUntil { readFile(logFile).contains("iso-line") }
+
+        val fileLine = readFile(logFile).lineSequence().first { it.contains("iso-line") }
+        val memoryLine = log.lastLines().first { it.contains("iso-line") }
+        val diagnosticsLine = log.lastLines(RafiqLog.DIAGNOSTICS_LIMIT).first { it.contains("iso-line") }
+        val isoDateTime = Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z ")
+        assertTrue("file line should start with ISO date/time: $fileLine", isoDateTime.containsMatchIn(fileLine))
+        assertTrue("memory line should start with ISO date/time: $memoryLine", isoDateTime.containsMatchIn(memoryLine))
+        assertEquals(memoryLine, diagnosticsLine)
+        assertTrue(fileLine.endsWith(" I/Persist: iso-line"))
+        val timestamp = Instant.parse(fileLine.substringBefore(' '))
+        assertFalse(timestamp.isBefore(before))
+        assertTrue(timestamp.isBefore(Instant.now().plusSeconds(2)))
+    }
+
+    @Test
     fun `a new log instance reads back earlier lines with secrets redacted`() {
         val first = RafiqLog(context)
         first.info("Persist", "first-line Bearer xyz-secret")
@@ -74,6 +101,10 @@ class RafiqLogPersistenceTest {
         waitUntil { readFile(logFile).contains("second-line") }
 
         val second = RafiqLog(context)
+        waitUntil {
+            val lines = second.lastLines()
+            lines.any { it.contains("first-line") } && lines.any { it.contains("second-line") }
+        }
         val lines = second.lastLines()
         assertTrue(lines.any { it.contains("first-line") })
         assertTrue(lines.any { it.contains("second-line") })
@@ -92,10 +123,49 @@ class RafiqLogPersistenceTest {
         waitUntil(timeoutMs = 15_000) { readFile(logFile).contains("persisted-line-350") }
 
         val second = RafiqLog(context)
+        waitUntil { second.lastLines(RafiqLog.DIAGNOSTICS_LIMIT).size == RafiqLog.DIAGNOSTICS_LIMIT }
         val diagnostics = second.lastLines(RafiqLog.DIAGNOSTICS_LIMIT)
         assertEquals(RafiqLog.DIAGNOSTICS_LIMIT, diagnostics.size)
         assertTrue(diagnostics.first().contains("persisted-line-51"))
         assertTrue(diagnostics.last().contains("persisted-line-350"))
+    }
+
+    @Test
+    fun `existing log loads on the writer thread and keeps lines logged while loading`() {
+        logsDir.mkdirs()
+        logFile.writeText("2026-12-20T23:59:58.000Z I/Persist: loaded-before-start\n")
+        val loadStarted = CountDownLatch(1)
+        val releaseLoad = CountDownLatch(1)
+        val firstTouch = AtomicBoolean(true)
+        val loadThread = AtomicReference<String>()
+        val touchedBy = CopyOnWriteArrayList<String>()
+        val wrapped = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+
+            override fun getFilesDir(): File {
+                if (firstTouch.compareAndSet(true, false)) {
+                    loadThread.set(Thread.currentThread().name)
+                    loadStarted.countDown()
+                    releaseLoad.await(5, TimeUnit.SECONDS)
+                }
+                touchedBy.add(Thread.currentThread().name)
+                return super.getFilesDir()
+            }
+        }
+
+        val log = RafiqLog(wrapped)
+        assertTrue("constructor must not wait for the log file", loadStarted.await(5, TimeUnit.SECONDS))
+        assertEquals("rafiq-log-writer", loadThread.get())
+        log.info("Persist", "fresh-while-loading")
+        releaseLoad.countDown()
+        waitUntil {
+            val lines = log.lastLines()
+            lines.any { it.contains("loaded-before-start") } &&
+                lines.any { it.contains("fresh-while-loading") }
+        }
+        assertTrue(touchedBy.none { it == Thread.currentThread().name })
+        assertTrue(log.lastLines().any { it.contains("loaded-before-start") })
+        assertTrue(log.lastLines().any { it.contains("fresh-while-loading") })
     }
 
     @Test

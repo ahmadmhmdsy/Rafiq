@@ -86,8 +86,13 @@ class CameraPreviewBindingTest {
         future.fail(IllegalStateException("SECRET_CAMERA_FAILURE"))
 
         assertEquals(1, errors)
-        assertTrue(log.lastLines().any { it.contains("camera_bind_failed") && it.contains("IllegalStateException") })
-        assertFalse(log.lastLines().any { it.contains("SECRET_CAMERA_FAILURE") })
+        val lines = log.lastLines()
+        assertTrue(lines.any { it.contains("camera_bind_failed") && it.contains("IllegalStateException") })
+        assertTrue(
+            "stack trace frames from the bind failure should be kept",
+            lines.any { it.contains("CameraPreviewBinding.kt") },
+        )
+        assertFalse(lines.any { it.contains("SECRET_CAMERA_FAILURE") })
     }
 
     private class FakeProvider {
