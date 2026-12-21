@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy import select, update
+from structlog.testing import capture_logs
 from typer.testing import CliRunner
 
 from rafiq.agents.runner import UsageMeter
@@ -173,6 +174,127 @@ def test_scheduler_fires_at_brief_time_in_the_configured_zone():
             parse_hhmm(bad)
 
 
+async def test_brief_blocked_and_failed_use_the_reason(db):
+    now = datetime.now(UTC)
+    await seed(db, now)
+    async with db.session() as s:
+        tasks = TaskRepo(s)
+        blocked = await tasks.create("Blocked with reason", "dsh", "app", state=TaskState.BLOCKED)
+        await tasks.update(blocked.id, needs_you_reason="Agent command not found")
+        summary_only = await tasks.create("Blocked with summary", "claude", "app", state=TaskState.BLOCKED)
+        await tasks.update(summary_only.id, summary="The agent stopped unexpectedly (exit code 3).")
+        failed = await tasks.create("Failed with both", "dsh", "app", state=TaskState.FAILED)
+        await tasks.update(failed.id, needs_you_reason="Agent exited with code 1", summary="stderr tail")
+        brief = await build_brief(s, BAGHDAD, now)
+    text = brief.text
+    assert "Blocked with reason [dsh] (blocked: Agent command not found)" in text
+    assert "Blocked with summary [claude] (blocked: The agent stopped unexpectedly (exit code 3).)" in text
+    assert "Failed with both [dsh] (failed: Agent exited with code 1)" in text
+    assert "stderr tail" not in text
+
+
+async def _seed_brief_event(db: Database, ts: str) -> None:
+    async with db.session() as s:
+        data = {"message": {"id": "msg_seed"}}
+        event = await EventLog(db, EventBus()).append("brief.posted", data, session=s)
+        await s.execute(update(EventRow).where(EventRow.id == event.id).values(ts=ts))
+
+
+async def _brief_count(db: Database) -> int:
+    async with db.session() as s:
+        return sum(1 for e in await EventRepo(s).since(0) if e.kind == "brief.posted")
+
+
+async def test_catch_up_posts_missed_brief(db):
+    now = datetime(2026, 12, 19, 7, 0, tzinfo=UTC)  # 10:00 in Baghdad
+    sched = Scheduler(BriefService(db, EventLog(db, EventBus()), BAGHDAD), BAGHDAD, "07:00", now=lambda: now)
+    with capture_logs() as logs:
+        await sched.catch_up_brief()
+    assert await _brief_count(db) == 1
+    entry = [e for e in logs if e["event"] == "brief_catch_up"]
+    assert len(entry) == 1 and entry[0]["action"] == "posted"
+    assert sum(1 for e in logs if e["event"] == "brief_posted") == 1
+
+
+async def test_catch_up_skips_already_posted_today(db):
+    now = datetime(2026, 12, 19, 7, 0, tzinfo=UTC)  # 10:00 in Baghdad
+    # 22:00 UTC on the 18th is 01:00 on the 19th in Baghdad: yesterday in UTC, today locally.
+    await _seed_brief_event(db, "2026-12-18T22:00:00Z")
+    sched = Scheduler(BriefService(db, EventLog(db, EventBus()), BAGHDAD), BAGHDAD, "07:00", now=lambda: now)
+    with capture_logs() as logs:
+        await sched.catch_up_brief()
+    assert await _brief_count(db) == 1
+    entry = [e for e in logs if e["event"] == "brief_catch_up"]
+    assert len(entry) == 1 and entry[0]["action"] == "skipped"
+    assert entry[0]["reason"] == "already_posted"
+
+
+async def test_catch_up_skips_before_brief_time(db):
+    now = datetime(2026, 12, 19, 3, 0, tzinfo=UTC)  # 06:00 in Baghdad
+    sched = Scheduler(BriefService(db, EventLog(db, EventBus()), BAGHDAD), BAGHDAD, "07:00", now=lambda: now)
+    with capture_logs() as logs:
+        await sched.catch_up_brief()
+    assert await _brief_count(db) == 0
+    entry = [e for e in logs if e["event"] == "brief_catch_up"]
+    assert len(entry) == 1 and entry[0]["action"] == "skipped"
+    assert entry[0]["reason"] == "before_brief_time"
+
+
+async def test_catch_up_yesterday_brief_does_not_count(db):
+    now = datetime(2026, 12, 19, 7, 0, tzinfo=UTC)  # 10:00 in Baghdad
+    # 20:00 UTC on the 18th is 23:00 on the 18th in Baghdad: before local midnight.
+    await _seed_brief_event(db, "2026-12-18T20:00:00Z")
+    service = BriefService(db, EventLog(db, EventBus()), BAGHDAD)
+    assert await service.posted_today(now) is False
+    # 22:00 UTC on the 18th is 01:00 on the 19th locally, so it is today for Baghdad even though
+    # its UTC date is yesterday.
+    await _seed_brief_event(db, "2026-12-18T22:00:00Z")
+    assert await service.posted_today(now) is True
+    # At 22:00 UTC on the 19th it is already 01:00 on the 20th in Baghdad; both are yesterday.
+    assert await service.posted_today(datetime(2026, 12, 19, 22, 0, tzinfo=UTC)) is False
+
+
+async def test_catch_up_posts_when_only_yesterdays_brief_exists(db):
+    now = datetime(2026, 12, 19, 7, 0, tzinfo=UTC)  # 10:00 in Baghdad
+    await _seed_brief_event(db, "2026-12-18T20:00:00Z")
+    sched = Scheduler(BriefService(db, EventLog(db, EventBus()), BAGHDAD), BAGHDAD, "07:00", now=lambda: now)
+    with capture_logs() as logs:
+        await sched.catch_up_brief()
+    assert await _brief_count(db) == 2
+    entry = [e for e in logs if e["event"] == "brief_catch_up"]
+    assert len(entry) == 1 and entry[0]["action"] == "posted"
+
+
+async def test_catch_up_post_failure_logs_and_does_not_raise(db, monkeypatch):
+    now = datetime(2026, 12, 19, 7, 0, tzinfo=UTC)
+    service = BriefService(db, EventLog(db, EventBus()), BAGHDAD)
+
+    async def boom(now=None):  # type: ignore[no-untyped-def]
+        raise RuntimeError("db gone")
+
+    monkeypatch.setattr(service, "post", boom)
+    sched = Scheduler(service, BAGHDAD, "07:00", now=lambda: now)
+    with capture_logs() as logs:
+        await sched.catch_up_brief()
+    failed = [e for e in logs if e["event"] == "brief_failed"]
+    assert len(failed) == 1 and (failed[0].get("exc_info") or "exception" in failed[0])
+    assert not any(e["event"] == "brief_catch_up" and e.get("action") == "posted" for e in logs)
+    assert await _brief_count(db) == 0
+
+
+async def test_scheduler_schedules_catch_up_job(db):
+    now = datetime(2026, 12, 19, 7, 0, tzinfo=UTC)
+    sched = Scheduler(BriefService(db, EventLog(db, EventBus()), BAGHDAD), BAGHDAD, "07:00", now=lambda: now)
+    sched.start()
+    try:
+        assert sched._sched is not None
+        job = sched._sched.get_job("brief-catch-up")
+        assert job is not None
+        assert job.trigger.run_date == now + timedelta(seconds=5)
+    finally:
+        sched.shutdown()
+
+
 async def test_scheduler_starts_and_stops_in_the_running_loop(db):
     sched = Scheduler(BriefService(db, EventLog(db, EventBus()), BAGHDAD), BAGHDAD, "08:00")
     sched.start()
@@ -211,7 +333,7 @@ def test_scheduled_job_is_read_only(make_client):
     assert all(not m.touched for m in forbidden.values())
     # the job's own service holds only the database and the event log
     assert set(vars(app.state.briefs)) == {"db", "events", "tz"}
-    assert set(vars(app.state.scheduler)) == {"briefs", "tz", "trigger", "_sched"}
+    assert set(vars(app.state.scheduler)) == {"briefs", "tz", "trigger", "_sched", "_now", "_brief_hhmm"}
 
 
 def test_scheduler_runs_in_the_app_and_brief_failure_is_logged(make_client):
