@@ -116,8 +116,12 @@ class ApprovalService:
             return await future
         except asyncio.CancelledError:
             # The agent connection went away while waiting: nobody can act on this card any more.
-            with contextlib.suppress(Exception):
+            try:
                 await asyncio.shield(self._expire(approval.id, BY_SERVER))
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("approval_expire_on_cancel_failed", approval_id=approval.id)
             raise
         finally:
             self._waiting.pop(approval.id, None)
@@ -139,7 +143,7 @@ class ApprovalService:
                 if a is None:
                     raise not_found("Approval not found.")
                 if a.state != ApprovalState.PENDING:
-                    return await self._already_decided(repo, a, req)
+                    return await self._already_decided(repo, a, req, decided_by)
                 late = a.expires_at <= now_iso()
                 if not late:
                     resolved = await self._decide_pending(s, repo, approval_id, req, decided_by)
@@ -165,13 +169,14 @@ class ApprovalService:
         await self._resolved(s, resolved)
         return resolved
 
-    async def _already_decided(self, repo: ApprovalRepo, a: Approval, req: DecisionRequest) -> Approval:
+    async def _already_decided(
+        self, repo: ApprovalRepo, a: Approval, req: DecisionRequest, decided_by: str
+    ) -> Approval:
         if a.state == ApprovalState.EXPIRED:
             raise expired("This approval has expired.")
         if await repo.client_decision_id(a.id) == req.client_decision_id:
             return a  # the same decision delivered twice (retry): same result
-        if _decision(a.state) == req.decision:
-            return a
+        log.info("approval_decision_conflict", approval_id=a.id, state=a.state.value, decided_by=decided_by)
         raise conflict(f"This approval was already {a.state.value}.")
 
     # ------------------------------------------------------------------ expiry and restart

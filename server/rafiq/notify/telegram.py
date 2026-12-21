@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+from collections import OrderedDict
 from typing import Any
 
 import httpx
@@ -24,6 +25,7 @@ log = structlog.get_logger("rafiq.notify.telegram")
 API = "https://api.telegram.org"
 POLL_SECONDS = 30
 MAX_TEXT = 3500
+EARLY_RESOLVED_MAX = 500
 ENV_TOKEN = "TELEGRAM_BOT_TOKEN"
 ENV_USER = "TELEGRAM_ALLOWED_USER_ID"
 
@@ -63,6 +65,8 @@ class TelegramNotifier:
         self.poll_seconds = poll_seconds
         self._client = httpx.AsyncClient(timeout=poll_seconds + 15, transport=transport)
         self._messages: dict[str, tuple[int, str]] = {}  # approval id -> (message id, text)
+        # Resolved events seen before a requested event with no stored message (arrival-order gap).
+        self._resolved_early: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._offset = 0
         self._poller: asyncio.Task[None] | None = None
 
@@ -102,6 +106,13 @@ class TelegramNotifier:
         if event.kind == "approval.requested":
             a = event.data["approval"]
             text = _cut(f"{a['agent']} wants to {a['title']} ({a.get('kind', 'other')})")
+            resolved = self._resolved_early.pop(a["id"], None)
+            if resolved is not None:
+                log.info("telegram_skip_resolved", approval_id=a["id"])
+                await self._call(
+                    "sendMessage", chat_id=chat, text=_cut(f"{text}: {_result_line(resolved)}")
+                )
+                return
             buttons = {
                 "inline_keyboard": [
                     [
@@ -117,6 +128,11 @@ class TelegramNotifier:
             sent = self._messages.pop(a["id"], None)
             if sent is not None:
                 await self._close(sent[0], sent[1], _result_line(a))
+            else:
+                self._resolved_early[a["id"]] = a
+                self._resolved_early.move_to_end(a["id"])
+                while len(self._resolved_early) > EARLY_RESOLVED_MAX:
+                    self._resolved_early.popitem(last=False)
         elif event.kind == "task.updated":
             t = event.data["task"]
             reason = f" ({t['needs_you_reason']})" if t.get("needs_you_reason") else ""
@@ -187,8 +203,10 @@ class TelegramNotifier:
             line, answer = _result_line(approval.model_dump(mode="json")), "Done"
         except ApiError as exc:
             line, answer = exc.message, exc.message
-        with contextlib.suppress(TelegramError):
+        try:
             await self._call("answerCallbackQuery", callback_query_id=cq["id"], text=_cut(answer, 190))
+        except TelegramError as exc:
+            log.warning("telegram_answer_failed", approval_id=approval_id, error=type(exc).__name__)
         msg = cq.get("message") or {}
         if msg.get("message_id"):
             self._messages.pop(approval_id, None)
