@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from typing import Annotated
 
+import structlog
 from fastapi import APIRouter, Depends, Query, Request
 
 from rafiq.approvals import ApprovalService
 from rafiq.auth.deps import current_device
 from rafiq.contracts.models import Approval, ApprovalState, DecisionRequest, Device
 from rafiq.db import ApprovalRepo
+
+log = structlog.get_logger("rafiq.api")
 
 router = APIRouter(prefix="/v1/approvals")
 
@@ -31,7 +34,16 @@ async def list_approvals(
 async def decide(
     approval_id: str,
     body: DecisionRequest,
+    request: Request,
     device: Annotated[Device, Depends(current_device)],
     service: Annotated[ApprovalService, Depends(_approvals)],
 ) -> Approval:
-    return await service.decide(approval_id, body, decided_by=device.id)
+    approval = await service.decide(approval_id, body, decided_by=device.id)
+    log.info(
+        "approval_decided",
+        approval_id=approval.id,
+        decision=body.decision,
+        decided_by=device.id,
+        request_id=request.state.request_id,
+    )
+    return approval

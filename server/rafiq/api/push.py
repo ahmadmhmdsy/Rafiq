@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from typing import Annotated
 
+import structlog
 from fastapi import APIRouter, Depends, Request, Response
 
 from rafiq.auth.deps import current_device
 from rafiq.contracts.models import Device, PushMode, PushRegistration
 from rafiq.db import DeviceRepo
 from rafiq.errors import invalid
+
+log = structlog.get_logger("rafiq.api")
 
 router = APIRouter(prefix="/v1")
 
@@ -32,4 +35,10 @@ async def register_push(
         body = PushRegistration(mode=body.mode)  # nothing to keep for telegram / none
     async with request.app.state.db.session() as s:
         await DeviceRepo(s).set_push(device.id, body)
+    log.info(
+        "push_registered",
+        device_id=device.id,
+        provider=body.mode.value,
+        request_id=request.state.request_id,
+    )
     return Response(status_code=204)

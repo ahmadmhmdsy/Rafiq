@@ -10,9 +10,12 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import structlog
 from sqlalchemy import event
 from sqlalchemy.engine.url import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+
+log = structlog.get_logger("rafiq.db")
 
 
 def _ensure_parent_dir(url: str) -> None:
@@ -49,6 +52,35 @@ def after_commit(session: AsyncSession, callback: Callable[[], None]) -> None:
     session.info.setdefault(AFTER_COMMIT, []).append(callback)
 
 
+def _event_meta(session: AsyncSession, callback: Callable[[], None]) -> tuple[str | None, int | None]:
+    """Best-effort (kind, seq) of the event an after-commit callback publishes.
+
+    EventLog queues a closure holding the Event (with .kind/.seq). Other callbacks fall back
+    to the committed EventRow in the session's identity map; unknown callbacks log None.
+    """
+    for cell in getattr(callback, "__closure__", None) or ():
+        try:
+            value = cell.cell_contents
+        except ValueError:  # empty cell
+            continue
+        kind, seq = getattr(value, "kind", None), getattr(value, "seq", None)
+        if isinstance(kind, str) and isinstance(seq, int) and not isinstance(seq, bool):
+            return kind, seq
+    rows = [
+        row
+        for row in getattr(session, "sync_session", session).identity_map.values()
+        if getattr(type(row), "__tablename__", None) == "events"
+    ]
+    if rows:
+        row = max(rows, key=lambda item: getattr(item, "seq", -1))
+        kind, seq = getattr(row, "kind", None), getattr(row, "seq", None)
+        return (
+            kind if isinstance(kind, str) else None,
+            seq if isinstance(seq, int) and not isinstance(seq, bool) else None,
+        )
+    return None, None
+
+
 class Database:
     def __init__(self, url: str) -> None:
         self.url = url
@@ -66,10 +98,15 @@ class Database:
                 async with s.begin():
                     yield s
             except BaseException:
+                # Commit (or the body) failed or was cancelled: drop queued callbacks, then re-raise.
                 s.info.pop(AFTER_COMMIT, None)
                 raise
             for callback in s.info.pop(AFTER_COMMIT, []):
-                callback()
+                try:
+                    callback()
+                except Exception as exc:  # noqa: BLE001 - the transaction already committed; log and keep going
+                    kind, seq = _event_meta(s, callback)
+                    log.exception("after_commit_failed", kind=kind, seq=seq, error=type(exc).__name__)
 
     async def create_all(self) -> None:
         """Tests only. Production schema comes from Alembic."""

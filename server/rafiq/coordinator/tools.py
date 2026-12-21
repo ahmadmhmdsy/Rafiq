@@ -6,10 +6,14 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+import structlog
+
 from rafiq.agents import TaskService
 from rafiq.contracts.models import NewTaskRequest, TaskState
 from rafiq.db import Database, TaskRepo
 from rafiq.errors import ApiError
+
+log = structlog.get_logger("rafiq.coordinator")
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -96,19 +100,26 @@ class ToolRunner:
 
     async def run(self, name: str, raw_args: str | dict[str, Any] | None) -> ToolResult:
         if name not in TOOL_NAMES:
+            log.warning("coordinator_tool_failed", tool=name, error="UnknownTool")
             return self._error(f"Unknown tool '{name}'.")
         try:
             args = raw_args if isinstance(raw_args, dict) else json.loads(raw_args or "{}")
             if not isinstance(args, dict):
                 raise ValueError("arguments must be a JSON object")
         except ValueError as exc:
+            log.warning("coordinator_tool_failed", tool=name, error=type(exc).__name__)
             return self._error(f"Bad arguments for {name}: {exc}")
         try:
             return await getattr(self, f"_{name}")(args)
         except ApiError as exc:
+            log.warning("coordinator_tool_failed", tool=name, error=type(exc).__name__)
             return self._error(exc.message)
         except ValueError as exc:
+            log.warning("coordinator_tool_failed", tool=name, error=type(exc).__name__)
             return self._error(str(exc))
+        except Exception as exc:  # noqa: BLE001 - the model gets an error result, unexpected ones are logged
+            log.exception("coordinator_tool_failed", tool=name, error=type(exc).__name__)
+            return self._error(f"Tool failed: {type(exc).__name__}.")
 
     @staticmethod
     def _error(message: str) -> ToolResult:
@@ -132,6 +143,7 @@ class ToolRunner:
         try:
             wanted = TaskState(state) if state else None
         except ValueError:
+            # Translated to a clearer ValueError; run() logs coordinator_tool_failed for it.
             raise ValueError(f"Unknown state '{state}'.") from None
         async with self.db.session() as s:
             tasks = await TaskRepo(s).list(wanted, limit=20)
