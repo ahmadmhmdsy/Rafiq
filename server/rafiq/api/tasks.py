@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
+import structlog
 from fastapi import APIRouter, Depends, Query, Request, Response
 
 from rafiq.agents import TaskService
@@ -19,6 +20,8 @@ from rafiq.contracts.models import (
     TextRequest,
 )
 from rafiq.db import EventRepo, TaskRepo
+
+log = structlog.get_logger("rafiq.api")
 
 router = APIRouter(prefix="/v1", dependencies=[Depends(current_device)])
 
@@ -49,8 +52,16 @@ async def list_tasks(
 
 
 @router.post("/tasks", response_model=Task)
-async def create_task(body: NewTaskRequest, tasks: Tasks) -> Task:
-    return await tasks.start(body)
+async def create_task(body: NewTaskRequest, request: Request, tasks: Tasks) -> Task:
+    task = await tasks.start(body)
+    log.info(
+        "task_created",
+        task_id=task.id,
+        agent=task.agent,
+        repo=task.repo,
+        request_id=request.state.request_id,
+    )
+    return task
 
 
 @router.get("/tasks/{task_id}", response_model=Task)
@@ -68,19 +79,24 @@ async def task_events(
 
 
 @router.post("/tasks/{task_id}/messages", status_code=202)
-async def send_message(task_id: str, body: TextRequest, tasks: Tasks) -> Response:
+async def send_message(task_id: str, body: TextRequest, request: Request, tasks: Tasks) -> Response:
     await tasks.send(task_id, body.text)
+    log.info("task_message_sent", task_id=task_id, request_id=request.state.request_id)
     return Response(status_code=202)
 
 
 @router.post("/tasks/{task_id}/cancel", response_model=Task)
-async def cancel_task(task_id: str, tasks: Tasks) -> Task:
-    return await tasks.cancel(task_id)
+async def cancel_task(task_id: str, request: Request, tasks: Tasks) -> Task:
+    task = await tasks.cancel(task_id)
+    log.info("task_cancelled", task_id=task.id, request_id=request.state.request_id)
+    return task
 
 
 @router.post("/tasks/{task_id}/done", response_model=Task)
-async def mark_done(task_id: str, tasks: Tasks) -> Task:
-    return await tasks.mark_done(task_id)
+async def mark_done(task_id: str, request: Request, tasks: Tasks) -> Task:
+    task = await tasks.mark_done(task_id)
+    log.info("task_done", task_id=task.id, request_id=request.state.request_id)
+    return task
 
 
 @router.get("/tasks/{task_id}/diff", response_model=TaskDiff)

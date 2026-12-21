@@ -55,6 +55,7 @@ class PairingService:
             raise ApiError(429, "rate_limited", "Too many wrong pairing codes. Wait a minute and try again.")
         name = req.device_name.strip()[:100]
         if not name:
+            log.warning("pair_failed", reason="invalid", client_ip=client_ip)
             raise ApiError(422, "invalid", "device_name: must not be empty")
 
         code_hash = sha256_hex(normalize_code(req.code))

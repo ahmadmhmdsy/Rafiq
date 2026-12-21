@@ -118,8 +118,20 @@ class Coordinator:
                 await self.events.append("chat.message", {"message": msg.model_dump(mode="json")}, session=s)
         task = asyncio.create_task(self._reply(msg.id), name=f"chat-{msg.id}")
         self._running.add(task)
-        task.add_done_callback(self._running.discard)
+        task.add_done_callback(self._reply_done)
         return msg
+
+    def _reply_done(self, task: asyncio.Task[None]) -> None:
+        """Forget a reply task and log anything that escaped _reply (e.g. a DB failure)."""
+        self._running.discard(task)
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            try:
+                raise exc
+            except Exception:
+                log.exception("coordinator_reply_failed", error=type(exc).__name__)
 
     async def history(self, before: str | None, limit: int) -> list[ChatMessage]:
         async with self.db.session() as s:
@@ -128,11 +140,13 @@ class Coordinator:
     async def idle(self) -> None:
         """Wait for replies in flight (tests, shutdown)."""
         while self._running:
+            # _reply handles model errors; _reply_done logs anything else that escapes.
             await asyncio.gather(*list(self._running), return_exceptions=True)
 
     async def shutdown(self) -> None:
         for t in list(self._running):
             t.cancel()
+        # Cancellation is expected here; unexpected failures were logged by _reply_done.
         await asyncio.gather(*list(self._running), return_exceptions=True)
 
     # ------------------------------------------------------------------ reply
@@ -140,24 +154,41 @@ class Coordinator:
     async def _reply(self, user_msg_id: str) -> None:
         async with self._reply_lock:
             reply_id = new_id("msg")
+            started_at = time.monotonic()
+            tool_calls = input_tokens = output_tokens = 0
             try:
-                text, task_id = await self._converse(reply_id)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:  # noqa: BLE001 - the user gets a message, never a crash
-                log.warning("coordinator_failed", error=type(exc).__name__, message_id=user_msg_id)
-                text, task_id = (
-                    f"Sorry, I could not reach the coordinator model ({type(exc).__name__}). "
-                    "Check coordinator_model and its API key in the server environment.",
-                    None,
+                try:
+                    text, task_id, tool_calls, input_tokens, output_tokens = await self._converse(reply_id)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - the user gets a message, never a crash
+                    log.exception("coordinator_failed", error=type(exc).__name__, message_id=user_msg_id)
+                    text, task_id = (
+                        f"Sorry, I could not reach the coordinator model ({type(exc).__name__}). "
+                        "Check coordinator_model and its API key in the server environment.",
+                        None,
+                    )
+                async with self.db.session() as s:
+                    msg = await ChatRepo(s).add(
+                        "assistant", text[:MAX_TEXT], task_id=task_id, message_id=reply_id
+                    )
+                    await self.events.append(
+                        "chat.message", {"message": msg.model_dump(mode="json")}, session=s
+                    )
+            finally:
+                log.info(
+                    "coordinator_turn",
+                    message_id=user_msg_id,
+                    reply_id=reply_id,
+                    model=self.settings.coordinator_model,
+                    tool_calls=tool_calls,
+                    tokens=input_tokens + output_tokens,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    seconds=round(time.monotonic() - started_at, 3),
                 )
-            async with self.db.session() as s:
-                msg = await ChatRepo(s).add(
-                    "assistant", text[:MAX_TEXT], task_id=task_id, message_id=reply_id
-                )
-                await self.events.append("chat.message", {"message": msg.model_dump(mode="json")}, session=s)
 
-    async def _converse(self, reply_id: str) -> tuple[str, str | None]:
+    async def _converse(self, reply_id: str) -> tuple[str, str | None, int, int, int]:
         messages: list[dict[str, Any]] = [{"role": "system", "content": await self._system_prompt()}]
         async with self.db.session() as s:
             for m in await ChatRepo(s).recent(HISTORY):
@@ -166,10 +197,15 @@ class Coordinator:
         streamer = _DeltaStreamer(self.events, reply_id)
         started: str | None = None
         errors: list[str] = []
+        tool_calls = input_tokens = output_tokens = 0
         for _ in range(MAX_ROUNDS):
             if streamer.text and not streamer.text.endswith("\n"):
                 await streamer.add("\n\n")
-            text, calls = await self._call(messages, streamer)
+            text, calls, usage = await self._call(messages, streamer)
+            tool_calls += len(calls)
+            in_tok, out_tok = _usage_tokens(usage)
+            input_tokens += in_tok
+            output_tokens += out_tok
             if not calls:
                 break
             messages.append(
@@ -206,11 +242,11 @@ class Coordinator:
                 final = "(no reply)"
             await streamer.add(final)
             await streamer.flush()
-        return final, started
+        return final, started, tool_calls, input_tokens, output_tokens
 
     async def _call(
         self, messages: list[dict[str, Any]], streamer: _DeltaStreamer
-    ) -> tuple[str, list[dict[str, str]]]:
+    ) -> tuple[str, list[dict[str, str]], Any]:
         model = self.settings.coordinator_model
         text: list[str] = []
         calls: dict[int, dict[str, str]] = {}
@@ -250,16 +286,15 @@ class Coordinator:
         for i, c in sorted(calls.items()):
             c["id"] = c["id"] or f"call_{i}"
             out.append(c)
-        return "".join(text), out
+        return "".join(text), out, usage
 
     async def _record_cost(self, model: str, usage: Any) -> None:
-        input_tokens = int(_get(usage, "prompt_tokens", 0) or 0)
-        output_tokens = int(_get(usage, "completion_tokens", 0) or 0)
+        input_tokens, output_tokens = _usage_tokens(usage)
         try:
             usd = float(self.cost(model, input_tokens, output_tokens))
-        except Exception:  # noqa: BLE001 - unknown model price
+        except Exception as exc:  # noqa: BLE001 - unknown model price
             usd = 0.0
-            log.warning("coordinator_cost_unknown", model=model)
+            log.warning("coordinator_cost_unknown", model=model, error=type(exc).__name__)
         async with self.db.session() as s:
             await CostRepo(s).add(
                 "coordinator", usd, model=model, input_tokens=input_tokens, output_tokens=output_tokens
@@ -271,6 +306,13 @@ class Coordinator:
             recent = await TaskRepo(s).list(limit=100)
         open_tasks = [t for t in recent if t.state in OPEN_STATES]
         return build_system_prompt(memory, open_tasks, self.registry.list(), sorted(self.settings.repos))
+
+
+def _usage_tokens(usage: Any) -> tuple[int, int]:
+    return (
+        int(_get(usage, "prompt_tokens", 0) or 0),
+        int(_get(usage, "completion_tokens", 0) or 0),
+    )
 
 
 async def _aiter(stream: Any) -> AsyncIterator[Any]:

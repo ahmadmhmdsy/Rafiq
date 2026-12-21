@@ -121,21 +121,33 @@ async def stream(ws: WebSocket, since: Annotated[int, Query(ge=0)] = 0) -> None:
                     break
                 await ws.send_text(PING_FRAME)
                 next_ping = loop.time() + interval
-    except (WebSocketDisconnect, RuntimeError, ConnectionError):
-        pass  # client went away mid-send
+    except (WebSocketDisconnect, RuntimeError, ConnectionError) as exc:
+        log.debug("stream_client_gone", device_id=device.id, error=type(exc).__name__)
+    except Exception:
+        log.exception("stream_failed", device_id=device.id)
+        raise
     finally:
         sub.close()
         reader.cancel()
-        with contextlib.suppress(asyncio.CancelledError, Exception):
+        try:
             await reader
+        except asyncio.CancelledError:
+            # Cleanup cancels the reader; only propagate if we ourselves are being cancelled.
+            current = asyncio.current_task()
+            if current is not None and current.cancelling():
+                raise
+        except Exception:
+            log.exception("stream_reader_failed", device_id=device.id)
         if close_code is not None and ws.client_state == WebSocketState.CONNECTED:
             with contextlib.suppress(Exception):
+                # Best effort: the client may vanish between the state check and close().
                 await ws.close(close_code)
 
 
 async def _drain(ws: WebSocket) -> None:
     """Read and ignore client frames until the client disconnects."""
     with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+        # The client leaving is the normal end of this task; the stream loop notices it and stops.
         while True:
             msg = await ws.receive()
             if msg["type"] == "websocket.disconnect":

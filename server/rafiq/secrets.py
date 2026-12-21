@@ -9,6 +9,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import structlog
+
+log = structlog.get_logger("rafiq.secrets")
+
 
 def parse_env_file(text: str) -> dict[str, str]:
     out: dict[str, str] = {}
@@ -36,6 +40,9 @@ def load_env_file(path: Path) -> int:
     try:
         text = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
+        return 0
+    except Exception as exc:  # noqa: BLE001 - optional .env: log path/type only, never the content, then skip it
+        log.warning("env_load_failed", path=str(path), error=type(exc).__name__)
         return 0
     count = 0
     for name, value in parse_env_file(text).items():

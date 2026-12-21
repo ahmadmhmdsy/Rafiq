@@ -10,6 +10,7 @@ import asyncio
 import json
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import urlsplit
 
 import structlog
 
@@ -28,6 +29,22 @@ TIMEOUT = 15.0
 
 # send(subscription_info, data, keys, claims) -> HTTP status code (raises on network errors)
 Sender = Callable[[dict[str, Any], str, VapidKeys, dict[str, str]], int]
+
+
+class PushGone(RuntimeError):
+    """The endpoint answered 404/410: expected, so no traceback is logged."""
+
+
+class PushFailed(RuntimeError):
+    """Final push failure; the message includes only the status/error type, never endpoint or keys."""
+
+
+def _host(endpoint: str) -> str:
+    """Only the endpoint's host may be logged; never its path, query, userinfo or keys."""
+    try:
+        return urlsplit(endpoint).hostname or "unknown"
+    except ValueError:
+        return "unknown"
 
 
 def pywebpush_send(subscription: dict[str, Any], data: str, keys: VapidKeys, claims: dict[str, str]) -> int:
@@ -82,25 +99,47 @@ class NtfyNotifier:
 
     async def _send(self, device_id: str, device_name: str, reg: Any, data: str) -> None:
         subscription = {"endpoint": reg.endpoint, "keys": {"p256dh": reg.p256dh, "auth": reg.auth}}
+        host = _host(reg.endpoint)
+        status = 0
+        last_error: str | None = None
         for attempt in range(RETRIES + 1):
             try:
                 status = await asyncio.to_thread(self.send, subscription, data, self._keys(), self.claims)
             except Exception as exc:  # noqa: BLE001 - network error: retry like a 5xx
-                status, error = 0, type(exc).__name__
+                status, last_error = 0, type(exc).__name__
             else:
-                error = None
+                last_error = None
             if 200 <= status < 300:
                 return
             if status in (404, 410):
-                await self._gone(device_id, device_name)
+                log.warning(
+                    "notify_failed",
+                    device_id=device_id,
+                    status=status,
+                    error=PushGone.__name__,
+                    host=host,
+                )
+                await self._gone(device_id, device_name, host=host)
                 return
             if (status == 0 or status >= 500) and attempt < RETRIES:
                 await asyncio.sleep(self.backoff[min(attempt, len(self.backoff) - 1)])
                 continue
-            log.warning("push_failed", device_id=device_id, status=status, error=error)
-            return
+            break
+        failure = PushFailed(
+            f"web push failed: status={status or 'network'} error={last_error or PushFailed.__name__}"
+        )
+        try:
+            raise failure from None
+        except PushFailed:
+            log.exception(
+                "notify_failed",
+                device_id=device_id,
+                status=status,
+                error=last_error or PushFailed.__name__,
+                host=host,
+            )
 
-    async def _gone(self, device_id: str, device_name: str) -> None:
+    async def _gone(self, device_id: str, device_name: str, host: str = "unknown") -> None:
         async with self.db.session() as s:
             await DeviceRepo(s).clear_push(device_id)
             await self.events.append(
@@ -112,7 +151,7 @@ class NtfyNotifier:
                 },
                 session=s,
             )
-        log.info("push_endpoint_gone", device_id=device_id)
+        log.info("push_endpoint_gone", device_id=device_id, host=host)
 
 
 def probe_payload() -> str:

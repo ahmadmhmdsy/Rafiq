@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 from typing import Any
 
 import structlog
@@ -43,11 +42,24 @@ class NotifyHub:
     async def shutdown(self) -> None:
         for n in self.notifiers:
             if hasattr(n, "shutdown"):
-                with contextlib.suppress(Exception):
+                try:
                     await n.shutdown()
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    log.exception(
+                        "notifier_shutdown_failed", notifier=getattr(n, "name", type(n).__name__)
+                    )
         for t in self._tasks:
             t.cancel()
-        await asyncio.gather(*self._tasks, return_exceptions=True)
+        # Cancelled tasks are expected; unexpected failures are logged below.
+        results = await asyncio.gather(*self._tasks, return_exceptions=True)
+        for result in results:
+            if isinstance(result, BaseException) and not isinstance(result, asyncio.CancelledError):
+                try:
+                    raise result
+                except BaseException:  # noqa: BLE001 - log the task's failure with its traceback
+                    log.exception("notify_task_failed", error=type(result).__name__)
         self._tasks.clear()
         self._queues.clear()
 
@@ -79,6 +91,10 @@ class NotifyHub:
             try:
                 async for event in sub:
                     self.dispatch(event)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("notify_listen_failed")
             finally:
                 sub.close()
             log.warning("notify_subscription_dropped")  # too slow: resubscribe, newer events still go out
@@ -92,7 +108,7 @@ class NotifyHub:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 - a broken notifier only logs
-                log.warning(
+                log.exception(
                     "notify_failed",
                     notifier=notifier.name,
                     kind=event.kind,
