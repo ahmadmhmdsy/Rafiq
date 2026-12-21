@@ -409,6 +409,16 @@ adjust Windows sleep settings if the PC sleeps before 08:00.
 
 ### Troubleshooting
 
+**Logs.**
+
+- `<data_dir>\logs\server.log` is the server's own rotating log (JSON lines, 5 MB × 5 files); it
+  includes API, agent, scheduler and uvicorn entries. `<data_dir>\logs\agents\<task_id>.log` keeps
+  each agent's stderr.
+- Set `RAFIQ_LOG_LEVEL=DEBUG` (or `log_level: DEBUG` in `config.yaml`) for more detail.
+- `scripts\serve.ps1` also keeps its raw console output in `<data_dir>\server.log` from start-up.
+- Logs are redacted (device tokens, Bearer headers, Telegram bot tokens) but they are still private:
+  don't paste them publicly.
+
 | Symptom | What to check |
 |---|---|
 | `rafiq doctor` reports FIX for Tailscale | Install and sign in to Tailscale; run `tailscale serve --bg 8787`; check `tailscale serve status`. |
@@ -892,6 +902,16 @@ start "" powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -
   الإذن. شغّل وكلاء ومستودعات تثق بها فقط.
 
 ### استكشاف الأخطاء
+
+**السجلات.**
+
+- `<data_dir>\logs\server.log` هو سجل الخادم الدوّار (أسطر JSON، 5 ميغابايت × 5 ملفات)، ويشمل
+  مدخلات الـAPI والوكلاء والجدولة وuvicorn. ويحفظ `<data_dir>\logs\agents\<task_id>.log` خطأ
+  (stderr) كل وكيل.
+- اضبط `RAFIQ_LOG_LEVEL=DEBUG` (أو `log_level: DEBUG` في `config.yaml`) لمزيد من التفاصيل.
+- يحتفظ `scripts\serve.ps1` أيضًا بمخرجات الطرفية الخام في `<data_dir>\server.log` منذ البدء.
+- تُخفى الأسرار في السجلات (رموز الأجهزة وترويسات Bearer ورموز بوت تيليجرام)، لكنها تبقى خاصة:
+  لا تلصقها علنًا.
 
 | العارض | ما تفحصه |
 |---|---|

@@ -11,13 +11,15 @@ import socket
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
     YamlConfigSettingsSource,
 )
+
+from rafiq.logging_setup import LOG_LEVELS
 
 
 def default_data_dir() -> Path:
@@ -49,6 +51,7 @@ class Settings(BaseSettings):
     port: int = 8787
     server_name: str = Field(default_factory=socket.gethostname)
     debug: bool = False  # RAFIQ_DEBUG=1 enables /v1/debug/* routes
+    log_level: str = "INFO"  # RAFIQ_LOG_LEVEL: DEBUG, INFO, WARNING or ERROR
     public_url: str | None = None  # base URL the phone uses, e.g. https://pc.tailnet.ts.net
     database_url: str = ""
     coordinator_model: str = "deepseek/deepseek-chat"
@@ -60,6 +63,15 @@ class Settings(BaseSettings):
     push_contact: str = "mailto:rafiq@localhost"  # VAPID "sub" claim: mailto: or https: of the owner
     agents: dict[str, AgentConfig] = Field(default_factory=dict)
     repos: dict[str, Path] = Field(default_factory=dict)
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _check_log_level(cls, value: object) -> str:
+        if isinstance(value, str):
+            name = value.strip().upper()
+            if name in LOG_LEVELS:
+                return name
+        raise ValueError("log_level must be one of DEBUG, INFO, WARNING, ERROR")
 
     @model_validator(mode="after")
     def _derive(self) -> Settings:

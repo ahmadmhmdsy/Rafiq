@@ -83,6 +83,17 @@ def install_error_handlers(app: FastAPI) -> None:
         return _response(422, "invalid", message)
 
     @app.exception_handler(Exception)
-    async def _unhandled(_req: Request, exc: Exception) -> JSONResponse:
-        log.error("unhandled_error", error_type=type(exc).__name__)
-        return _response(500, "invalid", "Internal server error.")
+    async def _unhandled(req: Request, exc: Exception) -> JSONResponse:
+        request_id = getattr(req.state, "request_id", None)
+        # RequestContextMiddleware has already exited when ServerErrorMiddleware calls this handler,
+        # so pass the id explicitly as well as logging the stack trace.
+        log.exception(
+            "unhandled_error",
+            request_id=request_id,
+            method=req.method,
+            path=req.url.path,
+        )
+        response = _response(500, "invalid", "Internal server error.")
+        if request_id:
+            response.headers["X-Request-Id"] = request_id
+        return response

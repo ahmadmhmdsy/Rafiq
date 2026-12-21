@@ -7,7 +7,12 @@ import io
 import sys
 from collections.abc import Awaitable, Callable
 
+import structlog
 import typer
+
+from rafiq import __version__
+
+log = structlog.get_logger("rafiq.cli")
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 devices_app = typer.Typer(no_args_is_help=True, help="List or revoke paired devices.")
@@ -80,14 +85,29 @@ def serve(
             "anyone on the network can see device tokens.",
             err=True,
         )
-    configure_logging()
+    log_dir = settings.data_dir / "logs"
+    configure_logging(settings.log_level, log_dir)
+    log.info(
+        "server_starting",
+        version=__version__,
+        bind_host=settings.bind_host,
+        port=settings.port,
+        data_dir=str(settings.data_dir),
+        log_file=str(log_dir / "server.log"),
+    )
     from rafiq.secrets import load_env_file
 
     loaded = load_env_file(settings.data_dir / ".env")  # secrets: names counted, values never shown
     if loaded:
         typer.echo(f"Loaded {loaded} setting(s) from {settings.data_dir / '.env'}")
     _use_proactor()
-    uvicorn.run(create_app(settings), host=settings.bind_host, port=settings.port, loop="asyncio")
+    uvicorn.run(
+        create_app(settings),
+        host=settings.bind_host,
+        port=settings.port,
+        loop="asyncio",
+        log_config=None,
+    )
 
 
 @app.command()
