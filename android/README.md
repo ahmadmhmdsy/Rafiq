@@ -74,7 +74,7 @@ pwsh -File scripts\robolectric-deps.ps1
 
 The script copies the `android-all-instrumented` jars from `~/.m2/repository` into
 `android/.robolectric-deps/` (gitignored). `app/build.gradle.kts` detects that directory
-automatically; `ROBOLECTRIC_DEPS_DIR` overrides it (for example `C:\robolectric-deps`). If the
+automatically; `ROBOLECTRIC_DEPS_DIR` overrides it (for example `D:\robolectric-deps`). If the
 directory is empty, run the tests once without either override so Gradle downloads the jars, then
 run the script.
 
