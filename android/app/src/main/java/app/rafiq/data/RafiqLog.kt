@@ -16,8 +16,10 @@ import java.util.concurrent.Executors
  *
  * The in-memory ring buffer is the source for the diagnostics screen; when a [Context] is
  * supplied each entry is also written to `filesDir/logs/rafiq.log` off the main thread and
- * emitted to logcat under `Rafiq/<tag>`. Every write is redacted first. File failures are
- * swallowed so logging can never take down the app.
+ * emitted to logcat under `Rafiq/<tag>`. Every line starts with an ISO-8601 UTC date/time.
+ * Every write is redacted first; existing file lines are loaded on the writer thread so app
+ * startup never blocks on disk. File failures are swallowed so logging can never take down
+ * the app.
  */
 class RafiqLog(
     context: Context? = null,
@@ -41,7 +43,7 @@ class RafiqLog(
 
     init {
         if (appContext != null) {
-            loadExistingLines(appContext)
+            enqueueLoadExistingLines(appContext)
         }
     }
 
@@ -54,16 +56,28 @@ class RafiqLog(
     }
 
     fun error(tag: String, message: String, throwable: Throwable? = null) {
-        val suffix = throwable?.let { " (${it::class.simpleName}: ${it.message ?: ""})" } ?: ""
+        // Only the throwable type and stack frames are logged: exception messages can carry
+        // tokens or user data and are never written to memory, logcat or the log file.
+        val suffix = throwable?.let { " (${it::class.simpleName})" } ?: ""
         val entries = mutableListOf<String>()
         entries.add(message + suffix)
         if (throwable != null) {
             val stackLines = try {
-                throwable.stackTraceToString().trimEnd().lineSequence().drop(1).toList()
+                val frames = mutableListOf<String>()
+                val seen = HashSet<Throwable>()
+                var current: Throwable? = throwable
+                while (current != null && seen.add(current) && frames.size < MAX_STACK_TRACE_LINES - 1) {
+                    for (frame in current.stackTrace) {
+                        if (frames.size >= MAX_STACK_TRACE_LINES - 1) break
+                        frames.add("\tat $frame")
+                    }
+                    current = current.cause
+                }
+                frames
             } catch (_: Throwable) {
                 emptyList()
             }
-            entries.addAll(stackLines.take(MAX_STACK_TRACE_LINES - 1))
+            entries.addAll(stackLines)
         }
         appendEntries("E", tag, entries)
     }
@@ -116,6 +130,15 @@ class RafiqLog(
         }
     }
 
+    private fun enqueueLoadExistingLines(context: Context) {
+        val executor = writer ?: return
+        try {
+            executor.execute { loadExistingLines(context) }
+        } catch (_: Throwable) {
+            // Executor rejected (shutdown); in-memory logging still works.
+        }
+    }
+
     private fun loadExistingLines(context: Context) {
         try {
             val file = logFile(context)
@@ -126,8 +149,11 @@ class RafiqLog(
                 .takeLast(capacity.coerceAtLeast(1))
             if (lines.isEmpty()) return
             synchronized(lock) {
+                // The writer runs the load before any queued write, but entries can still be
+                // logged in memory while the file is being read; keep those newer lines.
+                val merged = (lines + buffer.toList()).takeLast(capacity.coerceAtLeast(1))
                 buffer.clear()
-                lines.forEach { buffer.addLast(it) }
+                merged.forEach { buffer.addLast(it) }
                 _lines.value = buffer.toList()
             }
         } catch (_: Throwable) {
@@ -182,7 +208,7 @@ class RafiqLog(
         const val LOG_FILE_NAME = "rafiq.log"
         const val BACKUP_FILE_NAME = "rafiq.log.1"
 
-        private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
+        private val TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
             .withZone(ZoneOffset.UTC)
 
         private val BEARER_REGEX = Regex("(?i)(bearer\\s+)[A-Za-z0-9._~+/=-]+")

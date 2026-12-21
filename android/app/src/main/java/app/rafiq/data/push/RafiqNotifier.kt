@@ -28,7 +28,6 @@ import app.rafiq.data.local.RafiqJson
 import app.rafiq.domain.SettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -102,7 +101,7 @@ class RafiqNotifier(
      * Called from the sync layer: only shows system notifications while the app is in the
      * background, so events applied in the foreground stay in the in-app UI.
      */
-    fun notifyForBackgroundEvents(events: List<Event>): List<Int> {
+    suspend fun notifyForBackgroundEvents(events: List<Event>): List<Int> {
         if (isAppInForeground()) {
             val approvalIds = events.mapNotNull { approvalIdFrom(it) }.distinct().joinToString(",")
             log.info(
@@ -116,7 +115,7 @@ class RafiqNotifier(
     }
 
     /** Posts notifications for the relevant events in [events] and returns the posted ids. */
-    fun notifyForEvents(events: List<Event>): List<Int> {
+    suspend fun notifyForEvents(events: List<Event>): List<Int> {
         if (events.isEmpty()) return emptyList()
 
         val resolvedApprovalIds = events.asSequence()
@@ -135,9 +134,12 @@ class RafiqNotifier(
         // A stale approval.requested can be newer by seq while the local DB already knows the
         // approval was resolved (e.g. a worker raced a resolution applied elsewhere). Never post
         // a notification for an approval that is already resolved, and cancel an existing one.
-        val locallyResolvedIds = requestedApprovalIds.asSequence()
-            .filter { it !in resolvedApprovalIds && isApprovalLocallyResolved(it) }
-            .toMutableSet()
+        val locallyResolvedIds = mutableSetOf<String>()
+        for (approvalId in requestedApprovalIds) {
+            if (approvalId !in resolvedApprovalIds && isApprovalLocallyResolved(approvalId)) {
+                locallyResolvedIds.add(approvalId)
+            }
+        }
         requestedApprovals
             .filter { it.state != ApprovalState.PENDING }
             .forEach { locallyResolvedIds.add(it.id) }
@@ -225,7 +227,7 @@ class RafiqNotifier(
     }
 
     /** Keeps the actions so the user can retry when the decision could not reach the server. */
-    fun postApprovalDecisionFailed(notificationId: Int, approvalId: String, title: String) {
+    suspend fun postApprovalDecisionFailed(notificationId: Int, approvalId: String, title: String) {
         val failed = appContext.getString(R.string.notification_approval_failed)
         val confirm = confirmBeforeApprove()
         val notification = baseBuilder(CHANNEL_APPROVALS)
@@ -255,7 +257,7 @@ class RafiqNotifier(
         manager.cancelAll()
     }
 
-    private fun postApprovalRequest(approval: Approval, notificationId: Int) {
+    private suspend fun postApprovalRequest(approval: Approval, notificationId: Int) {
         val summary = approval.agent + " · " + approval.kind.name.lowercase()
         val confirm = confirmBeforeApprove()
         val notification = baseBuilder(CHANNEL_APPROVALS)
@@ -408,19 +410,21 @@ class RafiqNotifier(
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
 
-    private fun confirmBeforeApprove(): Boolean {
+    private suspend fun confirmBeforeApprove(): Boolean {
         val repo = settingsRepository ?: return false
         return try {
-            runBlocking { repo.settings.first().confirmBeforeApprove }
+            repo.settings.first().confirmBeforeApprove
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
             log.warn(TAG, "confirm_before_approve_lookup_failed error=" + t::class.simpleName)
-            false
+            // Fail closed: if the setting cannot be read, ask for the in-app gate rather than
+            // silently approving without the user's configured confirmation.
+            true
         }
     }
 
-    private fun isApprovalLocallyResolved(approvalId: String): Boolean {
+    private suspend fun isApprovalLocallyResolved(approvalId: String): Boolean {
         if (approvalId in locallyResolvedApprovalIds) return true
         val daoTarget = approvalDao
         val dbTarget = database
@@ -432,7 +436,7 @@ class RafiqNotifier(
             else -> return false
         }
         val state = try {
-            runBlocking { lookup(approvalId) }
+            lookup(approvalId)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
