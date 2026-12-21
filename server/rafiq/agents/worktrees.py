@@ -10,15 +10,25 @@ import asyncio
 import codecs
 import os
 import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path
+
+import structlog
 
 from rafiq.config import Settings
 from rafiq.contracts.models import DiffFile, TaskDiff
 from rafiq.errors import invalid
 
+log = structlog.get_logger("rafiq.agents.worktrees")
+
 DIFF_CAP_BYTES = 512 * 1024
 _UNTRACKED_READ_CAP = DIFF_CAP_BYTES + 1
+GIT_ENV_KEYS = (
+    "PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "HOME", "USERPROFILE",
+    "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "LANG", "LC_ALL",
+)
+GIT_TIMEOUT_S = 60
 
 
 class GitError(Exception):
@@ -32,19 +42,35 @@ class Worktree:
     base_commit: str
 
 
-async def run_git(cwd: Path, *args: str, check: bool = True) -> tuple[int, str, str]:
-    env = dict(os.environ)
+def _git_env() -> dict[str, str]:
+    allowed = {key.upper() for key in GIT_ENV_KEYS}
+    env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GIT_OPTIONAL_LOCKS"] = "0"
+    return env
+
+
+async def run_git(cwd: Path, *args: str, check: bool = True) -> tuple[int, str, str]:
     proc = await asyncio.create_subprocess_exec(
-        "git", *args, cwd=str(cwd), env=env,
+        "git", *args, cwd=str(cwd), env=_git_env(),
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
-    out, err = await proc.communicate()
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(), GIT_TIMEOUT_S)
+    except TimeoutError:
+        proc.kill()
+        await proc.wait()
+        log.warning("git_timeout", subcommand=args[0], cwd=str(cwd))
+        raise GitError(f"git {args[0]} timed out after {GIT_TIMEOUT_S}s") from None
+    except asyncio.CancelledError:
+        proc.kill()
+        await proc.wait()
+        raise
     code = proc.returncode or 0
     text_out = out.decode("utf-8", errors="replace")
     text_err = err.decode("utf-8", errors="replace").strip()
     if check and code != 0:
+        log.warning("git_failed", subcommand=args[0], exit_code=code, stderr=text_err[:200])
         raise GitError(f"git {args[0]} failed: {text_err[:500] or f'exit code {code}'}")
     return code, text_out, text_err
 
@@ -106,7 +132,9 @@ class WorktreeManager:
         files = parse_diff(text)
         _, others, _ = await run_git(path, "ls-files", "--others", "--exclude-standard", "-z")
         for rel in sorted(p for p in others.split("\0") if p):
-            files.append(untracked_file(path, rel))
+            file = untracked_file(path, rel)
+            if file is not None:
+                files.append(file)
         return cap_diff(task_id, files)
 
 
@@ -127,14 +155,57 @@ def cap_diff(task_id: str, files: list[DiffFile], cap: int = DIFF_CAP_BYTES) -> 
     return TaskDiff(task_id=task_id, files=kept)
 
 
-def untracked_file(worktree: Path, rel: str) -> DiffFile:
-    with open(worktree / rel, "rb") as fh:
-        data = fh.read(_UNTRACKED_READ_CAP)
+def _is_link(path: Path, st: os.stat_result) -> bool:
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    isjunction = getattr(os.path, "isjunction", None)
+    if isjunction is not None:
+        try:
+            if isjunction(path):
+                return True
+        except OSError:
+            pass
+    attrs = getattr(st, "st_file_attributes", 0)
+    reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    return bool(reparse and attrs & reparse)
+
+
+def _empty_untracked(rel: str) -> DiffFile:
+    return DiffFile(path=rel, status="added", additions=0, deletions=0, patch="")
+
+
+def untracked_file(worktree: Path, rel: str) -> DiffFile | None:
+    root = worktree.resolve()
+    path = worktree / rel
+    try:
+        resolved = path.resolve()
+    except OSError:
+        # Can't prove the path stays inside the worktree: fail closed, never open it.
+        log.info("diff_skip_link", path=rel)
+        return _empty_untracked(rel)
+    if not resolved.is_relative_to(root):
+        log.info("diff_skip_link", path=rel)
+        return _empty_untracked(rel)
+    try:
+        st = os.lstat(path)
+    except (FileNotFoundError, PermissionError, IsADirectoryError) as exc:
+        log.info("diff_file_vanished", path=rel, error=type(exc).__name__)
+        return None
+    if _is_link(path, st):
+        # Never follow a link or reparse point: the agent could point at ~/.rafiq/.env.
+        log.info("diff_skip_link", path=rel)
+        return _empty_untracked(rel)
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(_UNTRACKED_READ_CAP)
+    except (FileNotFoundError, PermissionError, IsADirectoryError) as exc:
+        log.info("diff_file_vanished", path=rel, error=type(exc).__name__)
+        return None
     if b"\0" in data:
-        return DiffFile(path=rel, status="added", additions=0, deletions=0, patch="")
+        return _empty_untracked(rel)
     lines = data.decode("utf-8", errors="replace").splitlines()
     if not lines:
-        return DiffFile(path=rel, status="added", additions=0, deletions=0, patch="")
+        return _empty_untracked(rel)
     body = "".join(f"+{line}\n" for line in lines)
     return DiffFile(path=rel, status="added", additions=len(lines), deletions=0,
                     patch=f"@@ -0,0 +1,{len(lines)} @@\n{body}")
