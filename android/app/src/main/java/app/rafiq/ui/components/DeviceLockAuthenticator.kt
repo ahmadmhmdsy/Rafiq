@@ -1,5 +1,6 @@
 package app.rafiq.ui.components
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
@@ -26,7 +27,13 @@ interface DeviceLockAuthenticator {
     ): DeviceAuthResult
 }
 
-class BiometricDeviceLockAuthenticator : DeviceLockAuthenticator {
+/**
+ * [isDeviceSecure] is false only when the phone has no PIN, pattern or password at all. There is
+ * then nothing to verify, so the check passes; on a secured phone every failure stays an error.
+ */
+class BiometricDeviceLockAuthenticator(
+    private val isDeviceSecure: (Context) -> Boolean = ::deviceHasScreenLock,
+) : DeviceLockAuthenticator {
     override suspend fun authenticate(
         activity: FragmentActivity?,
         title: String,
@@ -35,6 +42,8 @@ class BiometricDeviceLockAuthenticator : DeviceLockAuthenticator {
         if (activity == null) {
             return DeviceAuthResult.Error("Unable to open device lock prompt")
         }
+
+        if (!isDeviceSecure(activity)) return DeviceAuthResult.Authenticated
 
         val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             BiometricManager.Authenticators.BIOMETRIC_STRONG or
@@ -107,6 +116,13 @@ class BiometricDeviceLockAuthenticator : DeviceLockAuthenticator {
             prompt.authenticate(promptInfo)
         }
     }
+}
+
+/** Assumes a lock exists when the system cannot say, so an error never skips the check. */
+internal fun deviceHasScreenLock(context: Context): Boolean = try {
+    context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure ?: true
+} catch (_: RuntimeException) {
+    true
 }
 
 tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {

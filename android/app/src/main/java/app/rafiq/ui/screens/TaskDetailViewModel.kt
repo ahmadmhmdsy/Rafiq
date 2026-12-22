@@ -63,7 +63,7 @@ data class TaskDetailUiState(
     val hasPendingApproval: Boolean = false,
     val inFlightApprovalIds: Set<String> = emptySet(),
     val approvalErrorsById: Map<String, String> = emptyMap(),
-    val confirmBeforeApprove: Boolean = false,
+    val confirmBeforeApprove: Boolean = true,
     val replyDraft: String = "",
     val isSendingReply: Boolean = false,
     val isRunningAction: Boolean = false,

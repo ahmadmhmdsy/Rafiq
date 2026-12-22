@@ -353,7 +353,7 @@ class ChatScreenTest {
     }
 
     private class InMemorySettings : SettingsRepository {
-        private val flow = MutableStateFlow(AppSettings())
+        private val flow = MutableStateFlow(AppSettings(confirmBeforeApprove = false))
         override val settings: Flow<AppSettings> = flow.asStateFlow()
         override suspend fun getLastSeq(): Long = flow.value.lastSeq
         override suspend fun setLastSeq(seq: Long) {

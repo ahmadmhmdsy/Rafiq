@@ -54,7 +54,7 @@ class DataStoreSettingsRepository(
                 } else {
                     false
                 },
-                confirmBeforeApprove = prefs[Keys.CONFIRM_BEFORE_APPROVE] ?: false,
+                confirmBeforeApprove = prefs[Keys.CONFIRM_BEFORE_APPROVE] ?: true,
                 reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
             )
         }

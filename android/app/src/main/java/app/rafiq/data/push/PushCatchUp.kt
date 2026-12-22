@@ -40,6 +40,8 @@ class PushCatchUp(
             // Legacy/unit-test path without a local database: fetch the event the push names.
             agentApi.eventsSince(seq = (payload.seq - 1L).coerceAtLeast(0L), limit = PUSH_FETCH_LIMIT)
         }
+        // Reaching the server clears an earlier "could not load" alert, even with nothing new.
+        notifier.cancelMissedAlert()
         if (events.isEmpty()) {
             log.info(TAG, "Push wake seq=" + payload.seq + " kind=" + payload.kind + ": nothing new")
             log.info(

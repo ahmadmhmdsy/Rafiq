@@ -10,6 +10,8 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.rafiq.RafiqApplication
 import app.rafiq.core.contracts.ApiException
+import app.rafiq.core.contracts.PushPayload
+import app.rafiq.data.RafiqLog
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -47,51 +49,81 @@ class PushFetchWorker(
             log.info(TAG, "push_fetch_worker_outcome" + ref + " result=skipped_no_session")
             return Result.success()
         }
-        return try {
-            container.pushCatchUp.handle(payload)
-            log.info(TAG, "push_fetch_worker_outcome" + ref + " result=success")
-            Result.success()
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: ApiException) {
-            log.warn(
-                TAG,
-                "Push catch-up failed: " + e.code + " (" + e.httpStatus + ")",
-            )
-            val ignored = e.httpStatus == 401 || e.httpStatus == 403
-            val result = if (ignored) Result.success() else retryOrGiveUp()
-            log.info(
-                TAG,
-                "push_fetch_worker_outcome" + ref + " result_code=http_" + e.httpStatus +
-                    " result=" + if (ignored) "success_ignored" else if (runAttemptCount < MAX_ATTEMPTS) "retry" else "give_up",
-            )
-            result
-        } catch (io: IOException) {
-            log.warn(
-                TAG,
-                "Push catch-up IO failure: " + (io.message ?: io::class.simpleName),
-            )
-            val result = retryOrGiveUp()
-            log.info(
-                TAG,
-                "push_fetch_worker_outcome" + ref + " result_code=io_failure" +
-                    " result=" + if (runAttemptCount < MAX_ATTEMPTS) "retry" else "give_up",
-            )
-            result
-        } catch (t: Throwable) {
-            log.error(TAG, "Push catch-up unexpected failure", t)
-            log.info(TAG, "push_fetch_worker_outcome" + ref + " result_code=error result=success")
-            Result.success()
-        }
+        return run(
+            payload = payload,
+            attempt = runAttemptCount,
+            log = log,
+            catchUp = { container.pushCatchUp.handle(it) },
+            onMissed = { container.rafiqNotifier.postMissedAlert(it.kind) },
+        )
     }
-
-    private fun retryOrGiveUp(): Result =
-        if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.success()
 
     companion object {
         private const val TAG = "PushFetchWorker"
         const val KEY_PAYLOAD = "payload"
-        private const val MAX_ATTEMPTS = 2
+        internal const val MAX_ATTEMPTS = 2
+
+        /**
+         * Runs one catch-up attempt. When it is out of attempts, or fails in a way a retry will
+         * not fix, [onMissed] tells the user something is waiting instead of dropping the push.
+         */
+        internal suspend fun run(
+            payload: PushPayload,
+            attempt: Int,
+            log: RafiqLog,
+            catchUp: suspend (PushPayload) -> Unit,
+            onMissed: (PushPayload) -> Unit,
+        ): Result {
+            val ref = " seq=" + payload.seq + " kind=" + payload.kind +
+                " approval_id=" + (payload.approvalId ?: "-")
+            return try {
+                catchUp(payload)
+                log.info(TAG, "push_fetch_worker_outcome" + ref + " result=success")
+                Result.success()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: ApiException) {
+                log.warn(
+                    TAG,
+                    "Push catch-up failed: " + e.code + " (" + e.httpStatus + ")",
+                )
+                val ignored = e.httpStatus == 401 || e.httpStatus == 403
+                val result = if (ignored) Result.success() else retryOrGiveUp(payload, attempt, onMissed)
+                log.info(
+                    TAG,
+                    "push_fetch_worker_outcome" + ref + " result_code=http_" + e.httpStatus +
+                        " result=" + if (ignored) "success_ignored" else if (attempt < MAX_ATTEMPTS) "retry" else "give_up",
+                )
+                result
+            } catch (io: IOException) {
+                log.warn(
+                    TAG,
+                    "Push catch-up IO failure: " + (io.message ?: io::class.simpleName),
+                )
+                val result = retryOrGiveUp(payload, attempt, onMissed)
+                log.info(
+                    TAG,
+                    "push_fetch_worker_outcome" + ref + " result_code=io_failure" +
+                        " result=" + if (attempt < MAX_ATTEMPTS) "retry" else "give_up",
+                )
+                result
+            } catch (t: Throwable) {
+                log.error(TAG, "Push catch-up unexpected failure", t)
+                onMissed(payload)
+                log.info(TAG, "push_fetch_worker_outcome" + ref + " result_code=error result=success")
+                Result.success()
+            }
+        }
+
+        private fun retryOrGiveUp(
+            payload: PushPayload,
+            attempt: Int,
+            onMissed: (PushPayload) -> Unit,
+        ): Result {
+            if (attempt < MAX_ATTEMPTS) return Result.retry()
+            onMissed(payload)
+            return Result.success()
+        }
 
         fun enqueue(context: Context, rawPayload: String, seq: Long) {
             val request = OneTimeWorkRequestBuilder<PushFetchWorker>()

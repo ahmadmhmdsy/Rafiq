@@ -30,7 +30,7 @@ data class ApprovalsUiState(
     val taskTitlesById: Map<String, String> = emptyMap(),
     val inFlightIds: Set<String> = emptySet(),
     val errorsById: Map<String, String> = emptyMap(),
-    val confirmBeforeApprove: Boolean = false,
+    val confirmBeforeApprove: Boolean = true,
     val isRefreshing: Boolean = false,
     val refreshError: String? = null,
     val isOfflineRefresh: Boolean = false,

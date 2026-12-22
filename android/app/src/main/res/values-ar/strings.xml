@@ -84,6 +84,8 @@
     <string name="task_detail_action_mark_done">تحديد كمكتملة</string>
     <string name="task_detail_cancel_dialog_title">إلغاء المهمة؟</string>
     <string name="task_detail_cancel_dialog_body">سيؤدي هذا إلى إيقاف الوكيل العامل على هذه المهمة.</string>
+    <string name="task_detail_cancel_dialog_body_queued">لم تبدأ هذه المهمة بعد. ستُزال من قائمة الانتظار.</string>
+    <string name="task_detail_cancel_dismiss_queued">إبقاء في الانتظار</string>
     <string name="task_detail_cancel_confirm">إلغاء المهمة</string>
     <string name="task_detail_cancel_dismiss">إبقاء قيد العمل</string>
     <string name="task_detail_blocked_label">موقوفة</string>
@@ -243,6 +245,11 @@
     <string name="notification_channel_tasks_desc">مهام تحتاجك أو متعطلة أو فاشلة</string>
     <string name="notification_channel_brief">الملخص الصباحي</string>
     <string name="notification_channel_brief_desc">قائمة رفيق الصباحية</string>
+    <string name="notification_missed_title">رفيق يحتاجك</string>
+    <string name="notification_missed_body">اتصل بالخادم لرؤية التفاصيل.</string>
+    <string name="notification_private_approval">وكيل يحتاج موافقتك. افتح القفل لرؤيتها.</string>
+    <string name="notification_private_task">هناك جديد بشأن مهمة. افتح القفل لرؤيته.</string>
+    <string name="notification_private_brief">ملخصك الصباحي جاهز. افتح القفل لرؤيته.</string>
     <string name="notification_approval_title">موافقة مطلوبة</string>
     <string name="notification_approval_decided">أُرسل القرار</string>
     <string name="notification_approval_approved">تمت الموافقة</string>

@@ -69,6 +69,7 @@ import app.rafiq.core.contracts.Decision
 import app.rafiq.core.contracts.TaskState
 import app.rafiq.ui.components.LocalDeviceLockAuthenticator
 import app.rafiq.ui.components.findFragmentActivity
+import app.rafiq.ui.components.isQueued
 import app.rafiq.ui.components.performConfirmHaptic
 import app.rafiq.ui.theme.RafiqTheme
 import kotlinx.coroutines.delay
@@ -337,6 +338,8 @@ fun TaskDetailScreen(
     }
 
     if (uiState.showCancelConfirm) {
+        // A queued task has no agent yet, so "stop the running agent" would be wrong.
+        val isQueued = uiState.task?.isQueued() == true
         AlertDialog(
             onDismissRequest = viewModel::dismissCancelConfirmation,
             containerColor = tokens.surface,
@@ -346,7 +349,15 @@ fun TaskDetailScreen(
                 Text(text = stringResource(R.string.task_detail_cancel_dialog_title))
             },
             text = {
-                Text(text = stringResource(R.string.task_detail_cancel_dialog_body))
+                Text(
+                    text = stringResource(
+                        if (isQueued) {
+                            R.string.task_detail_cancel_dialog_body_queued
+                        } else {
+                            R.string.task_detail_cancel_dialog_body
+                        },
+                    ),
+                )
             },
             confirmButton = {
                 TextButton(
@@ -362,7 +373,15 @@ fun TaskDetailScreen(
                     onClick = viewModel::dismissCancelConfirmation,
                     colors = ButtonDefaults.textButtonColors(contentColor = tokens.primary),
                 ) {
-                    Text(stringResource(R.string.task_detail_cancel_dismiss))
+                    Text(
+                        stringResource(
+                            if (isQueued) {
+                                R.string.task_detail_cancel_dismiss_queued
+                            } else {
+                                R.string.task_detail_cancel_dismiss
+                            },
+                        ),
+                    )
                 }
             },
         )

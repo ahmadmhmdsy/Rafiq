@@ -102,7 +102,7 @@ class ApprovalActionHandler(
                 notifier.postApprovalDecisionFailed(notificationId, approvalId, title)
             }
         } catch (t: Throwable) {
-            log.warn(TAG, "Approval action failed: " + t::class.simpleName + ": " + (t.message ?: ""))
+            log.error(TAG, "approval_action_failed error=" + t::class.simpleName, t)
             log.info(
                 TAG,
                 "approval_action_outcome approval_id=" + approvalId + " decision=" + decisionLabel +

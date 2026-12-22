@@ -45,7 +45,7 @@ data class AssistantUiState(
     val isRunning: Boolean = false,
     val errorCode: String? = null,
     val errorMessage: String? = null,
-    val confirmBeforeApprove: Boolean = false,
+    val confirmBeforeApprove: Boolean = true,
     val awaitingActionId: String? = null,
 ) {
     val isProviderConfigured: Boolean

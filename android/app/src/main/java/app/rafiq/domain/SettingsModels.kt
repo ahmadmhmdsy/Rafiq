@@ -51,7 +51,7 @@ data class AppSettings(
     val language: AppLanguage = AppLanguage.SYSTEM,
     val pushMode: PushMode = PushMode.NONE,
     val useFakeServer: Boolean = true,
-    val confirmBeforeApprove: Boolean = false,
+    val confirmBeforeApprove: Boolean = true,
     val reducedMotion: Boolean = false,
 )
 

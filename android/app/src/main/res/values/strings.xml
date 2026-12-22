@@ -84,6 +84,8 @@
     <string name="task_detail_action_mark_done">Mark done</string>
     <string name="task_detail_cancel_dialog_title">Cancel task?</string>
     <string name="task_detail_cancel_dialog_body">This will stop the running agent for this task.</string>
+    <string name="task_detail_cancel_dialog_body_queued">This task has not started yet. It will be removed from the queue.</string>
+    <string name="task_detail_cancel_dismiss_queued">Keep in queue</string>
     <string name="task_detail_cancel_confirm">Cancel task</string>
     <string name="task_detail_cancel_dismiss">Keep running</string>
     <string name="task_detail_blocked_label">Blocked</string>
@@ -243,6 +245,11 @@
     <string name="notification_channel_tasks_desc">Tasks that need you, are blocked, or failed</string>
     <string name="notification_channel_brief">Morning brief</string>
     <string name="notification_channel_brief_desc">Rafiq morning list</string>
+    <string name="notification_missed_title">Rafiq needs you</string>
+    <string name="notification_missed_body">Connect to see the details.</string>
+    <string name="notification_private_approval">An agent needs your approval. Unlock to see it.</string>
+    <string name="notification_private_task">There is news about a task. Unlock to see it.</string>
+    <string name="notification_private_brief">Your morning brief is ready. Unlock to see it.</string>
     <string name="notification_approval_title">Approval needed</string>
     <string name="notification_approval_decided">Decision sent</string>
     <string name="notification_approval_approved">Approved</string>

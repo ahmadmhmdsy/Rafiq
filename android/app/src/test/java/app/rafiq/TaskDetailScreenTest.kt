@@ -858,6 +858,14 @@ class TaskDetailScreenTest {
         composeTestRule.onNodeWithTag("task_state_pulse_queued_1", useUnmergedTree = true)
             .assertDoesNotExist()
         composeTestRule.onNodeWithTag("task_detail_cancel_button").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("task_detail_cancel_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("This task has not started yet. It will be removed from the queue.")
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("Keep in queue").assertIsDisplayed()
+        composeTestRule.onNodeWithText("This will stop the running agent for this task.")
+            .assertDoesNotExist()
     }
 
     @Test
@@ -966,7 +974,7 @@ class TaskDetailScreenTest {
     }
 
     private class InMemorySettings : SettingsRepository {
-        private val flow = MutableStateFlow(AppSettings())
+        private val flow = MutableStateFlow(AppSettings(confirmBeforeApprove = false))
         override val settings: Flow<AppSettings> = flow.asStateFlow()
         override suspend fun getLastSeq(): Long = flow.value.lastSeq
         override suspend fun setLastSeq(seq: Long) {

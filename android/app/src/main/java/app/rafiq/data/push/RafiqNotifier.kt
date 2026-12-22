@@ -87,7 +87,6 @@ class RafiqNotifier(
         ).apply {
             description = context.getString(R.string.notification_channel_approvals_desc)
             enableVibration(true)
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val tasks = NotificationChannel(
             CHANNEL_TASKS,
@@ -118,6 +117,8 @@ class RafiqNotifier(
      * background, so events applied in the foreground stay in the in-app UI.
      */
     suspend fun notifyForBackgroundEvents(events: List<Event>): List<Int> {
+        // Events arrived, so the real alerts replace the "could not load" placeholder.
+        if (events.isNotEmpty()) cancelMissedAlert()
         if (isAppInForeground()) {
             val approvalIds = events.mapNotNull { approvalIdFrom(it) }.distinct().joinToString(",")
             log.info(
@@ -283,6 +284,33 @@ class RafiqNotifier(
         notify(notificationId, notification, "approval_gone")
     }
 
+    /**
+     * A push arrived but its details could not be loaded (server unreachable). Says only that
+     * Rafiq needs the user: the push payload carries no title, so nothing more is known here.
+     */
+    fun postMissedAlert(pushKind: String): Boolean {
+        if (isAppInForeground()) return false
+        val isApproval = pushKind == EventKinds.APPROVAL_REQUESTED
+        val body = appContext.getString(R.string.notification_missed_body)
+        val notification = baseBuilder(if (isApproval) CHANNEL_APPROVALS else CHANNEL_TASKS)
+            .setContentTitle(appContext.getString(R.string.notification_missed_title))
+            .setContentText(body)
+            // The text holds nothing private, and each missed push should make a sound again.
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPublicVersion(null)
+            .setOnlyAlertOnce(false)
+            .setContentIntent(
+                openAppPendingIntent(
+                    if (isApproval) DESTINATION_APPROVALS else DESTINATION_TASKS,
+                    MISSED_ALERT_ID,
+                ),
+            )
+            .build()
+        return notify(MISSED_ALERT_ID, notification, "missed_alert")
+    }
+
+    fun cancelMissedAlert() = cancel(MISSED_ALERT_ID)
+
     fun cancelAll() {
         manager.cancelAll()
     }
@@ -437,9 +465,25 @@ class RafiqNotifier(
     private fun baseBuilder(channelId: String): NotificationCompat.Builder =
         NotificationCompat.Builder(appContext, channelId)
             .setSmallIcon(R.drawable.ic_stat_rafiq)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion(channelId))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+
+    /** What a locked phone shows when it hides sensitive content: no title, command or project. */
+    private fun publicVersion(channelId: String): Notification {
+        val textRes = when (channelId) {
+            CHANNEL_APPROVALS -> R.string.notification_private_approval
+            CHANNEL_BRIEF -> R.string.notification_private_brief
+            else -> R.string.notification_private_task
+        }
+        return NotificationCompat.Builder(appContext, channelId)
+            .setSmallIcon(R.drawable.ic_stat_rafiq)
+            .setContentTitle(appContext.getString(R.string.app_name))
+            .setContentText(appContext.getString(textRes))
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
+    }
 
     private suspend fun confirmBeforeApprove(): Boolean {
         val repo = settingsRepository ?: return false
@@ -669,6 +713,9 @@ class RafiqNotifier(
         const val CHANNEL_APPROVALS = "rafiq_approvals"
         const val CHANNEL_TASKS = "rafiq_tasks"
         const val CHANNEL_BRIEF = "rafiq_brief"
+
+        /** Negative, so it never collides with approval or event notification ids. */
+        const val MISSED_ALERT_ID = -1
 
         private val NOTIFY_TASK_STATES = setOf(
             TaskState.NEEDS_YOU,

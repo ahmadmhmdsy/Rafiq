@@ -45,6 +45,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -92,7 +93,8 @@ class PushNotificationsTest {
         assertNotNull(approvals)
         assertEquals("Approval requests", approvals.name.toString())
         assertEquals(NotificationManager.IMPORTANCE_HIGH, approvals.importance)
-        assertEquals(Notification.VISIBILITY_PUBLIC, approvals.lockscreenVisibility)
+        // Left to the phone's own lock-screen setting; each alert carries a private version.
+        assertNotEquals(Notification.VISIBILITY_PUBLIC, approvals.lockscreenVisibility)
         assertEquals(
             "Tool actions an agent is waiting for you to approve or deny",
             approvals.description.toString(),
