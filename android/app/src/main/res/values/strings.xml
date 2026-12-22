@@ -195,7 +195,7 @@
     <string name="settings_pair_again">Pair again</string>
     <string name="settings_forget_server">Forget this server</string>
     <string name="settings_forget_dialog_title">Forget this server?</string>
-    <string name="settings_forget_dialog_body">This clears cached tasks, approvals, chat history, and the pairing token from this phone. You will need to pair again to reconnect.</string>
+    <string name="settings_forget_dialog_body">This revokes this phone on the server and clears cached tasks, approvals, chat history, and the pairing token from this phone. You will need to pair again to reconnect.</string>
     <string name="settings_forget_confirm">Forget server</string>
     <string name="settings_forget_dismiss">Cancel</string>
 

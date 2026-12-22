@@ -446,6 +446,7 @@ class PairingFlowTest {
             sessionMonitor = sessionMonitor,
             syncRepository = syncRepository,
             pushController = pushController,
+            agentApi = api,
         )
         var forgotten = false
 
@@ -465,7 +466,7 @@ class PairingFlowTest {
 
         composeTestRule.onNodeWithText("dev-workstation").assertIsDisplayed()
         composeTestRule.onNodeWithText("http://10.0.2.2:7432").assertIsDisplayed()
-        composeTestRule.onNodeWithText("dev_android_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_server_device_id").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("settings_forget_server_button").performClick()
         composeTestRule.waitForIdle()

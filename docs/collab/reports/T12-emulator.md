@@ -4,6 +4,11 @@ Date: 2026-12-21. Tester: dsh (T12). Scope: test and report only — **no app, s
 scratch-config changes were made**. All testing was on emulator-5554; Ahmad's phone was never used.
 Commit under test: 04a517b (worktree t12-emulator, branch dsh/t12-emulator).
 
+> **Fix-wave retest addendum (2026-12-22):** see [T12-retest.md](T12-retest.md). It records the
+> approved fix wave and the re-test that supersedes the FAIL/PARTIAL rows for checks 2, 5, 12, 16,
+> 17, 21, 22, 24, 28, 30, 32, 34, 38, 39, 40, 41, 42, 43 and 48, and the B01–B09 bug entries.
+> Checks 25, 26, 37, 44 (CrashFallback) and 45 remain blocked/not tested as noted there.
+
 - **Setup:** debug APK from this worktree installed on emulator-5554 (AVD Small_Phone, API 36);
   server run from the scratch data dir E:/antigravity_projects/rafiq-phone-test/data
   (RAFIQ_DATA_DIR), base URL http://127.0.0.1:8787 through adb reverse tcp:8787 tcp:8787.

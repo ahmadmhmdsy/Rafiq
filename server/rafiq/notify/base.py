@@ -9,12 +9,12 @@ from typing import Protocol
 
 from rafiq.contracts.models import Event, PushPayload
 
-ALERT_STATES = {"needs_you", "blocked", "failed"}
+ALERT_STATES = {"needs_you", "blocked", "failed", "done"}
 NOTIFY_KINDS = {"approval.requested", "task.updated", "brief.posted"}
 
 
 def wants(event: Event) -> bool:
-    """approval.requested, brief.posted, and task.updated into needs_you / blocked / failed.
+    """approval.requested, brief.posted, and task.updated into needs_you / blocked / failed / done.
 
     A task that waits on an approval is covered by approval.requested, so that task.updated is
     skipped (one notification per approval, not two).

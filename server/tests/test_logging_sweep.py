@@ -13,7 +13,14 @@ from rafiq.db import EventRepo
 from rafiq.db.engine import after_commit
 from rafiq.events import EventLog
 from rafiq.secrets import load_env_file
-from tests.test_agents import make_client, new_task, repo, runner_alive, wait_for  # noqa: F401
+from tests.test_agents import (  # noqa: F401
+    make_client,
+    new_task,
+    repo,
+    runner_alive,
+    wait_for,
+    wait_state,
+)
 from tests.test_approvals import decide, pending
 from tests.test_coordinator import (  # noqa: F401
     Script,
@@ -136,6 +143,24 @@ def test_task_create_and_cancel_logs_carry_request_ids(make_client):
     cancelled = next(e for e in logs if e["event"] == "task_cancelled" and e.get("task_id") == task_id)
     assert cancelled["request_id"] == cancel.headers["X-Request-Id"]
     assert created["request_id"] != cancelled["request_id"]
+
+
+def test_turn_log_field_contract(make_client):
+    """turn_queued(task_id) -> turn_started(task_id, queued, waited_seconds) ->
+    turn_ended(task_id, stop_reason, queued, seconds); seconds is a float for executed turns."""
+    c = make_client()
+    with capture_logs() as logs:
+        task = new_task(c, "env").json()
+        wait_state(c, task["id"], "done")
+
+    started = next(
+        e for e in logs if e["event"] == "turn_started" and e.get("task_id") == task["id"]
+    )
+    ended = next(e for e in logs if e["event"] == "turn_ended" and e.get("task_id") == task["id"])
+    assert started["queued"] is False and isinstance(started["waited_seconds"], float)
+    assert ended["queued"] is False and ended["stop_reason"] == "end_turn"
+    assert isinstance(ended["seconds"], float) and ended["seconds"] >= 0
+    assert not [e for e in logs if e["event"] == "turn_queued" and e.get("task_id") == task["id"]]
 
 
 def test_secret_sweep_never_logs_tokens_codes_keys_or_endpoints(make_client, monkeypatch):

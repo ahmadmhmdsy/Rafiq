@@ -300,7 +300,7 @@ class PushNotificationsTest {
     }
 
     @Test
-    fun `task updated ignores working done and cancelled states and does not duplicate approval`() {
+    fun `task updated ignores working and cancelled states but notifies done`() {
         val working = Task(
             id = "tsk_w",
             title = "Working task",
@@ -309,17 +309,27 @@ class PushNotificationsTest {
             createdAt = "2026-12-19T09:00:00Z",
             updatedAt = "2026-12-19T09:30:00Z",
         )
-        val done = working.copy(id = "tsk_d", state = TaskState.DONE)
+        val done = working.copy(id = "tsk_d", title = "Finished task", state = TaskState.DONE)
         val cancelled = working.copy(id = "tsk_c", state = TaskState.CANCELLED)
         assertTrue(
             notifier.notifyEvents(
                 listOf(
                     event(40, EventKinds.TASK_UPDATED, taskData(working), "tsk_w"),
-                    event(41, EventKinds.TASK_UPDATED, taskData(done), "tsk_d"),
                     event(42, EventKinds.TASK_UPDATED, taskData(cancelled), "tsk_c"),
                 ),
             ).isEmpty(),
         )
+
+        val donePosted = notifier.notifyEvents(
+            listOf(event(41, EventKinds.TASK_UPDATED, taskData(done), "tsk_d")),
+        )
+        assertEquals(listOf(RafiqNotifier.eventNotificationId(41)), donePosted)
+        val doneNotification = shadowOf(notificationManager).getNotification(RafiqNotifier.eventNotificationId(41))
+        assertNotNull(doneNotification)
+        assertEquals(RafiqNotifier.CHANNEL_TASKS, doneNotification.channelId)
+        assertEquals("Task done", doneNotification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals("Finished task", doneNotification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertTrue(doneNotification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().contains("Finished task"))
 
         // A task NEEDS_YOU update in the same batch as its pending approval is covered by the
         // approval notification already; show only the approval.

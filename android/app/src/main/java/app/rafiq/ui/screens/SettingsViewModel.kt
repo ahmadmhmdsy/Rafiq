@@ -4,12 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.rafiq.core.contracts.AgentApi
+import app.rafiq.core.contracts.ApiException
 import app.rafiq.core.contracts.CostDay
 import app.rafiq.core.contracts.Device
 import app.rafiq.core.contracts.PushController
 import app.rafiq.core.contracts.PushMode
 import app.rafiq.core.contracts.PushState
 import app.rafiq.core.contracts.Session
+import app.rafiq.data.RafiqLog
 import app.rafiq.data.SyncRepository
 import app.rafiq.domain.AppLanguage
 import app.rafiq.domain.AppSettings
@@ -18,6 +20,7 @@ import app.rafiq.domain.SettingsRepository
 import app.rafiq.domain.ThemePreset
 import app.rafiq.domain.ai.AiProviderStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +35,7 @@ data class SettingsUiState(
     val appSettings: AppSettings = AppSettings(),
     val session: Session? = null,
     val isForgetting: Boolean = false,
+    val forgetRemoteError: String? = null,
     val devices: List<Device> = emptyList(),
     val isLoadingDevices: Boolean = false,
     val devicesError: String? = null,
@@ -50,6 +54,7 @@ data class SettingsUiState(
 
 private data class SettingsLocalState(
     val isForgetting: Boolean = false,
+    val forgetRemoteError: String? = null,
     val devices: List<Device> = emptyList(),
     val isLoadingDevices: Boolean = false,
     val devicesError: String? = null,
@@ -69,11 +74,14 @@ class SettingsViewModel(
     private val agentApi: AgentApi? = null,
     private val pushController: PushController? = null,
     private val aiProviderStore: AiProviderStore? = null,
+    private val cancelNotifications: () -> Unit = {},
+    private val log: RafiqLog = RafiqLog(),
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(SettingsLocalState())
     private val fallbackPushState = MutableStateFlow<PushState>(PushState.Off)
     private val pushStateFlow: StateFlow<PushState> = pushController?.state ?: fallbackPushState
+    private var costsLoadJob: Job? = null
 
     val uiState: StateFlow<SettingsUiState> = combine(
         settingsRepository.settings,
@@ -85,6 +93,7 @@ class SettingsViewModel(
             appSettings = settings,
             session = session,
             isForgetting = local.isForgetting,
+            forgetRemoteError = local.forgetRemoteError,
             devices = local.devices,
             isLoadingDevices = local.isLoadingDevices,
             devicesError = local.devicesError,
@@ -119,6 +128,7 @@ class SettingsViewModel(
                                 isLoadingDevices = false,
                                 devicesError = null,
                                 devicePendingRevoke = null,
+                                forgetRemoteError = null,
                                 costs = emptyList(),
                                 isLoadingCosts = false,
                                 costsError = null,
@@ -258,7 +268,10 @@ class SettingsViewModel(
     fun refreshCosts() {
         val api = agentApi ?: return
         if (sessionMonitor.session.value == null) return
-        viewModelScope.launch {
+        // Single-flight: ON_RESUME, the refresh button, and initial load can all ask
+        // for the same window; one request is enough until it settles.
+        if (costsLoadJob?.isActive == true) return
+        costsLoadJob = viewModelScope.launch {
             localState.update { it.copy(isLoadingCosts = true, costsError = null) }
             try {
                 val days = api.costs(days = COSTS_DAYS_WINDOW)
@@ -278,28 +291,109 @@ class SettingsViewModel(
                         costsError = e.message?.takeIf(String::isNotBlank) ?: "error",
                     )
                 }
+            } finally {
+                localState.update { if (it.isLoadingCosts) it.copy(isLoadingCosts = false) else it }
             }
         }
     }
 
+    /**
+     * Forgets the server on this phone. The server-side revoke runs first so a failed
+     * network call keeps the dialog open and lets the user retry or explicitly choose
+     * local-only cleanup. 401/404 mean the device is already gone from the server.
+     */
     fun forgetServer(onForgotten: () -> Unit) {
         if (localState.value.isForgetting) return
+        val api = agentApi
+        val session = sessionMonitor.session.value
         viewModelScope.launch {
-            localState.update { it.copy(isForgetting = true) }
+            localState.update { it.copy(isForgetting = true, forgetRemoteError = null) }
+            val remoteOutcome: String
             try {
-                pushController?.forgetServer()
-                syncRepository.clearCacheForReset()
-                sessionMonitor.clear()
-                aiProviderStore?.clear()
-                onForgotten()
-            } finally {
-                localState.update { it.copy(isForgetting = false) }
+                remoteOutcome = when {
+                    session == null || session.deviceId.isBlank() -> "already_gone"
+                    api == null -> throw IllegalStateException("No API available to revoke this device")
+                    else -> revokeForForget(api, session.deviceId)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                val kind = forgetFailureKind(e)
+                log.warn(TAG, "forget_server_remote_failed remote=unreachable error=" + kind)
+                localState.update { it.copy(isForgetting = false, forgetRemoteError = kind) }
+                return@launch
             }
+            clearLocalForget {
+                log.info(TAG, "forget_server_outcome remote=" + remoteOutcome + " local=cleared")
+                onForgotten()
+            }
+        }
+    }
+
+    /**
+     * Explicit user choice after the server could not be reached: clear local data and
+     * notifications while leaving the server-side pairing untouched. Logged as a warning
+     * because the phone may still be listed and its token may remain valid until revoked.
+     */
+    fun forgetServerLocally(onForgotten: () -> Unit) {
+        if (localState.value.isForgetting) return
+        viewModelScope.launch {
+            localState.update { it.copy(isForgetting = true, forgetRemoteError = null) }
+            clearLocalForget {
+                log.warn(TAG, "forget_server_outcome remote=unreachable local=local_only")
+                onForgotten()
+            }
+        }
+    }
+
+    fun clearForgetError() {
+        localState.update { if (it.forgetRemoteError != null) it.copy(forgetRemoteError = null) else it }
+    }
+
+    private suspend fun revokeForForget(api: AgentApi, deviceId: String): String =
+        try {
+            api.revokeDevice(deviceId)
+            "revoked"
+        } catch (e: ApiException) {
+            // 401/404: the server no longer accepts this token / device, so pairing is gone.
+            if (e.httpStatus == 401 || e.httpStatus == 404) "already_gone" else throw e
+        }
+
+    private fun forgetFailureKind(e: Throwable): String =
+        if (e is ApiException) e.code else "network"
+
+    private suspend fun clearLocalForget(afterClear: () -> Unit) {
+        try {
+            // Each step is independent so one failure cannot leave a stale token or cache behind.
+            cleanupStep("notifications") { cancelNotifications() }
+            cleanupStep("push") { pushController?.forgetServer() }
+            cleanupStep("cache") { syncRepository.clearCacheForReset() }
+            cleanupStep("session") { sessionMonitor.clear() }
+            cleanupStep("ai") { aiProviderStore?.clear() }
+            localState.update { it.copy(isForgetting = false, forgetRemoteError = null) }
+            afterClear()
+        } finally {
+            localState.update { it.copy(isForgetting = false) }
+        }
+    }
+
+    private suspend fun cleanupStep(name: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Throwable) {
+            log.warn(
+                TAG,
+                "forget_cleanup_step_failed step=" + name + " error=" + e.javaClass.simpleName,
+            )
         }
     }
 
     companion object {
         const val COSTS_DAYS_WINDOW = 7
+
+        private const val TAG = "SettingsViewModel"
 
         fun factory(
             settingsRepository: SettingsRepository,
@@ -308,6 +402,8 @@ class SettingsViewModel(
             agentApi: AgentApi? = null,
             pushController: PushController? = null,
             aiProviderStore: AiProviderStore? = null,
+            cancelNotifications: () -> Unit = {},
+            log: RafiqLog = RafiqLog(),
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -319,6 +415,8 @@ class SettingsViewModel(
                         agentApi = agentApi,
                         pushController = pushController,
                         aiProviderStore = aiProviderStore,
+                        cancelNotifications = cancelNotifications,
+                        log = log,
                     ) as T
             }
     }

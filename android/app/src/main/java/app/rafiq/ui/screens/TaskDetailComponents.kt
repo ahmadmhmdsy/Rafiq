@@ -46,6 +46,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -61,13 +63,16 @@ import app.rafiq.ui.components.BreathingStatusDot
 import app.rafiq.ui.components.LtrMonoText
 import app.rafiq.ui.components.MarkdownText
 import app.rafiq.ui.components.RotatingChevron
+import app.rafiq.ui.components.displayLabelRes
+import app.rafiq.ui.components.displayStateStyle
 import app.rafiq.ui.components.iconVector
+import app.rafiq.ui.components.isActivelyRunning
+import app.rafiq.ui.components.isQueued
 import app.rafiq.ui.components.labelRes
 import app.rafiq.ui.components.rafiqAccentStripe
 import app.rafiq.ui.components.rafiqTopSheen
 import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqTheme
-import app.rafiq.ui.theme.taskStateStyle
 import app.rafiq.ui.theme.titleDecorationFor
 import java.time.Instant
 
@@ -78,8 +83,11 @@ fun TaskDetailHeader(
     modifier: Modifier = Modifier,
 ) {
     val tokens = RafiqTheme.tokens
-    val stateStyle = tokens.taskStateStyle(task.state)
-    val stateLabel = stringResource(task.state.labelRes())
+    val stateStyle = task.displayStateStyle(tokens)
+    val stateLabel = stringResource(task.displayLabelRes())
+    val isQueued = task.isQueued()
+    val isRunning = task.isActivelyRunning()
+    val queuedStateDescription = if (isQueued) stringResource(R.string.tasks_queued_hint) else null
 
     Surface(
         modifier = modifier
@@ -117,17 +125,34 @@ fun TaskDetailHeader(
                 Surface(
                     shape = MaterialTheme.shapes.extraSmall,
                     color = stateStyle.color.copy(alpha = if (tokens.isDark) 0.16f else 0.11f),
+                    modifier = if (queuedStateDescription != null) {
+                        Modifier.semantics { stateDescription = queuedStateDescription }
+                    } else {
+                        Modifier
+                    },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        BreathingStatusDot(
-                            color = stateStyle.color,
-                            size = RafiqDimens.StatusDotSmall,
-                            active = task.state == TaskState.WORKING,
-                        )
+                        if (isQueued) {
+                            Icon(
+                                imageVector = Icons.Outlined.Schedule,
+                                contentDescription = null,
+                                tint = stateStyle.color,
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .testTag("task_state_queued_icon_${task.id}"),
+                            )
+                        } else {
+                            BreathingStatusDot(
+                                color = stateStyle.color,
+                                modifier = Modifier.testTag("task_state_pulse_${task.id}"),
+                                size = RafiqDimens.StatusDotSmall,
+                                active = isRunning,
+                            )
+                        }
                         Text(
                             text = stateLabel,
                             style = MaterialTheme.typography.labelSmall,

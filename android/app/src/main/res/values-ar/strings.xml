@@ -195,7 +195,7 @@
     <string name="settings_pair_again">إعادة الاقتران</string>
     <string name="settings_forget_server">نسيان هذا الخادم</string>
     <string name="settings_forget_dialog_title">نسيان هذا الخادم؟</string>
-    <string name="settings_forget_dialog_body">سيؤدي هذا إلى مسح المهام والموافقات وسجل المحادثة ورمز الاقتران المخزّن على هذا الهاتف. ستحتاج إلى الاقتران مجدداً للاتصال.</string>
+    <string name="settings_forget_dialog_body">يُلغي هذا ربط هذا الهاتف على الخادم ويمسح المهام والموافقات وسجل المحادثات ورمز الاقتران المخزّن على هذا الهاتف. ستحتاج إلى الاقتران مجدداً لإعادة الاتصال.</string>
     <string name="settings_forget_confirm">نسيان الخادم</string>
     <string name="settings_forget_dismiss">إلغاء</string>
 

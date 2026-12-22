@@ -159,22 +159,24 @@ def bind_task(task_id: str) -> Iterator[None]:
 
 
 class RequestContextMiddleware:
-    """Bind request_id/method/path for the request and return the id as X-Request-Id.
+    """Bind request_id/method/path for HTTP requests and WebSocket connections.
 
     Pure ASGI middleware so SSE streams are not buffered; the context is bound once at the start
-    and cleared after the response finishes.
+    and cleared after the response finishes. HTTP responses also return the id as X-Request-Id;
+    WebSocket connections get the same state/context with method "WEBSOCKET" (no headers to add).
     """
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
+        kind = scope["type"]
+        if kind not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
 
         request_id = secrets.token_hex(4)
-        method = str(scope.get("method", ""))
+        method = "WEBSOCKET" if kind == "websocket" else str(scope.get("method", ""))
         path = str(scope.get("path", ""))
         state = scope.setdefault("state", {})
         if state is None:
@@ -182,12 +184,17 @@ class RequestContextMiddleware:
             scope["state"] = state
         state["request_id"] = request_id
 
-        async def send_with_request_id(message: Message) -> None:
-            if message["type"] == "http.response.start":
-                MutableHeaders(scope=message)["X-Request-Id"] = request_id
-            await send(message)
+        downstream_send = send
+        if kind == "http":
+
+            async def send_with_request_id(message: Message) -> None:
+                if message["type"] == "http.response.start":
+                    MutableHeaders(scope=message)["X-Request-Id"] = request_id
+                await send(message)
+
+            downstream_send = send_with_request_id
 
         with structlog.contextvars.bound_contextvars(
             request_id=request_id, method=method, path=path
         ):
-            await self.app(scope, receive, send_with_request_id)
+            await self.app(scope, receive, downstream_send)

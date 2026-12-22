@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 import pytest
 import structlog
 from fastapi.testclient import TestClient
+from structlog.contextvars import merge_contextvars
 from structlog.testing import capture_logs
 from typer.testing import CliRunner
 
@@ -119,6 +120,36 @@ def test_revoked_token_gets_401_on_every_route(client):
     assert client.get("/v1/me", headers=auth(other["token"])).status_code == 200
     assert_error(client.delete(f"/v1/devices/{token['device_id']}", headers=auth(other["token"])), 404,
                  "not_found")
+
+
+def test_device_revokes_itself_with_its_own_token(client):
+    """B07: Forget server reuses DELETE /v1/devices/{own id}; the deleting token dies with it."""
+    own = pair(client, issue(client).code).json()
+    other = pair(client, issue(client).code).json()
+    with capture_logs([merge_contextvars]) as logs:
+        r = client.delete(f"/v1/devices/{own['device_id']}", headers=auth(own["token"]))
+        assert r.status_code == 204
+        me = client.get("/v1/me", headers=auth(own["token"]))
+        devices = client.get("/v1/devices", headers=auth(other["token"]))
+        again = client.delete(f"/v1/devices/{own['device_id']}", headers=auth(other["token"]))
+
+    assert_error(me, 401, "unauthorized")
+    assert devices.status_code == 200
+    remaining = [d["id"] for d in devices.json()]
+    assert own["device_id"] not in remaining and other["device_id"] in remaining
+    assert_error(again, 404, "not_found")
+
+    revoked = [e for e in logs if e["event"] == "device_revoked"]
+    assert len(revoked) == 1
+    assert revoked[0]["device_id"] == own["device_id"]
+    assert revoked[0]["request_id"] == r.headers["X-Request-Id"]
+    failures = [e for e in logs if e["event"] == "auth_failed"]
+    revoked_failure = next(e for e in failures if e["reason"] == "revoked")
+    assert revoked_failure["device_id"] == own["device_id"]
+    assert revoked_failure["request_id"] == me.headers["X-Request-Id"]
+    text = repr(logs)
+    for secret in (own["token"], other["token"]):
+        assert secret not in text
 
 
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer rfq_nope"}, {"Authorization": "Basic abc"},

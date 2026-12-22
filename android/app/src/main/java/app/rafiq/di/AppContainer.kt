@@ -24,7 +24,9 @@ import app.rafiq.data.fake.FakeScenarioRunner
 import app.rafiq.data.local.DataStoreSettingsRepository
 import app.rafiq.data.local.KeystoreSessionStore
 import app.rafiq.data.local.RafiqDatabase
+import app.rafiq.data.net.AndroidNetworkMonitor
 import app.rafiq.data.net.HttpAgentApi
+import app.rafiq.data.net.NetworkMonitor
 import app.rafiq.data.net.OkHttpEventStream
 import app.rafiq.data.net.RoutingAgentApi
 import app.rafiq.data.net.RoutingEventStream
@@ -56,7 +58,9 @@ class AppContainer(context: Context) {
 
     val rafiqLog = RafiqLog(appContext)
 
-    val fakeBackend = FakeBackendState()
+    val fakeBackend: FakeBackendState by lazy { FakeBackendState() }
+
+    val networkMonitor: NetworkMonitor by lazy { AndroidNetworkMonitor(appContext, rafiqLog) }
 
     val sessionMonitor = SessionMonitor(
         delegate = KeystoreSessionStore(appContext),
@@ -65,8 +69,8 @@ class AppContainer(context: Context) {
 
     val settingsRepository: SettingsRepository = DataStoreSettingsRepository(appContext)
 
-    private val fakeAgentApi: FakeAgentApi = FakeAgentApi(fakeBackend, log = rafiqLog)
-    private val fakeEventStream: FakeEventStream = FakeEventStream(fakeBackend, log = rafiqLog)
+    private val fakeAgentApi: FakeAgentApi by lazy { FakeAgentApi(fakeBackend, log = rafiqLog) }
+    private val fakeEventStream: FakeEventStream by lazy { FakeEventStream(fakeBackend, log = rafiqLog) }
 
     // Real HTTP client. Background workers (push catch-up, approval notification actions,
     // endpoint registration) use it directly so debug fake-server mode never swallows pushes.
@@ -82,6 +86,7 @@ class AppContainer(context: Context) {
             lastAppliedSeqProvider = { syncRepository.awaitLastAppliedSeq() },
             log = rafiqLog,
             isDebug = BuildConfig.DEBUG,
+            networkAvailable = networkMonitor.isOnline,
         )
     }
 
@@ -89,7 +94,7 @@ class AppContainer(context: Context) {
         delegate = if (BuildConfig.DEBUG) {
             RoutingAgentApi(
                 useFakeServer = { BuildConfig.DEBUG && settingsRepository.settings.first().useFakeServer },
-                fake = fakeAgentApi,
+                fake = { fakeAgentApi },
                 real = httpAgentApi,
             )
         } else {
@@ -102,7 +107,7 @@ class AppContainer(context: Context) {
         if (BuildConfig.DEBUG) {
             RoutingEventStream(
                 useFakeFlow = settingsRepository.settings.map { it.useFakeServer },
-                fake = fakeEventStream,
+                fake = { fakeEventStream },
                 real = okHttpEventStream,
                 log = rafiqLog,
             )
@@ -186,6 +191,7 @@ class AppContainer(context: Context) {
             eventStream = eventStream,
             log = rafiqLog,
             onEventsApplied = { events -> rafiqNotifier.notifyForBackgroundEvents(events) },
+            isOnline = { networkMonitor.isOnline.value },
         )
     }
 

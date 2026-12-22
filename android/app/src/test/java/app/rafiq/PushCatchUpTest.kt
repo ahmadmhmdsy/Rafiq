@@ -1,5 +1,7 @@
 package app.rafiq
 
+import android.Manifest
+import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Looper
@@ -61,6 +63,7 @@ class PushCatchUpTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         notificationManager = context.getSystemService(NotificationManager::class.java)
         notificationManager.cancelAll()
         notifier = RafiqNotifier(context, RafiqLog())

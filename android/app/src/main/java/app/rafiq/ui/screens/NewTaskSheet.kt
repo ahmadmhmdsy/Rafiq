@@ -32,8 +32,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -49,7 +54,9 @@ import app.rafiq.ui.theme.RafiqTheme
 internal fun NewTaskSheetContent(
     state: NewTaskSheetState,
     onTitleChange: (String) -> Unit,
+    onTitleTouched: () -> Unit,
     onPromptChange: (String) -> Unit,
+    onPromptTouched: () -> Unit,
     onSelectAgent: (String) -> Unit,
     onSelectRepo: (String) -> Unit,
     onRetryOptions: () -> Unit,
@@ -58,6 +65,8 @@ internal fun NewTaskSheetContent(
 ) {
     val tokens = RafiqTheme.tokens
     val view = LocalView.current
+    var titleHadFocus by remember { mutableStateOf(false) }
+    var promptHadFocus by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -93,6 +102,18 @@ internal fun NewTaskSheetContent(
             onValueChange = onTitleChange,
             label = { Text(stringResource(R.string.new_task_title_label)) },
             placeholder = { Text(stringResource(R.string.new_task_title_placeholder)) },
+            isError = state.titleError,
+            supportingText = if (state.titleError) {
+                {
+                    Text(
+                        text = stringResource(R.string.new_task_title_required),
+                        color = tokens.danger,
+                        modifier = Modifier.testTag("new_task_title_error"),
+                    )
+                }
+            } else {
+                null
+            },
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = tokens.text,
@@ -105,6 +126,10 @@ internal fun NewTaskSheetContent(
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .onFocusChanged { focusState ->
+                    if (titleHadFocus && !focusState.isFocused) onTitleTouched()
+                    titleHadFocus = focusState.isFocused
+                }
                 .testTag("new_task_title_input"),
         )
 
@@ -113,6 +138,18 @@ internal fun NewTaskSheetContent(
             onValueChange = onPromptChange,
             label = { Text(stringResource(R.string.new_task_prompt_label)) },
             placeholder = { Text(stringResource(R.string.new_task_prompt_placeholder)) },
+            isError = state.promptError,
+            supportingText = if (state.promptError) {
+                {
+                    Text(
+                        text = stringResource(R.string.new_task_prompt_required),
+                        color = tokens.danger,
+                        modifier = Modifier.testTag("new_task_prompt_error"),
+                    )
+                }
+            } else {
+                null
+            },
             minLines = 3,
             maxLines = 6,
             colors = OutlinedTextFieldDefaults.colors(
@@ -126,6 +163,10 @@ internal fun NewTaskSheetContent(
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .onFocusChanged { focusState ->
+                    if (promptHadFocus && !focusState.isFocused) onPromptTouched()
+                    promptHadFocus = focusState.isFocused
+                }
                 .testTag("new_task_prompt_input"),
         )
 
@@ -286,6 +327,16 @@ internal fun NewTaskSheetContent(
                 text = state.submitError,
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.danger,
+                modifier = Modifier.testTag("new_task_submit_error"),
+            )
+        }
+
+        if (state.showStartHint) {
+            Text(
+                text = stringResource(R.string.new_task_start_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.mutedText,
+                modifier = Modifier.testTag("new_task_start_hint"),
             )
         }
 

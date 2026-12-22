@@ -15,6 +15,7 @@ from acp.schema import PermissionOption, ToolCallLocation, ToolCallUpdate
 from fastapi.testclient import TestClient
 from structlog.testing import capture_logs
 
+from rafiq.agents.service import RESTARTED as AGENTS_RESTARTED
 from rafiq.app import create_app
 from rafiq.approvals import approval_fields
 from rafiq.approvals.service import RESTARTED
@@ -134,6 +135,30 @@ def test_repeated_and_conflicting_decisions(make_client):
     wait_state(c, task["id"], "done")
 
 
+def test_decide_logs_one_approval_decided_with_request_context(make_client):
+    c = make_client()
+    task = new_task(c).json()
+    card = pending(c, task["id"])
+    device_id = c.get("/v1/me", headers=c.hdr).json()["id"]
+    with capture_logs() as logs:
+        r = decide(c, card["id"], "deny", "cid-log")
+    assert r.status_code == 200
+    entries = [e for e in logs if e["event"] == "approval_decided"]
+    assert len(entries) == 1
+    entry = entries[0]
+    assert entry["approval_id"] == card["id"] and entry["decision"] == "deny"
+    assert entry["decided_by"] == device_id
+    assert entry["request_id"] == r.headers["X-Request-Id"]
+    assert "by" not in entry
+    # An idempotent retry is its own decision request and gets its own single audit line.
+    with capture_logs() as retry_logs:
+        again = decide(c, card["id"], "deny", "cid-log")
+    assert again.status_code == 200 and again.json() == r.json()
+    retried = [e for e in retry_logs if e["event"] == "approval_decided"]
+    assert len(retried) == 1 and retried[0]["request_id"] == again.headers["X-Request-Id"]
+    wait_state(c, task["id"], "done")
+
+
 def test_timeout_denies(make_client):
     c = make_client(approval_timeout_min=1 / 60, approval_sweep_seconds=0.2)
     task = new_task(c).json()
@@ -202,19 +227,97 @@ def test_restart_expires_pending_approvals(repo: Path):
         return t.id, a.id
 
     task_id, approval_id = asyncio.run(seed())
-    with TestClient(create_app(settings)) as c:
-        hdr = _pair(c)
-        task = c.get(f"/v1/tasks/{task_id}", headers=hdr).json()
-        assert task["state"] == "blocked" and task["needs_you_reason"] == RESTARTED
-        [a] = c.get("/v1/approvals", headers=hdr).json()
-        assert a["id"] == approval_id and a["state"] == "expired"
-        assert c.get("/v1/approvals", params={"state": "pending"}, headers=hdr).json() == []
-        r = c.post(
-            f"/v1/approvals/{approval_id}/decision",
-            headers=hdr,
-            json={"decision": "approve", "client_decision_id": "after-restart"},
-        )
-        assert r.status_code == 410
+    with capture_logs() as logs:
+        with TestClient(create_app(settings)) as c:
+            hdr = _pair(c)
+            task = c.get(f"/v1/tasks/{task_id}", headers=hdr).json()
+            assert task["state"] == "blocked" and task["needs_you_reason"] == RESTARTED
+            [a] = c.get("/v1/approvals", headers=hdr).json()
+            assert a["id"] == approval_id and a["state"] == "expired"
+            assert c.get("/v1/approvals", params={"state": "pending"}, headers=hdr).json() == []
+            r = c.post(
+                f"/v1/approvals/{approval_id}/decision",
+                headers=hdr,
+                json={"decision": "approve", "client_decision_id": "after-restart"},
+            )
+            assert r.status_code == 410
+
+    expired = [e for e in logs if e["event"] == "approval_expired"]
+    assert len(expired) == 1
+    assert expired[0]["approval_id"] == approval_id
+    assert expired[0]["by"] == "server" and expired[0]["reason"] == "server_restart"
+    blocked = [e for e in logs if e["event"] == "task_blocked" and e.get("task_id") == task_id]
+    ended = [e for e in logs if e["event"] == "turn_ended" and e.get("task_id") == task_id]
+    assert len(blocked) == 1 and blocked[0]["reason"] == RESTARTED
+    assert len(ended) == 1
+    assert ended[0]["stop_reason"] == "server_restarted" and ended[0]["seconds"] is None
+
+
+def test_mixed_restart_seed_closes_every_blocked_task_once(repo: Path):
+    settings = settings_for(repo)
+    upgrade_head(settings.database_url)
+
+    async def seed() -> dict:
+        db = Database(settings.database_url)
+        async with db.session() as s:
+            tasks, approvals = TaskRepo(s), ApprovalRepo(s)
+            working = await tasks.create(title="working", agent="fake", repo="test")
+            waiting = await tasks.create(title="waiting on card", agent="fake", repo="test")
+            await tasks.update(waiting.id, state=TaskState.NEEDS_YOU, needs_you_reason="approval")
+            card_waiting = await approvals.create(
+                waiting.id,
+                "fake",
+                "Edit x",
+                [ApprovalOption(option_id="once", kind="allow_once")],
+                timedelta(minutes=30),
+            )
+            orphan = await tasks.create(title="orphan approval task", agent="fake", repo="test")
+            await tasks.update(orphan.id, state=TaskState.NEEDS_YOU, needs_you_reason="approval")
+            working_card = await tasks.create(title="working with card", agent="fake", repo="test")
+            card_working = await approvals.create(
+                working_card.id,
+                "fake",
+                "Edit y",
+                [ApprovalOption(option_id="once", kind="allow_once")],
+                timedelta(minutes=30),
+            )
+            done = await tasks.create(title="already done", agent="fake", repo="test")
+            await tasks.update(done.id, state=TaskState.DONE)
+        await db.dispose()
+        return {
+            # WORKING is handled by TaskService; approval-blocked tasks by ApprovalService.
+            "blocked": [
+                (working.id, AGENTS_RESTARTED),
+                (waiting.id, RESTARTED),
+                (orphan.id, RESTARTED),
+                (working_card.id, RESTARTED),
+            ],
+            "done": done.id,
+            "cards": [card_waiting.id, card_working.id],
+        }
+
+    ids = asyncio.run(seed())
+    with capture_logs() as logs:
+        with TestClient(create_app(settings)) as c:
+            hdr = _pair(c)
+            for task_id, expected_reason in ids["blocked"]:
+                task = c.get(f"/v1/tasks/{task_id}", headers=hdr).json()
+                assert task["state"] == "blocked" and task["needs_you_reason"] == expected_reason
+            assert c.get(f"/v1/tasks/{ids['done']}", headers=hdr).json()["state"] == "done"
+
+    for task_id, expected_reason in ids["blocked"]:
+        blocked = [e for e in logs if e["event"] == "task_blocked" and e.get("task_id") == task_id]
+        ended = [e for e in logs if e["event"] == "turn_ended" and e.get("task_id") == task_id]
+        assert len(blocked) == 1, (task_id, blocked)
+        assert blocked[0]["reason"] == expected_reason
+        assert len(ended) == 1, (task_id, ended)
+        assert ended[0]["stop_reason"] == "server_restarted" and ended[0]["seconds"] is None
+    assert not [e for e in logs if e["event"] == "turn_ended" and e.get("task_id") == ids["done"]]
+    expired = [e for e in logs if e["event"] == "approval_expired"]
+    assert sorted(e["approval_id"] for e in expired) == sorted(ids["cards"])
+    assert all(e["by"] == "server" and e["reason"] == "server_restart" for e in expired)
+    assert len([e for e in logs if e["event"] == "turn_ended"]) == len(ids["blocked"])
+    assert len([e for e in logs if e["event"] == "task_blocked"]) == len(ids["blocked"])
 
 
 def test_approval_routes_need_a_token_and_known_ids(make_client):

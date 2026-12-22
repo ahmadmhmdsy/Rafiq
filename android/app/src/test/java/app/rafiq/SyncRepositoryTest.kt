@@ -406,8 +406,17 @@ class SyncRepositoryTest {
         val pending = approvalsRepository.observePending().first().first()
         agentApi.decide(pending.id, Decision.APPROVE, "dec_refresh_1")
 
-        assertEquals(0, approvalsRepository.observePending().first().size)
-        val task = tasksRepository.observeTask(pending.taskId).first()!!
+        // The live stream collector applies each event asynchronously through Room's
+        // transaction executor, so wait for the resulting rows instead of racing them.
+        val (stillPending, task) = withContext(Dispatchers.Default) {
+            withTimeout(5_000L) {
+                val afterDecision = approvalsRepository.observePending().first { it.isEmpty() }
+                val updatedTask = tasksRepository.observeTask(pending.taskId)
+                    .first { it?.state == TaskState.WORKING }!!
+                afterDecision to updatedTask
+            }
+        }
+        assertEquals(0, stillPending.size)
         assertEquals(TaskState.WORKING, task.state)
     }
 

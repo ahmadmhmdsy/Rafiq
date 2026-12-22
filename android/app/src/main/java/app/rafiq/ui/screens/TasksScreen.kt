@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,6 +67,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -78,7 +80,10 @@ import app.rafiq.ui.components.BidiDirectionBlock
 import app.rafiq.ui.components.BreathingStatusDot
 import app.rafiq.ui.components.LtrMonoText
 import app.rafiq.ui.components.RotatingChevron
-import app.rafiq.ui.components.labelRes
+import app.rafiq.ui.components.displayLabelRes
+import app.rafiq.ui.components.displayStateStyle
+import app.rafiq.ui.components.isActivelyRunning
+import app.rafiq.ui.components.isQueued
 import app.rafiq.ui.components.needsYouReasonLabelRes
 import app.rafiq.ui.components.parseIsoInstantOrNull
 import app.rafiq.ui.components.rafiqAccentStripe
@@ -89,7 +94,6 @@ import app.rafiq.ui.theme.LocalReducedMotion
 import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqMotionTokens
 import app.rafiq.ui.theme.RafiqTheme
-import app.rafiq.ui.theme.taskStateStyle
 import app.rafiq.ui.theme.titleDecorationFor
 import java.time.Duration
 import java.time.Instant
@@ -172,11 +176,16 @@ fun TasksScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(RafiqDimens.CardGap),
                     ) {
-                        if (uiState.needsYou.isNotEmpty() || uiState.working.isNotEmpty()) {
+                        if (
+                            uiState.needsYou.isNotEmpty() ||
+                            uiState.working.isNotEmpty() ||
+                            uiState.queued.isNotEmpty()
+                        ) {
                             item(key = "tasks_summary_strip") {
                                 TasksSummaryStrip(
                                     needsYouCount = uiState.needsYou.size,
                                     workingCount = uiState.working.size,
+                                    queuedCount = uiState.queued.size,
                                 )
                             }
                         }
@@ -272,6 +281,29 @@ fun TasksScreen(
                                 )
                             }
                             items(uiState.workingNodes, key = { it.parent.id }) { node ->
+                                TaskTreeGroup(
+                                    node = node,
+                                    isExpanded = node.parent.id in uiState.expandedParentIds,
+                                    pendingApprovalTaskIds = uiState.pendingApprovalTaskIds,
+                                    selectedTaskId = selectedTaskId,
+                                    now = now,
+                                    onTaskClick = onTaskClick,
+                                    onToggleExpand = { viewModel.toggleParentExpanded(node.parent.id) },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                        }
+
+                        if (uiState.queuedNodes.isNotEmpty()) {
+                            item(key = "header_queued") {
+                                TaskSectionHeader(
+                                    title = stringResource(R.string.tasks_section_queued),
+                                    count = uiState.queuedNodes.size,
+                                    accentColor = tokens.mutedText,
+                                    testTag = "tasks_section_queued",
+                                )
+                            }
+                            items(uiState.queuedNodes, key = { it.parent.id }) { node ->
                                 TaskTreeGroup(
                                     node = node,
                                     isExpanded = node.parent.id in uiState.expandedParentIds,
@@ -466,7 +498,9 @@ fun TasksScreen(
             NewTaskSheetContent(
                 state = uiState.newTaskSheet,
                 onTitleChange = viewModel::updateNewTaskTitle,
+                onTitleTouched = viewModel::markNewTaskTitleTouched,
                 onPromptChange = viewModel::updateNewTaskPrompt,
+                onPromptTouched = viewModel::markNewTaskPromptTouched,
                 onSelectAgent = viewModel::selectNewTaskAgent,
                 onSelectRepo = viewModel::selectNewTaskRepo,
                 onRetryOptions = viewModel::loadNewTaskOptions,
@@ -481,6 +515,7 @@ fun TasksScreen(
 private fun TasksSummaryStrip(
     needsYouCount: Int,
     workingCount: Int,
+    queuedCount: Int,
 ) {
     val tokens = RafiqTheme.tokens
     Row(
@@ -495,6 +530,7 @@ private fun TasksSummaryStrip(
                 shape = CircleShape,
                 color = tokens.warningContainer,
                 border = BorderStroke(1.dp, tokens.warning.copy(alpha = 0.35f)),
+                modifier = Modifier.testTag("tasks_summary_needs_you_chip"),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -519,6 +555,7 @@ private fun TasksSummaryStrip(
                 shape = CircleShape,
                 color = tokens.primaryContainer,
                 border = BorderStroke(1.dp, tokens.primary.copy(alpha = 0.35f)),
+                modifier = Modifier.testTag("tasks_summary_working_chip"),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -534,6 +571,32 @@ private fun TasksSummaryStrip(
                         text = stringResource(R.string.tasks_summary_working, workingCount),
                         style = MaterialTheme.typography.labelMedium,
                         color = tokens.onPrimaryContainer,
+                    )
+                }
+            }
+        }
+        if (queuedCount > 0) {
+            Surface(
+                shape = CircleShape,
+                color = tokens.surfaceElevated,
+                border = BorderStroke(1.dp, tokens.border),
+                modifier = Modifier.testTag("tasks_summary_queued_chip"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        tint = tokens.mutedText,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.tasks_summary_queued, queuedCount),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = tokens.mutedText,
                     )
                 }
             }
@@ -636,12 +699,15 @@ private fun TaskRowCard(
     modifier: Modifier = Modifier,
 ) {
     val tokens = RafiqTheme.tokens
-    val stateStyle = tokens.taskStateStyle(task.state)
-    val stateLabel = stringResource(task.state.labelRes())
+    val stateStyle = task.displayStateStyle(tokens)
+    val stateLabel = stringResource(task.displayLabelRes())
     val updatedRelative = relativeTimeLabel(task.updatedAt, now)
     val interactionSource = remember { MutableInteractionSource() }
+    val isQueued = task.isQueued()
+    val isRunning = task.isActivelyRunning()
+    val queuedStateDescription = if (isQueued) stringResource(R.string.tasks_queued_hint) else null
 
-    val elapsedText = if (task.state == TaskState.WORKING) {
+    val elapsedText = if (isRunning) {
         val startedAt = remember(task.createdAt) { parseIsoInstantOrNull(task.createdAt) }
         if (startedAt != null) {
             val totalSeconds = Duration.between(startedAt, now).seconds.coerceAtLeast(0L)
@@ -689,17 +755,34 @@ private fun TaskRowCard(
                 Surface(
                     shape = MaterialTheme.shapes.extraSmall,
                     color = stateStyle.color.copy(alpha = if (tokens.isDark) 0.16f else 0.11f),
+                    modifier = if (queuedStateDescription != null) {
+                        Modifier.semantics { stateDescription = queuedStateDescription }
+                    } else {
+                        Modifier
+                    },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        BreathingStatusDot(
-                            color = stateStyle.color,
-                            size = RafiqDimens.StatusDotSmall,
-                            active = task.state == TaskState.WORKING,
-                        )
+                        if (isQueued) {
+                            Icon(
+                                imageVector = Icons.Outlined.Schedule,
+                                contentDescription = null,
+                                tint = stateStyle.color,
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .testTag("task_state_queued_icon_${task.id}"),
+                            )
+                        } else {
+                            BreathingStatusDot(
+                                color = stateStyle.color,
+                                modifier = Modifier.testTag("task_state_pulse_${task.id}"),
+                                size = RafiqDimens.StatusDotSmall,
+                                active = isRunning,
+                            )
+                        }
                         Text(
                             text = stateLabel,
                             style = MaterialTheme.typography.labelSmall,
@@ -945,9 +1028,12 @@ private fun SubAgentTreeRow(
     onClick: () -> Unit,
 ) {
     val tokens = RafiqTheme.tokens
-    val stateStyle = tokens.taskStateStyle(child.state)
-    val stateLabel = stringResource(child.state.labelRes())
+    val stateStyle = child.displayStateStyle(tokens)
+    val stateLabel = stringResource(child.displayLabelRes())
     val updatedRelative = relativeTimeLabel(child.updatedAt, now)
+    val isQueued = child.isQueued()
+    val isRunning = child.isActivelyRunning()
+    val queuedStateDescription = if (isQueued) stringResource(R.string.tasks_queued_hint) else null
 
     Surface(
         modifier = Modifier
@@ -955,7 +1041,9 @@ private fun SubAgentTreeRow(
             .defaultMinSize(minHeight = RafiqDimens.MinTouchTarget)
             .clip(MaterialTheme.shapes.small)
             .clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) {}
+            .semantics(mergeDescendants = true) {
+                if (queuedStateDescription != null) stateDescription = queuedStateDescription
+            }
             .testTag("task_child_card_${child.id}"),
         shape = MaterialTheme.shapes.small,
         color = if (isSelected) tokens.surfaceElevated else tokens.surface,
@@ -980,11 +1068,23 @@ private fun SubAgentTreeRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    BreathingStatusDot(
-                        color = stateStyle.color,
-                        size = RafiqDimens.StatusDotSmall,
-                        active = child.state == TaskState.WORKING,
-                    )
+                    if (isQueued) {
+                        Icon(
+                            imageVector = Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            tint = stateStyle.color,
+                            modifier = Modifier
+                                .size(12.dp)
+                                .testTag("task_state_queued_icon_${child.id}"),
+                        )
+                    } else {
+                        BreathingStatusDot(
+                            color = stateStyle.color,
+                            modifier = Modifier.testTag("task_state_pulse_${child.id}"),
+                            size = RafiqDimens.StatusDotSmall,
+                            active = isRunning,
+                        )
+                    }
                     if (!child.agentRole.isNullOrBlank()) {
                         LtrMonoText(
                             text = child.agentRole,

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -38,16 +39,28 @@ import app.rafiq.ui.components.LtrMonoText
 import app.rafiq.ui.components.performRejectHaptic
 import app.rafiq.ui.theme.RafiqTheme
 
+/**
+ * Confirmation for forgetting the server. The primary action revokes this phone on the
+ * server first; if that cannot be reached it turns into Retry and reveals the explicit
+ * local-only fallback with its warning.
+ */
 @Composable
 fun ForgetServerDialog(
     isForgetting: Boolean,
+    remoteError: Boolean,
     onConfirm: () -> Unit,
+    onForgetLocally: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val tokens = RafiqTheme.tokens
     val view = LocalView.current
+    val confirmLabel = when {
+        remoteError -> R.string.settings_forget_retry
+        isForgetting -> R.string.settings_forget_forgetting
+        else -> R.string.settings_forget_confirm
+    }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isForgetting) onDismiss() },
         containerColor = tokens.surface,
         titleContentColor = tokens.text,
         textContentColor = tokens.mutedText,
@@ -55,19 +68,79 @@ fun ForgetServerDialog(
             Text(text = stringResource(R.string.settings_forget_dialog_title))
         },
         text = {
-            Text(text = stringResource(R.string.settings_forget_dialog_body))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(text = stringResource(R.string.settings_forget_dialog_body))
+                if (remoteError) {
+                    Text(
+                        text = stringResource(R.string.settings_forget_remote_error),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tokens.danger,
+                        modifier = Modifier.testTag("settings_forget_server_error"),
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_forget_local_only_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.warning,
+                        modifier = Modifier.testTag("settings_forget_local_only_warning"),
+                    )
+                }
+                if (isForgetting) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("settings_forget_server_busy"),
+                    ) {
+                        CircularProgressIndicator(
+                            color = tokens.danger,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_forget_forgetting),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tokens.mutedText,
+                        )
+                    }
+                }
+            }
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    view.performRejectHaptic()
-                    onConfirm()
-                },
-                enabled = !isForgetting,
-                colors = ButtonDefaults.textButtonColors(contentColor = tokens.danger),
-                modifier = Modifier.testTag("settings_forget_server_confirm"),
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(text = stringResource(R.string.settings_forget_confirm))
+                TextButton(
+                    onClick = {
+                        view.performRejectHaptic()
+                        onConfirm()
+                    },
+                    enabled = !isForgetting,
+                    colors = ButtonDefaults.textButtonColors(contentColor = tokens.danger),
+                    modifier = Modifier.testTag("settings_forget_server_confirm"),
+                ) {
+                    if (isForgetting) {
+                        CircularProgressIndicator(
+                            color = tokens.danger,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(text = stringResource(confirmLabel))
+                }
+                if (remoteError) {
+                    TextButton(
+                        onClick = {
+                            view.performRejectHaptic()
+                            onForgetLocally()
+                        },
+                        enabled = !isForgetting,
+                        colors = ButtonDefaults.textButtonColors(contentColor = tokens.warning),
+                        modifier = Modifier.testTag("settings_forget_server_local_only"),
+                    ) {
+                        Text(text = stringResource(R.string.settings_forget_local_only))
+                    }
+                }
             }
         },
         dismissButton = {

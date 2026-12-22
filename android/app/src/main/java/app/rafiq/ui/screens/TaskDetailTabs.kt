@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -43,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,7 +58,10 @@ import app.rafiq.domain.TaskFileUtils
 import app.rafiq.ui.components.BidiDirectionBlock
 import app.rafiq.ui.components.BreathingStatusDot
 import app.rafiq.ui.components.LtrMonoText
-import app.rafiq.ui.components.labelRes
+import app.rafiq.ui.components.displayLabelRes
+import app.rafiq.ui.components.displayStateStyle
+import app.rafiq.ui.components.isActivelyRunning
+import app.rafiq.ui.components.isQueued
 import app.rafiq.ui.components.parseIsoInstantOrNull
 import app.rafiq.ui.components.rafiqAccentStripe
 import app.rafiq.ui.components.rafiqShimmer
@@ -63,7 +69,6 @@ import app.rafiq.ui.components.rafiqTopSheen
 import app.rafiq.ui.components.relativeTimeLabel
 import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqTheme
-import app.rafiq.ui.theme.taskStateStyle
 import java.time.Duration
 import java.time.Instant
 
@@ -282,9 +287,16 @@ fun SubAgentsListSection(
         verticalArrangement = Arrangement.spacedBy(RafiqDimens.CardGap),
     ) {
         items(subAgents, key = { it.id }) { child ->
-            val stateStyle = tokens.taskStateStyle(child.state)
-            val stateLabel = stringResource(child.state.labelRes())
-            val elapsedText = if (child.state == TaskState.WORKING) {
+            val stateStyle = child.displayStateStyle(tokens)
+            val stateLabel = stringResource(child.displayLabelRes())
+            val isQueued = child.isQueued()
+            val isRunning = child.isActivelyRunning()
+            val queuedStateDescription = if (isQueued) {
+                stringResource(R.string.tasks_queued_hint)
+            } else {
+                null
+            }
+            val elapsedText = if (isRunning) {
                 val startedAt = remember(child.createdAt) { parseIsoInstantOrNull(child.createdAt) }
                 if (startedAt != null) {
                     val totalSeconds = Duration.between(startedAt, now).seconds.coerceAtLeast(0L)
@@ -313,6 +325,13 @@ fun SubAgentsListSection(
                     .defaultMinSize(minHeight = RafiqDimens.MinTouchTarget)
                     .clip(MaterialTheme.shapes.medium)
                     .clickable { onOpenTask(child.id) }
+                    .then(
+                        if (queuedStateDescription != null) {
+                            Modifier.semantics { stateDescription = queuedStateDescription }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .testTag("sub_agent_card_${child.id}"),
             ) {
                 Column(
@@ -332,11 +351,23 @@ fun SubAgentsListSection(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            BreathingStatusDot(
-                                color = stateStyle.color,
-                                size = RafiqDimens.StatusDotSmall,
-                                active = child.state == TaskState.WORKING,
-                            )
+                            if (isQueued) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Schedule,
+                                    contentDescription = null,
+                                    tint = stateStyle.color,
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .testTag("task_state_queued_icon_${child.id}"),
+                                )
+                            } else {
+                                BreathingStatusDot(
+                                    color = stateStyle.color,
+                                    modifier = Modifier.testTag("task_state_pulse_${child.id}"),
+                                    size = RafiqDimens.StatusDotSmall,
+                                    active = isRunning,
+                                )
+                            }
                             if (!child.agentRole.isNullOrBlank()) {
                                 Surface(
                                     shape = MaterialTheme.shapes.extraSmall,
@@ -359,12 +390,14 @@ fun SubAgentsListSection(
                             LtrMonoText(
                                 text = elapsedText,
                                 style = tokens.codeTextStyle.copy(color = tokens.primary),
+                                modifier = Modifier.testTag("sub_agent_elapsed_${child.id}"),
                             )
                         } else {
                             Text(
                                 text = relativeTimeLabel(child.updatedAt, now),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = tokens.mutedText,
+                                modifier = Modifier.testTag("sub_agent_time_${child.id}"),
                             )
                         }
                     }

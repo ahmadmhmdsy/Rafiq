@@ -134,9 +134,13 @@ class FakeEventStream(
     }
 
     override fun stop() {
-        streamJob?.cancel()
+        val job = streamJob ?: return
         streamJob = null
-        _state.value = ConnState.DISCONNECTED
+        if (!job.isActive) return
+        job.cancel()
+        if (_state.value != ConnState.UNAUTHORIZED) {
+            _state.value = ConnState.DISCONNECTED
+        }
         log.info(TAG, "Stream stopped")
     }
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="task_state_queued">قيد الانتظار</string>
+    <string name="tasks_section_queued">قيد الانتظار</string>
+    <string name="tasks_summary_queued">%1$d قيد الانتظار</string>
+    <string name="tasks_queued_hint">قيد الانتظار — بانتظار البدء</string>
+    <string name="new_task_title_required">أدخل عنواناً</string>
+    <string name="new_task_prompt_required">أدخل التعليمات</string>
+    <string name="new_task_start_hint">أضف عنواناً وتعليمات للبدء</string>
+</resources>

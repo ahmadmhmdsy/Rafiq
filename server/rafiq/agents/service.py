@@ -40,6 +40,11 @@ CANCEL_WAIT_S = 10
 MODE_LOST_REASON = "Agent left the approval mode and could not be switched back"
 
 
+def monotonic() -> float:
+    """Wall-clock for turn timing, kept behind a seam so tests can control time."""
+    return time.monotonic()
+
+
 class TaskService:
     def __init__(
         self, settings: Settings, db: Database, events: EventLog, *,
@@ -68,8 +73,10 @@ class TaskService:
             repo = TaskRepo(s)
             stuck = await repo.list(TaskState.WORKING, limit=10_000)
             for t in stuck:
+                log.warning("task_blocked", task_id=t.id, reason=RESTARTED)
                 task = await repo.update(t.id, state=TaskState.BLOCKED, needs_you_reason=RESTARTED)
                 await self._emit_task("task.updated", task, s)
+                log.info("turn_ended", task_id=t.id, stop_reason="server_restarted", seconds=None)
         return len(stuck)
 
     async def start(self, req: NewTaskRequest) -> Task:
@@ -173,23 +180,30 @@ class TaskService:
 
     async def _turn(self, task_id: str, text: str) -> None:
         with bind_task(task_id):
-            started = time.monotonic()
-            log.info("turn_started", task_id=task_id)
+            wait_started = monotonic()
+            queued = False
+            started: float | None = None
             stop_reason = "error"
             try:
                 async with self._locks.setdefault(task_id, asyncio.Lock()):
                     queued = self._slots.locked()
                     if queued:
+                        log.info("turn_queued", task_id=task_id)
                         await self._update(task_id, summary=QUEUED)
                     async with self._slots:
                         if task_id in self._ended or self._closing:
-                            stop_reason = "cancelled"
+                            stop_reason = "server_restarted" if self._closing else "cancelled"
                             return
                         if queued:
                             await self._update(task_id, summary=None)
+                        started = monotonic()
+                        log.info(
+                            "turn_started", task_id=task_id, queued=queued,
+                            waited_seconds=round(started - wait_started, 3),
+                        )
                         stop_reason = await self._run_turn(task_id, text)
             except asyncio.CancelledError:
-                stop_reason = "cancelled"
+                stop_reason = "server_restarted" if self._closing and started is None else "cancelled"
                 raise
             except Exception:  # noqa: BLE001 - never let a turn crash silently
                 log.exception("turn_crashed", task_id=task_id)
@@ -197,8 +211,10 @@ class TaskService:
                 if not self._quiet(task_id):
                     await self._fail(task_id, "Internal error while running the agent; see the server log.")
             finally:
-                log.info("turn_ended", task_id=task_id, stop_reason=stop_reason,
-                         seconds=round(time.monotonic() - started, 3))
+                log.info(
+                    "turn_ended", task_id=task_id, stop_reason=stop_reason, queued=queued,
+                    seconds=round(monotonic() - started, 3) if started is not None else None,
+                )
 
     async def _run_turn(self, task_id: str, text: str) -> str:
         runner = self._runners.get(task_id)

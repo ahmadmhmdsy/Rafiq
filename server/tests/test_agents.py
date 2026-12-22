@@ -379,8 +379,111 @@ def test_turn_started_and_ended_are_logged(make_client):
     started = [e for e in logs if e["event"] == "turn_started" and e.get("task_id") == task["id"]]
     ended = [e for e in logs if e["event"] == "turn_ended" and e.get("task_id") == task["id"]]
     assert started and ended
+    assert started[0]["queued"] is False
+    assert isinstance(started[0]["waited_seconds"], float) and started[0]["waited_seconds"] >= 0
     assert ended[-1]["stop_reason"] == "end_turn"
+    assert ended[-1]["queued"] is False
     assert isinstance(ended[-1]["seconds"], float) and ended[-1]["seconds"] >= 0
+    assert not [e for e in logs if e["event"] == "turn_queued" and e.get("task_id") == task["id"]]
+
+
+class FakeClock:
+    """A controllable monotonic clock: tests advance it instead of sleeping."""
+
+    def __init__(self, start: float = 1000.0) -> None:
+        self.now = start
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _task_logs(logs: list[dict], event: str, task_id: str) -> list[dict]:
+    return [e for e in logs if e["event"] == event and e.get("task_id") == task_id]
+
+
+def test_queued_turn_logs_queue_wait_separately_from_execution_seconds(make_client, monkeypatch):
+    clock = FakeClock()
+    monkeypatch.setattr(service_module, "monotonic", clock, raising=False)
+    c = make_client(max_parallel_tasks=1)
+    with capture_logs() as logs:
+        first = new_task(c, "hang").json()
+        wait_for(lambda: runner_alive(c, first["id"]))
+        second = new_task(c, "hang").json()
+        wait_for(lambda: c.get(f"/v1/tasks/{second['id']}", headers=c.hdr).json()["summary"] == QUEUED)
+
+        # Queued and waiting: the turn has not started yet.
+        assert len(_task_logs(logs, "turn_queued", second["id"])) == 1
+        assert _task_logs(logs, "turn_started", second["id"]) == []
+        clock.now += 5.0  # simulated time spent waiting for the slot
+        assert c.post(f"/v1/tasks/{first['id']}/cancel", headers=c.hdr).status_code == 200
+        wait_for(lambda: runner_alive(c, second["id"]))
+        clock.now += 2.0  # simulated execution time
+        assert c.post(f"/v1/tasks/{second['id']}/cancel", headers=c.hdr).status_code == 200
+        wait_for(lambda: _task_logs(logs, "turn_ended", second["id"]))
+
+    queued = _task_logs(logs, "turn_queued", second["id"])
+    started = _task_logs(logs, "turn_started", second["id"])
+    ended = _task_logs(logs, "turn_ended", second["id"])
+    assert len(queued) == 1 and len(started) == 1 and len(ended) == 1
+    assert started[0]["queued"] is True
+    assert started[0]["waited_seconds"] == 5.0
+    assert ended[0]["queued"] is True
+    assert ended[0]["stop_reason"] == "cancelled"
+    assert ended[0]["seconds"] == 2.0  # execution only, not the 7 s wall time
+    # The turn that held the slot was never queued.
+    first_started = _task_logs(logs, "turn_started", first["id"])
+    assert first_started and first_started[0]["queued"] is False
+    assert _task_logs(logs, "turn_queued", first["id"]) == []
+    # queued -> started -> ended, in that order
+    positions = {id(entry): index for index, entry in enumerate(logs)}
+    assert positions[id(queued[0])] < positions[id(started[0])] < positions[id(ended[0])]
+
+
+def test_queued_turn_cancelled_before_execution_logs_closure(make_client, monkeypatch):
+    clock = FakeClock()
+    monkeypatch.setattr(service_module, "monotonic", clock, raising=False)
+    c = make_client(max_parallel_tasks=1)
+    with capture_logs() as logs:
+        first = new_task(c, "hang").json()
+        wait_for(lambda: runner_alive(c, first["id"]))
+        second = new_task(c, "hang").json()
+        wait_for(lambda: c.get(f"/v1/tasks/{second['id']}", headers=c.hdr).json()["summary"] == QUEUED)
+        clock.now += 3.0
+        r = c.post(f"/v1/tasks/{second['id']}/cancel", headers=c.hdr)
+        assert r.status_code == 200 and r.json()["state"] == "cancelled"
+        wait_for(lambda: _task_logs(logs, "turn_ended", second["id"]))
+        c.post(f"/v1/tasks/{first['id']}/cancel", headers=c.hdr)
+
+    queued = _task_logs(logs, "turn_queued", second["id"])
+    started = _task_logs(logs, "turn_started", second["id"])
+    ended = _task_logs(logs, "turn_ended", second["id"])
+    assert len(queued) == 1 and started == []
+    assert len(ended) == 1
+    assert ended[0]["stop_reason"] == "cancelled"
+    assert ended[0]["queued"] is True
+    assert ended[0]["seconds"] is None
+    assert not runner_alive(c, second["id"])
+
+
+def test_queued_turn_closed_by_shutdown_logs_server_restarted(make_client, monkeypatch):
+    clock = FakeClock()
+    monkeypatch.setattr(service_module, "monotonic", clock, raising=False)
+    c = make_client(max_parallel_tasks=1)
+    with capture_logs() as logs:
+        first = new_task(c, "hang").json()
+        wait_for(lambda: runner_alive(c, first["id"]))
+        second = new_task(c, "hang").json()
+        wait_for(lambda: c.get(f"/v1/tasks/{second['id']}", headers=c.hdr).json()["summary"] == QUEUED)
+        c.portal.call(c.app.state.tasks.shutdown)
+        wait_for(lambda: _task_logs(logs, "turn_ended", second["id"]))
+
+    started = _task_logs(logs, "turn_started", second["id"])
+    ended = _task_logs(logs, "turn_ended", second["id"])
+    assert started == []
+    assert len(ended) == 1
+    assert ended[0]["stop_reason"] == "server_restarted"
+    assert ended[0]["queued"] is True
+    assert ended[0]["seconds"] is None
 
 
 def test_refusal_fails(make_client):
@@ -404,16 +507,30 @@ def test_cancel_running_task(make_client):
 
 def test_extra_tasks_wait_queued(make_client):
     c = make_client(max_parallel_tasks=1)
-    first = new_task(c, "hang").json()
-    wait_for(lambda: runner_alive(c, first["id"]))
-    second = new_task(c, "hang").json()
-    wait_for(lambda: c.get(f"/v1/tasks/{second['id']}", headers=c.hdr).json()["summary"] == QUEUED)
-    assert c.get(f"/v1/tasks/{second['id']}", headers=c.hdr).json()["state"] == "working"
-    assert not runner_alive(c, second["id"])
-    c.post(f"/v1/tasks/{first['id']}/cancel", headers=c.hdr)
-    wait_for(lambda: runner_alive(c, second["id"]))  # the slot freed up
-    assert c.get(f"/v1/tasks/{second['id']}", headers=c.hdr).json()["summary"] is None
-    c.post(f"/v1/tasks/{second['id']}/cancel", headers=c.hdr)
+    with capture_logs() as logs:
+        first = new_task(c, "hang").json()
+        wait_for(lambda: runner_alive(c, first["id"]))
+        second = new_task(c, "hang").json()
+        wait_for(lambda: c.get(f"/v1/tasks/{second['id']}", headers=c.hdr).json()["summary"] == QUEUED)
+        assert c.get(f"/v1/tasks/{second['id']}", headers=c.hdr).json()["state"] == "working"
+        assert not runner_alive(c, second["id"])
+        # Waiting on the slot is logged before the turn starts.
+        assert len(_task_logs(logs, "turn_queued", second["id"])) == 1
+        assert _task_logs(logs, "turn_started", second["id"]) == []
+        c.post(f"/v1/tasks/{first['id']}/cancel", headers=c.hdr)
+        wait_for(lambda: runner_alive(c, second["id"]))  # the slot freed up
+        wait_for(lambda: _task_logs(logs, "turn_started", second["id"]))
+        assert c.get(f"/v1/tasks/{second['id']}", headers=c.hdr).json()["summary"] is None
+        c.post(f"/v1/tasks/{second['id']}/cancel", headers=c.hdr)
+        wait_for(lambda: _task_logs(logs, "turn_ended", second["id"]))
+    queued = _task_logs(logs, "turn_queued", second["id"])
+    started = _task_logs(logs, "turn_started", second["id"])
+    ended = _task_logs(logs, "turn_ended", second["id"])
+    assert len(queued) == len(started) == len(ended) == 1
+    assert started[0]["queued"] is True
+    assert _task_logs(logs, "turn_queued", first["id"]) == []
+    positions = {id(entry): index for index, entry in enumerate(logs)}
+    assert positions[id(queued[0])] < positions[id(started[0])] < positions[id(ended[0])]
 
 
 def test_output_is_throttled(make_client):
@@ -490,10 +607,18 @@ def test_working_tasks_are_blocked_after_restart(repo: Path):
         return t.id
 
     task_id = asyncio.run(seed())
-    with TestClient(create_app(settings)) as c:
-        hdr = _pair(c)
-        task = c.get(f"/v1/tasks/{task_id}", headers=hdr).json()
-        assert task["state"] == TaskState.BLOCKED.value and task["needs_you_reason"] == RESTARTED
+    with capture_logs() as logs:
+        with TestClient(create_app(settings)) as c:
+            hdr = _pair(c)
+            task = c.get(f"/v1/tasks/{task_id}", headers=hdr).json()
+            assert task["state"] == TaskState.BLOCKED.value and task["needs_you_reason"] == RESTARTED
+
+    blocked = _task_logs(logs, "task_blocked", task_id)
+    ended = _task_logs(logs, "turn_ended", task_id)
+    assert len(blocked) == 1 and blocked[0]["reason"] == RESTARTED
+    assert len(ended) == 1
+    assert ended[0]["stop_reason"] == "server_restarted"
+    assert ended[0]["seconds"] is None
 
 
 # ---------------------------------------------------------------- env allowlist

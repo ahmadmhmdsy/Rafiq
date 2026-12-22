@@ -59,6 +59,7 @@ class SyncRepository(
     private val log: RafiqLog = RafiqLog(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val onEventsApplied: (suspend (List<Event>) -> Unit)? = null,
+    private val isOnline: () -> Boolean = { true },
 ) {
     private val taskDao = database.taskDao()
     private val approvalDao = database.approvalDao()
@@ -343,38 +344,42 @@ class SyncRepository(
                 val startLabel = if (foreground) "Starting foreground sync" else "Starting sync refresh"
                 log.info(TAG, startLabel + " from lastSeq=" + since)
                 var failure: Throwable? = null
-                try {
-                    while (true) {
-                        val batch = agentApi.eventsSince(since)
-                        if (batch.isEmpty()) break
-                        apply(batch)
-                        val updatedSeq = settingsRepository.getLastSeq()
-                        if (updatedSeq <= since || batch.size < DEFAULT_EVENTS_PAGE_SIZE) break
-                        since = updatedSeq
-                    }
-                } catch (c: CancellationException) {
-                    throw c
-                } catch (e: ApiException) {
-                    failure = e
-                    if (e.httpStatus == 401 || e.code == "unauthorized") {
-                        log.warn(
-                            TAG,
-                            if (foreground) "Foreground sync unauthorized (401)" else "Sync refresh unauthorized (401)",
-                        )
-                    } else {
+                if (!isOnline()) {
+                    log.info(TAG, "sync_skip_events_offline lastSeq=" + since)
+                } else {
+                    try {
+                        while (true) {
+                            val batch = agentApi.eventsSince(since)
+                            if (batch.isEmpty()) break
+                            apply(batch)
+                            val updatedSeq = settingsRepository.getLastSeq()
+                            if (updatedSeq <= since || batch.size < DEFAULT_EVENTS_PAGE_SIZE) break
+                            since = updatedSeq
+                        }
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (e: ApiException) {
+                        failure = e
+                        if (e.httpStatus == 401 || e.code == "unauthorized") {
+                            log.warn(
+                                TAG,
+                                if (foreground) "Foreground sync unauthorized (401)" else "Sync refresh unauthorized (401)",
+                            )
+                        } else {
+                            log.warn(
+                                TAG,
+                                (if (foreground) "Foreground" else "Sync refresh") +
+                                    " eventsSince failed (" + e.code + "); starting stream",
+                            )
+                        }
+                    } catch (t: Throwable) {
+                        failure = t
                         log.warn(
                             TAG,
                             (if (foreground) "Foreground" else "Sync refresh") +
-                                " eventsSince failed (" + e.code + "); starting stream",
+                                " eventsSince unreachable (" + t::class.simpleName + "); starting stream",
                         )
                     }
-                } catch (t: Throwable) {
-                    failure = t
-                    log.warn(
-                        TAG,
-                        (if (foreground) "Foreground" else "Sync refresh") +
-                            " eventsSince unreachable (" + t::class.simpleName + "); starting stream",
-                    )
                 }
 
                 val resumeFrom = settingsRepository.getLastSeq()

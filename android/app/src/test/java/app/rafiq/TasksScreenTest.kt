@@ -1,19 +1,27 @@
 package app.rafiq
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToString
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.rafiq.core.contracts.AgentApi
@@ -33,6 +41,7 @@ import app.rafiq.domain.AppLanguage
 import app.rafiq.domain.AppSettings
 import app.rafiq.domain.SettingsRepository
 import app.rafiq.domain.ThemePreset
+import app.rafiq.ui.screens.TaskFilter
 import app.rafiq.ui.screens.TasksScreen
 import app.rafiq.ui.screens.TasksViewModel
 import app.rafiq.ui.theme.RafiqTheme
@@ -43,6 +52,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -293,6 +303,321 @@ class TasksScreenTest {
         // The server matches repos by id; sending the path gives 400 "Unknown repo".
         val created = runBlocking { api.tasks().first { it.title == "Fix login flow" } }
         assertEquals("repo_1", created.repo)
+    }
+
+
+    private suspend fun seedQueuedAndRunning(): Instant {
+        val base = Instant.now()
+        backend.clearAll()
+        backend.upsertTaskAndEmit(
+            Task(
+                id = "running_1",
+                title = "Running migration",
+                state = TaskState.WORKING,
+                summary = "Applying migration 004",
+                agent = "claude-code",
+                repo = "~/projects/rafiq",
+                createdAt = base.minusSeconds(90).toString(),
+                updatedAt = base.minusSeconds(30).toString(),
+            ),
+            EventKinds.TASK_CREATED,
+        )
+        backend.upsertTaskAndEmit(
+            Task(
+                id = "queued_1",
+                title = "Queued cleanup",
+                state = TaskState.WORKING,
+                summary = "Queued",
+                agent = "dsh",
+                repo = "~/projects/rafiq",
+                createdAt = base.minusSeconds(300).toString(),
+                updatedAt = base.minusSeconds(70).toString(),
+            ),
+            EventKinds.TASK_CREATED,
+        )
+        return base
+    }
+
+    @Test
+    fun `queued task renders in its own section without timer or pulse`() {
+        runBlocking { seedQueuedAndRunning() }
+        val viewModel = createViewModel()
+        composeTestRule.setContent {
+            RafiqTheme {
+                TasksScreen(viewModel = viewModel, onTaskClick = {})
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("task_card_running_1"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithTag("tasks_summary_strip").assertIsDisplayed()
+        composeTestRule.onNodeWithText("1 working").assertIsDisplayed()
+        composeTestRule.onNodeWithText("1 queued").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tasks_section_working").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_card_running_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_state_pulse_running_1", useUnmergedTree = true)
+            .assertExists()
+        composeTestRule.onNodeWithTag("task_time_running_1", useUnmergedTree = true)
+            .assertTextContains(":", substring = true)
+
+        composeTestRule.onNodeWithTag("tasks_list")
+            .performScrollToNode(hasTestTag("task_card_queued_1"))
+        composeTestRule.onNodeWithTag("tasks_section_queued").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_card_queued_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_card_queued_1")
+            .assertTextContains("Queued")
+        composeTestRule.onNodeWithTag("task_state_queued_icon_queued_1", useUnmergedTree = true)
+            .assertExists()
+        composeTestRule.onNodeWithTag("task_state_pulse_queued_1", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithTag("task_time_queued_1", useUnmergedTree = true)
+            .assertTextEquals("1m ago")
+    }
+
+    @Test
+    fun `working filter includes queued tasks and running count excludes them`() {
+        runBlocking { seedQueuedAndRunning() }
+        val viewModel = createViewModel()
+        composeTestRule.setContent {
+            RafiqTheme {
+                TasksScreen(viewModel = viewModel, onTaskClick = {})
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("task_card_running_1"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            viewModel.uiState.value.queued.any { it.id == "queued_1" }
+        }
+
+        assertEquals(listOf("running_1"), viewModel.uiState.value.working.map { it.id })
+        assertEquals(listOf("queued_1"), viewModel.uiState.value.queued.map { it.id })
+
+        viewModel.selectFilter(TaskFilter.WORKING)
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            viewModel.uiState.value.selectedFilter == TaskFilter.WORKING &&
+                viewModel.uiState.value.queued.any { it.id == "queued_1" }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("task_card_running_1"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        assertEquals(listOf("running_1"), viewModel.uiState.value.working.map { it.id })
+        assertEquals(listOf("queued_1"), viewModel.uiState.value.queued.map { it.id })
+
+        composeTestRule.onNodeWithTag("tasks_list")
+            .performScrollToNode(hasTestTag("task_card_queued_1"))
+        composeTestRule.onNodeWithTag("tasks_section_queued").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_card_queued_1").assertIsDisplayed()
+    }
+
+    @Test
+    fun `queued section disappears when the task transitions`() {
+        val now = Instant.now()
+        runBlocking {
+            backend.clearAll()
+            backend.upsertTaskAndEmit(
+                Task(
+                    id = "queued_1",
+                    title = "Queued cleanup",
+                    state = TaskState.WORKING,
+                    summary = "Queued",
+                    agent = "dsh",
+                    repo = "~/projects/rafiq",
+                    createdAt = now.minusSeconds(60).toString(),
+                    updatedAt = now.minusSeconds(30).toString(),
+                ),
+                EventKinds.TASK_CREATED,
+            )
+        }
+        val viewModel = createViewModel()
+        composeTestRule.setContent {
+            RafiqTheme {
+                TasksScreen(viewModel = viewModel, onTaskClick = {})
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("task_card_queued_1"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("tasks_section_queued").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tasks_section_working").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("tasks_summary_queued_chip", useUnmergedTree = true)
+            .assertExists()
+
+        runBlocking {
+            backend.upsertTaskAndEmit(
+                Task(
+                    id = "queued_1",
+                    title = "Queued cleanup",
+                    state = TaskState.DONE,
+                    summary = "Completed after wait",
+                    agent = "dsh",
+                    repo = "~/projects/rafiq",
+                    createdAt = now.minusSeconds(60).toString(),
+                    updatedAt = Instant.now().toString(),
+                ),
+                EventKinds.TASK_UPDATED,
+            )
+            viewModel.refresh()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("tasks_section_queued"))
+                .fetchSemanticsNodes()
+                .isEmpty()
+        }
+        composeTestRule.onNodeWithTag("tasks_section_queued").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("tasks_summary_strip").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("tasks_list")
+            .performScrollToNode(hasTestTag("task_card_queued_1"))
+        composeTestRule.onNodeWithTag("tasks_section_done").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_card_queued_1").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rSA-ldrtl")
+    fun `queued task renders in Arabic and RTL`() {
+        runBlocking {
+            val now = Instant.now()
+            backend.clearAll()
+            backend.upsertTaskAndEmit(
+                Task(
+                    id = "queued_ar",
+                    title = "تنظيف قائمة الانتظار",
+                    state = TaskState.WORKING,
+                    summary = "Queued",
+                    agent = "dsh",
+                    repo = "~/projects/rafiq",
+                    createdAt = now.minusSeconds(60).toString(),
+                    updatedAt = now.minusSeconds(30).toString(),
+                ),
+                EventKinds.TASK_CREATED,
+            )
+        }
+        val viewModel = createViewModel()
+        composeTestRule.setContent {
+            RafiqTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    TasksScreen(viewModel = viewModel, onTaskClick = {})
+                }
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("task_card_queued_ar"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("tasks_section_queued").assertIsDisplayed()
+        assertTrue(
+            composeTestRule.onAllNodesWithText("قيد الانتظار").fetchSemanticsNodes().isNotEmpty(),
+        )
+        composeTestRule.onNode(
+            hasTestTag("task_card_queued_ar").and(
+                SemanticsMatcher("queued card uses RTL layout direction") { node ->
+                    node.layoutInfo.layoutDirection == LayoutDirection.Rtl
+                },
+            ),
+        ).assertExists()
+    }
+
+
+    @Test
+    fun `new task sheet explains why start is disabled until title and prompt are present`() {
+        runBlocking { backend.clearAll() }
+        val viewModel = createViewModel()
+        composeTestRule.setContent {
+            RafiqTheme {
+                TasksScreen(viewModel = viewModel, onTaskClick = {})
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("new_task_fab").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("new_task_title_input"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("new_task_submit_button").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("new_task_start_hint").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Add a title and prompt to start").performScrollTo().assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("new_task_title_input").performScrollTo()
+            .performTextInput("Fix login flow")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("new_task_start_hint").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("new_task_submit_button").assertIsNotEnabled()
+
+        composeTestRule.onNodeWithTag("new_task_prompt_input").performScrollTo()
+            .performTextInput("Add PKCE validation")
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("new_task_start_hint"))
+                .fetchSemanticsNodes()
+                .isEmpty()
+        }
+        composeTestRule.onNodeWithTag("new_task_submit_button").assertIsEnabled()
+    }
+
+    @Test
+    fun `new task sheet shows field errors for blank touched title and prompt`() {
+        runBlocking { backend.clearAll() }
+        val viewModel = createViewModel()
+        composeTestRule.setContent {
+            RafiqTheme {
+                TasksScreen(viewModel = viewModel, onTaskClick = {})
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("new_task_fab").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("new_task_title_input"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("new_task_title_error", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithTag("new_task_prompt_error", useUnmergedTree = true).assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("new_task_title_input").performScrollTo()
+            .performTextInput("x")
+        composeTestRule.onNodeWithTag("new_task_title_input").performTextClearance()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("new_task_title_error", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("new_task_prompt_error", useUnmergedTree = true).assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("new_task_prompt_input").performScrollTo()
+            .performTextInput("y")
+        composeTestRule.onNodeWithTag("new_task_prompt_input").performTextClearance()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("new_task_prompt_error", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("new_task_submit_button").performScrollTo().assertIsNotEnabled()
     }
 
     private class InMemorySettings : SettingsRepository {

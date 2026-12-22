@@ -150,7 +150,7 @@ class ApprovalService:
             if late:
                 await self._expire_locked(approval_id, BY_TIMEOUT)
                 raise expired("This approval expired before a decision arrived.")
-            log.info("approval_decided", approval_id=approval_id, decision=req.decision, by=decided_by)
+            # The API layer logs approval_decided once per request (with request_id).
             self._answer(resolved)
             return resolved
 
@@ -198,6 +198,12 @@ class ApprovalService:
             for a in pending:
                 resolved = await repo.resolve(a.id, ApprovalState.EXPIRED, BY_SERVER)
                 if resolved is not None:
+                    log.info(
+                        "approval_expired",
+                        approval_id=resolved.id,
+                        by=BY_SERVER,
+                        reason="server_restart",
+                    )
                     await self._emit_resolved(s, resolved)
                     task_ids.add(a.task_id)
             for t in await tasks.list(TaskState.NEEDS_YOU, limit=100_000):
@@ -214,6 +220,8 @@ class ApprovalService:
                     await self.events.append(
                         "task.updated", {"task": task.model_dump(mode="json")}, task_id=task_id, session=s
                     )
+                    log.warning("task_blocked", task_id=task_id, reason=RESTARTED)
+                    log.info("turn_ended", task_id=task_id, stop_reason="server_restarted", seconds=None)
         return len(pending)
 
     def start(self) -> None:

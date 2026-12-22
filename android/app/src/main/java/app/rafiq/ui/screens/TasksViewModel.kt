@@ -12,6 +12,8 @@ import app.rafiq.core.contracts.TaskState
 import app.rafiq.data.SyncRepository
 import app.rafiq.data.repository.ApprovalsRepository
 import app.rafiq.data.repository.TasksRepository
+import app.rafiq.ui.components.isActivelyRunning
+import app.rafiq.ui.components.isQueued
 import app.rafiq.ui.components.isWithinLastDays
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -35,7 +37,18 @@ data class NewTaskSheetState(
     val optionsError: String? = null,
     val isSubmitting: Boolean = false,
     val submitError: String? = null,
+    val titleTouched: Boolean = false,
+    val promptTouched: Boolean = false,
 ) {
+    val titleError: Boolean
+        get() = titleTouched && title.isBlank()
+
+    val promptError: Boolean
+        get() = promptTouched && prompt.isBlank()
+
+    val showStartHint: Boolean
+        get() = !isSubmitting && (title.isBlank() || prompt.isBlank())
+
     val canSubmit: Boolean
         get() = title.isNotBlank() &&
             prompt.isNotBlank() &&
@@ -60,12 +73,16 @@ data class TaskTreeNode(
         get() = children.count { it.state == TaskState.NEEDS_YOU }
 
     val activeChildCount: Int
-        get() = children.count { it.state == TaskState.WORKING }
+        get() = children.count { it.isActivelyRunning() }
+
+    val queuedChildCount: Int
+        get() = children.count { it.isQueued() }
 }
 
 data class TasksUiState(
     val needsYouNodes: List<TaskTreeNode> = emptyList(),
     val workingNodes: List<TaskTreeNode> = emptyList(),
+    val queuedNodes: List<TaskTreeNode> = emptyList(),
     val blockedOrFailedNodes: List<TaskTreeNode> = emptyList(),
     val doneRecentNodes: List<TaskTreeNode> = emptyList(),
     val doneOlderNodes: List<TaskTreeNode> = emptyList(),
@@ -82,6 +99,7 @@ data class TasksUiState(
 ) {
     val needsYou: List<Task> get() = needsYouNodes.map { it.parent }
     val working: List<Task> get() = workingNodes.map { it.parent }
+    val queued: List<Task> get() = queuedNodes.map { it.parent }
     val blockedOrFailed: List<Task> get() = blockedOrFailedNodes.map { it.parent }
     val doneRecent: List<Task> get() = doneRecentNodes.map { it.parent }
     val doneOlder: List<Task> get() = doneOlderNodes.map { it.parent }
@@ -94,6 +112,7 @@ data class TasksUiState(
         get() = totalTaskCount > 0 &&
             needsYouNodes.isEmpty() &&
             workingNodes.isEmpty() &&
+            queuedNodes.isEmpty() &&
             blockedOrFailedNodes.isEmpty() &&
             doneRecentNodes.isEmpty() &&
             doneOlderNodes.isEmpty() &&
@@ -138,9 +157,18 @@ class TasksViewModel(
             else -> emptyList()
         }
         val workingNodes = when (filter) {
-            TaskFilter.ALL -> nodes.filter { it.parent.state == TaskState.WORKING }
+            TaskFilter.ALL -> nodes.filter { it.parent.isActivelyRunning() }
             TaskFilter.WORKING -> nodes.filter {
-                it.parent.state == TaskState.WORKING || it.activeChildCount > 0
+                it.parent.isActivelyRunning() ||
+                    (!it.parent.isQueued() && it.activeChildCount > 0)
+            }
+            else -> emptyList()
+        }
+        val queuedNodes = when (filter) {
+            TaskFilter.ALL -> nodes.filter { it.parent.isQueued() }
+            TaskFilter.WORKING -> nodes.filter {
+                it.parent.isQueued() ||
+                    (!it.parent.isActivelyRunning() && it.queuedChildCount > 0)
             }
             else -> emptyList()
         }
@@ -168,6 +196,7 @@ class TasksViewModel(
         TasksUiState(
             needsYouNodes = needsYouNodes,
             workingNodes = workingNodes,
+            queuedNodes = queuedNodes,
             blockedOrFailedNodes = blockedOrFailedNodes,
             doneRecentNodes = doneRecentNodes,
             doneOlderNodes = doneOlderNodes,
@@ -272,11 +301,31 @@ class TasksViewModel(
     }
 
     fun updateNewTaskTitle(title: String) {
-        newTaskSheet.value = newTaskSheet.value.copy(title = title, submitError = null)
+        newTaskSheet.value = newTaskSheet.value.copy(
+            title = title,
+            titleTouched = true,
+            submitError = null,
+        )
+    }
+
+    fun markNewTaskTitleTouched() {
+        if (!newTaskSheet.value.titleTouched) {
+            newTaskSheet.value = newTaskSheet.value.copy(titleTouched = true)
+        }
     }
 
     fun updateNewTaskPrompt(prompt: String) {
-        newTaskSheet.value = newTaskSheet.value.copy(prompt = prompt, submitError = null)
+        newTaskSheet.value = newTaskSheet.value.copy(
+            prompt = prompt,
+            promptTouched = true,
+            submitError = null,
+        )
+    }
+
+    fun markNewTaskPromptTouched() {
+        if (!newTaskSheet.value.promptTouched) {
+            newTaskSheet.value = newTaskSheet.value.copy(promptTouched = true)
+        }
     }
 
     fun selectNewTaskAgent(agentId: String) {

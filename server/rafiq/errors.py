@@ -77,6 +77,8 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _http_error(_req: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = _STATUS_CODES.get(exc.status_code, "invalid")
         message = exc.detail if isinstance(exc.detail, str) else "Request failed."
+        if exc.status_code != 401:
+            log.warning("api_error", status=exc.status_code, code=code, reason=message)
         return _response(exc.status_code, code, message)
 
     @app.exception_handler(RequestValidationError)
@@ -84,6 +86,7 @@ def install_error_handlers(app: FastAPI) -> None:
         first = exc.errors()[0] if exc.errors() else {}
         where = ".".join(str(p) for p in first.get("loc", ()) if p != "body")
         message = f"{where}: {first.get('msg', 'invalid value')}" if where else "Invalid request body."
+        log.warning("api_error", status=422, code="invalid", reason=message)
         return _response(422, "invalid", message)
 
     @app.exception_handler(Exception)
