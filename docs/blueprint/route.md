@@ -21,7 +21,7 @@
   in `seconds` (migration 0004), so dsh turns show up with $0 and their duration. On a Claude
   subscription login the dollar figure is what the same tokens would cost on the API, not a charge.
 - B8 morning list: `rafiq brief --now` posts it once and sends it to the phone/Telegram; the scheduler
-  posts it daily at `brief_time` in `timezone` (default 08:00 Asia/Baghdad). Not yet run on Ahmad's PC.
+  posts it daily at `brief_time` in `timezone` (default 08:00, the PC's time zone). Not yet run on Ahmad's PC.
 - B9 `rafiq doctor` on Ahmad's PC (2026-12-19): 3 OK, 5 WARN, 3 FIX. OK: Python, data folder, clock
   (-0.1 s). FIX: no `~/.rafiq/config.yaml` (so no agents), `DEEPSEEK_API_KEY` not set, Tailscale not
   installed. WARN: no `.env`, database not created yet, no repos, Telegram not set, no VAPID key yet.

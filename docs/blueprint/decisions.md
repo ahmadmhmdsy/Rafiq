@@ -14,10 +14,10 @@ Last updated: 2026-12-17. Source: research doc "Building an open-source agent ap
 | Approvals | Approve = `allow_once`, Deny = `reject_once`; never `allow_always`; 30 min timeout = deny | Trust: no standing grants in v1 |
 | Isolation | One git worktree per task on branch `rafiq/<task_id>`; never auto-deleted | Agents can't touch the main checkout |
 | Memory | Read-only Markdown files in `~/.rafiq/memory/`, edited by hand | No model-written memory in v1 |
-| Morning list | Template built from the Tasks table at 08:00 Asia/Baghdad; no LLM | Zero cost, nothing to inject into |
+| Morning list | Template built from the Tasks table at 08:00 in the PC's time zone; no LLM | Zero cost, nothing to inject into |
 | Clients | Android app is the main client; Telegram = week-one throwaway bridge, then alerts with Approve/Deny only | Round 4 |
 | Reach | Server binds 127.0.0.1:8787; phone via `tailscale serve` HTTPS; emulator via `http://10.0.2.2:8787` in debug only | Never an open port |
-| Push | UnifiedPush through ntfy (encrypted Web Push, ids only); Telegram alerts; or none. Picked per device | No Google, no central server |
+| Push | UnifiedPush (encrypted Web Push, ids only): built-in Google delivery by default, ntfy optional; Telegram alerts; or none. Picked per device. Changed 2026-12-22, was ntfy only | No second app to install; still no central server and no Firebase project |
 | Android | Kotlin, Compose, Material 3, minSdk 29, target latest stable; Arabic + English, RTL from Prompt 0; package `app.rafiq` | Ahmad's stack |
 | Android route | Hybrid: AI Studio T00–T09 against a fake server, ZIP export, dsh T10–T12 | Push service, camera and the real server need a local build |
 | Distribution | Signed APK on GitHub Releases; no Play Store in v1 | Developers first |

@@ -1,0 +1,42 @@
+name: Problem
+description: Something doesn't work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Remove keys, tokens, pairing links, server addresses and private code first.
+        For a security problem, use **Security → Report a vulnerability** instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we repeat it?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Rafiq version
+      description: Settings → About in the app
+    validations:
+      required: true
+  - type: input
+    id: devices
+    attributes:
+      label: Phone, Android version and Windows version
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options: [Claude Code, dsh, Other, None]
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `uv run rafiq doctor`
+      description: Check it for private information first.

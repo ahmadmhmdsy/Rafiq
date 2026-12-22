@@ -17,7 +17,7 @@ approve or deny agent actions from the phone. The blueprint and frozen contracts
 - Day-one features: BYOK assistant chat, task diff viewer, task file browser, scheduling and
   sub-agent runs. The file browser, sub-agent grouping and artifact events are app-side features
   beyond the frozen server contract; see [Server compatibility](#server-compatibility).
-- **Pairing with the camera** (CameraX + ZXing) and **push notifications** (UnifiedPush + ntfy)
+- **Pairing with the camera** (CameraX + ZXing) and **push notifications** (UnifiedPush, through Google or ntfy)
   for approval requests, tasks that need you / are blocked / failed, the morning brief and server
   notices — including approve/deny actions straight from the notification, on the lock screen and
   with the app closed. Push requires the server's B7 endpoints (`GET /v1/push/config`,
@@ -64,7 +64,7 @@ On Linux/macOS use `./gradlew`. The debug APK is written to
 ### Robolectric on Windows
 
 Robolectric 4.16.1 URL-encodes `user.home` when it locates the `android-all` jar. If the Windows
-profile path contains a space (for example `C:\Users\Ahmad Mahmoud`), unit tests fail with a
+profile path contains a space (for example `C:\Users\First Last`), unit tests fail with a
 native/SQLite `UnsatisfiedLinkError`. The build avoids this by pointing Robolectric at a flat
 directory of jars:
 
@@ -78,10 +78,12 @@ automatically; `ROBOLECTRIC_DEPS_DIR` overrides it (for example `D:\robolectric-
 directory is empty, run the tests once without either override so Gradle downloads the jars, then
 run the script.
 
-## Notifications (UnifiedPush + ntfy)
+## Notifications (UnifiedPush)
 
-The app is a UnifiedPush connector. Install the **ntfy** Android app as the UnifiedPush distributor
-(F-Droid/Play), then in Rafiq open **Settings → Notifications → ntfy (UnifiedPush)**. Rafiq fetches
+The app is a UnifiedPush connector. It includes the UnifiedPush FCM distributor, so on phones with Google
+services alerts work with no other app, no Firebase project and no Google account; this is the default after
+pairing. An installed distributor such as **ntfy** can be chosen in **Settings → Notifications**, and that
+choice is kept. On a phone without Google services, an installed distributor is needed. Rafiq fetches
 the server's VAPID public key, registers with the distributor, sends the endpoint and Web Push keys
 to the server (`PUT /v1/devices/me/push`) and posts a local notification whenever the server pushes
 an ids-only payload (`{"v":1,"seq":…,"kind":…,"task_id":…,"approval_id":…}`). The app wakes,
@@ -120,7 +122,21 @@ codes with ZXing and hands the `rafiq://pair?v=1&u=…&c=…&s=…` link to the 
 
 ## Release
 
-Release builds read signing material from `KEYSTORE_PATH`, `STORE_PASSWORD` and `KEY_PASSWORD`.
-If any of those environment variables is unset, Gradle skips release signing with a clear message
-(debug builds and unit tests are unaffected). Never commit keystores, passwords, or `.env` files.
-Building and publishing a signed APK is a human-only step (T12).
+The app and the server share one version (`versionName` here, `version` in `server/pyproject.toml`); a
+server test checks that they match. `versionCode` is major × 10000 + minor × 100 + patch.
+
+Signing values come from `~/.gradle/gradle.properties`, outside this repository:
+
+```properties
+rafiq.signing.keystore=C:/path/to/upload.jks
+rafiq.signing.storePassword=...
+rafiq.signing.keyPassword=...
+```
+
+The key's alias must be `upload`. The environment variables `KEYSTORE_PATH`, `STORE_PASSWORD` and
+`KEY_PASSWORD` work too and win over the file. If a value is missing, Gradle says so and builds an unsigned
+release; debug builds and tests are unaffected. Never commit a keystore or its passwords, and keep two
+backups of the key: without it, installed apps can't be updated.
+
+Build with `.\gradlew.bat assembleRelease`. Creating the key and publishing are done by a person, not an
+agent.
