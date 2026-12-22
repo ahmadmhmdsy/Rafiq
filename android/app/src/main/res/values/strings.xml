@@ -259,6 +259,7 @@
     <string name="notification_approval_approved">Approved</string>
     <string name="notification_approval_denied">Denied</string>
     <string name="notification_approval_failed">Could not send your decision. Open Rafiq to try again.</string>
+    <string name="notification_approval_needs_unlock">Not approved yet. Unlock your phone, then tap Approve again.</string>
     <string name="notification_approval_gone">This approval is no longer pending.</string>
     <string name="notification_action_approve">Approve</string>
     <string name="notification_action_deny">Deny</string>

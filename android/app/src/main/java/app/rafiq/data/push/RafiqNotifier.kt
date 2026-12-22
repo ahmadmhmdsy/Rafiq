@@ -258,18 +258,35 @@ class RafiqNotifier(
     }
 
     /** Keeps the actions so the user can retry when the decision could not reach the server. */
-    suspend fun postApprovalDecisionFailed(notificationId: Int, approvalId: String, title: String) {
-        val failed = appContext.getString(R.string.notification_approval_failed)
+    suspend fun postApprovalDecisionFailed(notificationId: Int, approvalId: String, title: String) =
+        postApprovalStillPending(
+            notificationId, approvalId, title, R.string.notification_approval_failed, "approval_decision_failed",
+        )
+
+    /** Approve was tapped but the device stayed locked, so nothing was sent; keep the buttons. */
+    suspend fun postApprovalNeedsUnlock(notificationId: Int, approvalId: String, title: String) =
+        postApprovalStillPending(
+            notificationId, approvalId, title, R.string.notification_approval_needs_unlock, "approval_needs_unlock",
+        )
+
+    private suspend fun postApprovalStillPending(
+        notificationId: Int,
+        approvalId: String,
+        title: String,
+        textRes: Int,
+        kind: String,
+    ) {
+        val text = appContext.getString(textRes)
         val confirm = confirmBeforeApprove()
         val notification = baseBuilder(CHANNEL_APPROVALS)
             .setContentTitle(title)
-            .setContentText(failed)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(failed))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openAppPendingIntent(DESTINATION_APPROVALS, notificationId, approvalId))
             .addAction(approvalAction(approvalId, title, Decision.APPROVE, notificationId, confirm))
             .addAction(approvalAction(approvalId, title, Decision.DENY, notificationId, confirm))
             .build()
-        notify(notificationId, notification, "approval_decision_failed")
+        notify(notificationId, notification, kind)
     }
 
     /** The server says the approval is already decided or expired; drop the action buttons. */

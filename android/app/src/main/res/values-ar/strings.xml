@@ -259,6 +259,7 @@
     <string name="notification_approval_approved">تمت الموافقة</string>
     <string name="notification_approval_denied">تم الرفض</string>
     <string name="notification_approval_failed">تعذّر إرسال قرارك. افتح رفيق للمحاولة مجدداً.</string>
+    <string name="notification_approval_needs_unlock">لم تتم الموافقة بعد. افتح قفل هاتفك ثم اضغط «موافقة» مجدداً.</string>
     <string name="notification_approval_gone">لم تعد هذه الموافقة معلّقة.</string>
     <string name="notification_action_approve">موافقة</string>
     <string name="notification_action_deny">رفض</string>

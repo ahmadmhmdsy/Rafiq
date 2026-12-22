@@ -774,7 +774,7 @@ class PushNotificationsTest {
     }
 
     @Test
-    fun `approval action handler opens app instead of deciding when confirm is on and device is locked`() = runBlocking {
+    fun `approve is not sent and the notification says so when the device stays locked`() = runBlocking {
         val id = RafiqNotifier.approvalNotificationId("apr_locked")
         notifier.notifyEvents(
             listOf(event(310, EventKinds.APPROVAL_REQUESTED, approvalData("apr_locked", "tsk_locked"), "tsk_locked")),
@@ -793,25 +793,46 @@ class PushNotificationsTest {
                 notifier = notifier,
                 log = log,
                 settingsRepository = FakeSettings(confirmBeforeApprove = true),
+                unlockWaitMs = 200,
             )
 
             handler.handle("apr_locked", Decision.APPROVE, "cid_locked", id, "Edit src/auth/login.py")
 
             assertFalse("Locked device must not send an approval decision", called)
-            val started = shadowOf(app).nextStartedActivity
-            assertNotNull("Expected the approval screen to open", started)
-            assertEquals(MainActivity::class.java.name, started.component?.className)
-            assertEquals("rafiq://open/approvals", started.dataString)
-            assertEquals(RafiqNotifier.DESTINATION_APPROVALS, started.getStringExtra(RafiqNotifier.EXTRA_OPEN_DESTINATION))
-            assertEquals("apr_locked", started.getStringExtra(RafiqNotifier.EXTRA_APPROVAL_ID))
+            assertNull("Android blocks activity starts from a receiver", shadowOf(app).nextStartedActivity)
             assertTrue(log.lastLines().any { it.contains("approve_needs_unlock") && it.contains("apr_locked") })
-            assertNotNull(
-                "Notification must stay actionable until the decision is sent",
-                shadowOf(notificationManager).getNotification(id),
+            val notification = shadowOf(notificationManager).getNotification(id)
+            assertEquals(
+                context.getString(R.string.notification_approval_needs_unlock),
+                notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
             )
+            assertEquals("Approve and Deny must stay available", 2, notification.actions.size)
         } finally {
             shadowOf(keyguard).setIsDeviceLocked(false)
         }
+    }
+
+    @Test
+    fun `approve is sent when the device reports unlocked shortly after the PIN is entered`() = runBlocking {
+        val id = RafiqNotifier.approvalNotificationId("apr_race")
+        var lockedReads = 3
+        var decidedAtReads: Int? = null
+        val handler = ApprovalActionHandler(
+            context = context,
+            sessionStore = sessionStore(Session("http://127.0.0.1:7432", "srv_1", "box", "dev_1", "tok_secret")),
+            decide = { _, _, _ -> decidedAtReads = lockedReads },
+            notifier = notifier,
+            log = RafiqLog(),
+            settingsRepository = FakeSettings(confirmBeforeApprove = true),
+            deviceLockedProvider = { lockedReads-- > 0 },
+        )
+
+        handler.handle("apr_race", Decision.APPROVE, "cid_race", id, "Edit src/auth/login.py")
+
+        assertEquals("Decide exactly once the device reports unlocked", -1, decidedAtReads)
+        assertEquals(-1, lockedReads)
+        val notification = shadowOf(notificationManager).getNotification(id)
+        assertEquals("Approved", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     }
 
     @Test
