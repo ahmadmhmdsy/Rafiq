@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.Approval
 import app.rafiq.core.contracts.Decision
+import app.rafiq.data.OfflineException
 import app.rafiq.data.SyncRepository
 import app.rafiq.data.repository.ApprovalsRepository
 import app.rafiq.data.repository.TasksRepository
@@ -32,6 +33,7 @@ data class ApprovalsUiState(
     val confirmBeforeApprove: Boolean = false,
     val isRefreshing: Boolean = false,
     val refreshError: String? = null,
+    val isOfflineRefresh: Boolean = false,
 ) {
     val isEmpty: Boolean
         get() = pending.isEmpty() && history.isEmpty()
@@ -40,6 +42,7 @@ data class ApprovalsUiState(
 private data class ApprovalsRefreshControls(
     val isRefreshing: Boolean = false,
     val refreshError: String? = null,
+    val isOfflineRefresh: Boolean = false,
 )
 
 private data class ApprovalsStreamsBundle(
@@ -96,6 +99,7 @@ class ApprovalsViewModel(
             confirmBeforeApprove = bundle.confirmBeforeApprove,
             isRefreshing = ctrl.isRefreshing,
             refreshError = ctrl.refreshError,
+            isOfflineRefresh = ctrl.isOfflineRefresh,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -105,13 +109,23 @@ class ApprovalsViewModel(
 
     fun currentNow(): Instant = nowProvider()
 
-    fun refresh() {
+    /** The user asked for a refresh, so being offline is reported instead of skipped quietly. */
+    fun refresh() = refresh(failWhenOffline = true)
+
+    private fun refresh(failWhenOffline: Boolean) {
         viewModelScope.launch {
-            controls.value = controls.value.copy(isRefreshing = true, refreshError = null)
+            controls.value = controls.value.copy(
+                isRefreshing = true,
+                refreshError = null,
+                isOfflineRefresh = false,
+            )
             runCatching {
-                syncRepository.refresh()
+                syncRepository.refresh(failWhenOffline)
             }.onFailure { error ->
-                controls.value = controls.value.copy(refreshError = error.message)
+                controls.value = controls.value.copy(
+                    refreshError = error.message,
+                    isOfflineRefresh = error is OfflineException,
+                )
             }
             controls.value = controls.value.copy(isRefreshing = false)
         }

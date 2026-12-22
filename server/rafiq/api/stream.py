@@ -81,18 +81,22 @@ class _Sender:
 async def stream(ws: WebSocket, since: Annotated[int, Query(ge=0)] = 0) -> None:
     app = ws.app
     db: Database = app.state.db
+    request_id = getattr(ws.state, "request_id", None)
     token = bearer_token(ws)
     device = await device_for_token(db, token)
     await ws.accept()
     if device is None:
+        log.warning("stream_rejected", request_id=request_id, reason="unauthorized")
         await ws.close(CLOSE_UNAUTHORIZED, "unauthorized")
         return
 
+    log.info("stream_opened", request_id=request_id, device_id=device.id, since=since)
     interval: float = getattr(app.state, "ping_interval_s", PING_INTERVAL_S)
     sub = app.state.bus.subscribe()  # subscribe BEFORE replay: nothing published meanwhile is lost
     sender = _Sender(ws, db, since)
     reader = asyncio.create_task(_drain(ws))  # notices the client going away
     close_code: int | None = None
+    reason = "normal"
     try:
         await sender.replay()
         loop = asyncio.get_running_loop()
@@ -105,12 +109,14 @@ async def stream(ws: WebSocket, since: Annotated[int, Query(ge=0)] = 0) -> None:
             )
             if reader in done:
                 getter.cancel()
+                reason = "client_gone"
                 break
             if getter in done:
                 ev = getter.result()
                 if ev is None:  # queue filled up: the bus dropped us
                     log.info("stream_slow_client_dropped", device_id=device.id, last_seq=sender.last)
                     close_code = CLOSE_TOO_SLOW
+                    reason = "slow_client"
                     break
                 await sender.live(ev)
             else:
@@ -118,30 +124,50 @@ async def stream(ws: WebSocket, since: Annotated[int, Query(ge=0)] = 0) -> None:
             if loop.time() >= next_ping:
                 if await device_for_token(db, token) is None:  # revoked while connected
                     close_code = CLOSE_UNAUTHORIZED
+                    reason = "revoked"
                     break
                 await ws.send_text(PING_FRAME)
                 next_ping = loop.time() + interval
-    except (WebSocketDisconnect, RuntimeError, ConnectionError) as exc:
-        log.debug("stream_client_gone", device_id=device.id, error=type(exc).__name__)
+    except asyncio.CancelledError:
+        reason = "server_shutdown"
+        if reader.done():
+            reason = "client_gone"
+        else:
+            # A client disconnect and the task cancellation can race (TestClient cancels right
+            # after queueing the disconnect frame); give the reader one turn to see it.
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.sleep(0)
+                if reader.done():
+                    reason = "client_gone"
+        raise
+    except (WebSocketDisconnect, RuntimeError, ConnectionError):
+        reason = "client_gone"
     except Exception:
-        log.exception("stream_failed", device_id=device.id)
+        reason = "failed"
+        log.exception("stream_failed", request_id=request_id, device_id=device.id)
         raise
     finally:
-        sub.close()
-        reader.cancel()
         try:
-            await reader
-        except asyncio.CancelledError:
-            # Cleanup cancels the reader; only propagate if we ourselves are being cancelled.
-            current = asyncio.current_task()
-            if current is not None and current.cancelling():
-                raise
-        except Exception:
-            log.exception("stream_reader_failed", device_id=device.id)
-        if close_code is not None and ws.client_state == WebSocketState.CONNECTED:
-            with contextlib.suppress(Exception):
-                # Best effort: the client may vanish between the state check and close().
-                await ws.close(close_code)
+            sub.close()
+            reader.cancel()
+            try:
+                await reader
+            except asyncio.CancelledError:
+                # Cleanup cancels the reader; only propagate if we ourselves are being cancelled.
+                current = asyncio.current_task()
+                if current is not None and current.cancelling():
+                    raise
+            except Exception:
+                log.exception("stream_reader_failed", device_id=device.id)
+            if close_code is not None and ws.client_state == WebSocketState.CONNECTED:
+                with contextlib.suppress(Exception):
+                    # Best effort: the client may vanish between the state check and close().
+                    await ws.close(close_code)
+        finally:
+            log.info(
+                "stream_closed", request_id=request_id, device_id=device.id, since=since,
+                last_seq=sender.last, close_code=close_code, reason=reason,
+            )
 
 
 async def _drain(ws: WebSocket) -> None:

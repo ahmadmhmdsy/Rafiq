@@ -112,12 +112,12 @@ class Recorder:
 def test_which_events_notify():
     assert wants(ev("approval.requested", {"approval": approval_dict()}))
     assert wants(ev("brief.posted", {"message": {"text": "hi"}}))
-    for state in ("blocked", "failed"):
+    for state in ("blocked", "failed", "done"):
         assert wants(ev("task.updated", {"task": {"state": state}}))
     assert wants(ev("task.updated", {"task": {"state": "needs_you", "needs_you_reason": "review"}}))
     # covered by approval.requested already
     assert not wants(ev("task.updated", {"task": {"state": "needs_you", "needs_you_reason": "approval"}}))
-    for state in ("working", "done", "cancelled"):
+    for state in ("working", "cancelled"):
         assert not wants(ev("task.updated", {"task": {"state": state}}))
     for kind in ("task.message", "chat.delta", "approval.resolved", "server.notice"):
         assert not wants(ev(kind, {}))
@@ -130,8 +130,13 @@ def test_push_payload_has_only_ids(make_client):
     ntfy(c).send = lambda sub, data, keys, claims: sent.append((sub, data, claims)) or 201
     task = new_task(c).json()
     card = pending(c, task["id"])
-    wait_for(lambda: bool(sent))
-    sub, data, claims = sent[0]
+
+    def approval_pushes() -> list[tuple[dict, str, dict]]:
+        # A scheduled brief catch-up can also post while the turn reaches its approval card.
+        return [p for p in sent if json.loads(p[1])["kind"] == "approval.requested"]
+
+    wait_for(lambda: bool(approval_pushes()))
+    sub, data, claims = approval_pushes()[0]
     body = json.loads(data)
     assert set(body) <= ALLOWED_PAYLOAD_KEYS
     assert body["kind"] == "approval.requested" and body["approval_id"] == card["id"]
@@ -231,6 +236,52 @@ def test_network_errors_are_retried(make_client):
     n.send = boom
     c.portal.call(n.notify, ev("brief.posted", {"message": {"text": "x"}}, task_id=None))
     assert len(tries) == 3
+
+
+def test_successful_push_logs_notify_sent_without_secrets(make_client):
+    c = make_client()
+    endpoint = "https://ntfy.sh/SENT-SECRET-TOPIC-PATH"
+    _priv, p256dh, _auth_raw, auth = client_keys()
+    r = c.put(
+        "/v1/devices/me/push",
+        headers=c.hdr,
+        json={"mode": "ntfy", "endpoint": endpoint, "p256dh": p256dh, "auth": auth},
+    )
+    assert r.status_code == 204, r.text
+    device_id = c.get("/v1/me", headers=c.hdr).json()["id"]
+    n = ntfy(c)
+    n.send = lambda *args: 201
+    with capture_logs() as logs:
+        c.portal.call(
+            n.notify,
+            ev("brief.posted", {"message": {"text": "SECRET-ALERT-BODY"}}, seq=42, task_id=None),
+        )
+    entries = [e for e in logs if e["event"] == "notify_sent"]
+    assert len(entries) == 1
+    entry = entries[0]
+    assert entry["device_id"] == device_id
+    assert entry["kind"] == "brief.posted" and entry["seq"] == 42
+    assert entry["status"] == 201 and entry["host"] == "ntfy.sh"
+    assert entry["attempt"] == 1
+    text = repr(logs)
+    for secret in (endpoint, "/SENT-SECRET-TOPIC-PATH", p256dh, auth, "SECRET-ALERT-BODY"):
+        assert secret not in text
+
+
+def test_push_retry_success_logs_one_notify_sent_with_attempt_number(make_client):
+    c = make_client()
+    register(c)
+    n = ntfy(c)
+    n.backoff = (0.0,)
+    codes = [500, 201]
+    n.send = lambda sub, data, keys, claims: codes.pop(0)
+    with capture_logs() as logs:
+        c.portal.call(n.notify, ev("brief.posted", {"message": {"text": "x"}}, seq=9, task_id=None))
+    assert codes == []
+    sent = [e for e in logs if e["event"] == "notify_sent"]
+    assert len(sent) == 1
+    assert sent[0]["attempt"] == 2 and sent[0]["status"] == 201 and sent[0]["seq"] == 9
+    assert not [e for e in logs if e["event"] == "notify_failed"]
 
 
 def test_no_ntfy_devices_means_no_send(make_client):
@@ -452,6 +503,22 @@ def test_telegram_button_decides_and_edits_the_message():
     assert edit["message_id"] == 101 and "Approved on Telegram" in edit["text"]
     assert edit["reply_markup"] == {"inline_keyboard": []}
     assert bot.made("answerCallbackQuery")
+
+
+def test_telegram_decision_writes_one_audit_line_and_failures_write_none():
+    async def run(approvals, data):
+        n, _ = telegram(approvals)
+        with capture_logs() as logs:
+            await n.handle_update(press(data))
+        await n._client.aclose()
+        return [e for e in logs if e["event"] == "approval_decided"]
+
+    for data, decision in (("a:apr_1", "approve"), ("d:apr_1", "deny")):
+        (entry,) = asyncio.run(run(FakeApprovals(), data))
+        assert entry["approval_id"] == "apr_1" and entry["decision"] == decision
+        assert entry["decided_by"] == "telegram"
+    late = FakeApprovals(fail=ApiError(410, "gone", "This approval expired."))
+    assert asyncio.run(run(late, "a:apr_1")) == []
 
 
 def test_telegram_ignores_other_users_and_text():

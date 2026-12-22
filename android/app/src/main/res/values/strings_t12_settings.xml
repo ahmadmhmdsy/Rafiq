@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_costs_refresh">Refresh costs</string>
+    <string name="settings_forget_forgetting">Forgetting…</string>
+    <string name="settings_forget_retry">Retry</string>
+    <string name="settings_forget_local_only">Forget on this phone anyway</string>
+    <string name="settings_forget_remote_error">Could not reach the server, so this phone may still be paired and its token may stay valid. Check your connection and try again.</string>
+    <string name="settings_forget_local_only_warning">If you forget on this phone anyway, Rafiq clears local data here, but this phone may still appear on the server and its token may remain valid until revoked.</string>
+</resources>

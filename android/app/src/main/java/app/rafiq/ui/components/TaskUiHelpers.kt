@@ -17,6 +17,27 @@ import app.rafiq.core.contracts.ApprovalKind
 import app.rafiq.core.contracts.ApprovalState
 import app.rafiq.core.contracts.Task
 import app.rafiq.core.contracts.TaskState
+import app.rafiq.ui.theme.AppThemeTokens
+import app.rafiq.ui.theme.TaskStateStyle
+import app.rafiq.ui.theme.taskStateStyle
+
+/**
+ * The server queues a turn without a new contract state: a queued task is
+ * state=working with summary exactly "Queued" (agents/service.py). Keep this
+ * presentation-only derivation in one place; do not add a TaskState value.
+ */
+const val QUEUED_TASK_SUMMARY = "Queued"
+
+fun Task.isQueued(): Boolean = state == TaskState.WORKING && summary == QUEUED_TASK_SUMMARY
+
+fun Task.isActivelyRunning(): Boolean = state == TaskState.WORKING && !isQueued()
+
+@StringRes
+fun Task.displayLabelRes(): Int =
+    if (isQueued()) R.string.task_state_queued else state.labelRes()
+
+fun Task.displayStateStyle(tokens: AppThemeTokens): TaskStateStyle =
+    if (isQueued()) TaskStateStyle(color = tokens.mutedText) else tokens.taskStateStyle(state)
 
 enum class NeedsYouKind {
     APPROVAL_WAITING,

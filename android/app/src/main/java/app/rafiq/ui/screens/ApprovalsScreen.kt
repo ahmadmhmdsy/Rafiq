@@ -217,7 +217,11 @@ fun ApprovalsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = uiState.refreshError ?: stringResource(R.string.tasks_refresh_error),
+                                        text = if (uiState.isOfflineRefresh) {
+                                            stringResource(R.string.refresh_offline)
+                                        } else {
+                                            uiState.refreshError ?: stringResource(R.string.tasks_refresh_error)
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = tokens.danger,
                                         modifier = Modifier.weight(1f),

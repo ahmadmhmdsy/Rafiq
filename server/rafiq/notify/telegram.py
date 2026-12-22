@@ -200,6 +200,9 @@ class TelegramNotifier:
                 DecisionRequest(decision=decision, client_decision_id=f"tg-{cq['id']}"),
                 decided_by="telegram",
             )
+            log.info(
+                "approval_decided", approval_id=approval_id, decision=decision, decided_by="telegram"
+            )
             line, answer = _result_line(approval.model_dump(mode="json")), "Done"
         except ApiError as exc:
             line, answer = exc.message, exc.message

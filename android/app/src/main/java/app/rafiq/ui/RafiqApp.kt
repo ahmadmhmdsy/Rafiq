@@ -77,7 +77,9 @@ import app.rafiq.ui.screens.TaskFileViewerScreen
 import app.rafiq.ui.screens.TaskFileViewerViewModel
 import app.rafiq.ui.screens.TasksScreen
 import app.rafiq.ui.screens.TasksViewModel
+import app.rafiq.ui.components.NotificationPermissionEffect
 import app.rafiq.ui.components.rafiqAtmosphereWash
+import app.rafiq.ui.components.rememberNotificationPermissionController
 import app.rafiq.ui.theme.LocalReducedMotion
 import app.rafiq.ui.theme.RafiqMotionTokens
 import app.rafiq.ui.theme.RafiqTheme
@@ -101,6 +103,8 @@ fun RafiqApp(
             agentApi = container.agentApi,
             pushController = container.pushController,
             aiProviderStore = container.aiProviderStore,
+            cancelNotifications = { container.rafiqNotifier.cancelAll() },
+            log = container.rafiqLog,
         ),
     )
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
@@ -111,6 +115,7 @@ fun RafiqApp(
     val sessionInitialized by container.sessionMonitor.initialized.collectAsStateWithLifecycle()
     val isUnauthorized by container.sessionMonitor.isUnauthorized.collectAsStateWithLifecycle()
     val serverNotices by container.syncRepository.serverNotices.collectAsStateWithLifecycle()
+    val isOnline by container.networkMonitor.isOnline.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val firstServerNotice = serverNotices.firstOrNull()
     var isPaired by remember { mutableStateOf<Boolean?>(null) }
@@ -128,21 +133,28 @@ fun RafiqApp(
         }
     }
 
+    // Effective connectivity drives the back-online toast: losing the radio makes the
+    // stream state DISCONNECTED too, so a later CONNECTED transition means we truly returned.
+    val effectiveConnState = when {
+        connState == ConnState.UNAUTHORIZED -> ConnState.UNAUTHORIZED
+        !isOnline -> ConnState.DISCONNECTED
+        else -> connState
+    }
     var previousConnState by remember { mutableStateOf<ConnState?>(null) }
     var showBackOnlineToast by remember { mutableStateOf(false) }
 
-    LaunchedEffect(connState) {
+    LaunchedEffect(effectiveConnState) {
         if (connState == ConnState.UNAUTHORIZED) {
             container.sessionMonitor.reportUnauthorized()
         }
         val prev = previousConnState
         if (prev != null &&
             (prev == ConnState.DISCONNECTED || prev == ConnState.CONNECTING) &&
-            connState == ConnState.CONNECTED
+            effectiveConnState == ConnState.CONNECTED
         ) {
             showBackOnlineToast = true
         }
-        previousConnState = connState
+        previousConnState = effectiveConnState
     }
 
     LaunchedEffect(showBackOnlineToast) {
@@ -190,6 +202,12 @@ fun RafiqApp(
         }
 
         val navController = rememberNavController()
+        val notificationPermissionController = rememberNotificationPermissionController(container.rafiqLog)
+        NotificationPermissionEffect(
+            enabled = paired == true,
+            controller = notificationPermissionController,
+            log = container.rafiqLog,
+        )
         LaunchedEffect(openDestination) {
             val destination = openDestination ?: return@LaunchedEffect
             val route: RafiqRoute? = when (destination) {
@@ -268,7 +286,7 @@ fun RafiqApp(
                                     }
                                 },
                                 actions = {
-                                    ConnectionStatusPill(connState = connState)
+                                    ConnectionStatusPill(connState = connState, isOnline = isOnline)
                                 },
                                 colors = TopAppBarDefaults.topAppBarColors(
                                     containerColor = tokens.background,
@@ -301,6 +319,9 @@ fun RafiqApp(
                                     }
                                 },
                             )
+                        }
+                        if (shouldShowOfflineBanner(paired, isOnline, isUnauthorized, isOnPairing)) {
+                            OfflineBanner()
                         }
 
                         Box(modifier = Modifier.weight(1f)) {
@@ -580,6 +601,7 @@ fun RafiqApp(
                                         onOpenFakeScenarios = { navController.navigate(RafiqRoute.FakeScenarios) },
                                         onOpenDiagnostics = { navController.navigate(RafiqRoute.Diagnostics) },
                                         onOpenAiProvider = { navController.navigate(RafiqRoute.AiProviderSettings) },
+                                        log = container.rafiqLog,
                                     )
                                 }
                                 composable<RafiqRoute.AiProviderSettings> {
@@ -649,3 +671,14 @@ fun RafiqApp(
         }
     }
 }
+
+/**
+ * The offline strip belongs to the paired shell only: never on the pairing flow, and never
+ * while the revoked banner (which already explains the state) is showing.
+ */
+internal fun shouldShowOfflineBanner(
+    isPaired: Boolean,
+    isOnline: Boolean,
+    isUnauthorized: Boolean,
+    isOnPairing: Boolean,
+): Boolean = isPaired && !isOnline && !isUnauthorized && !isOnPairing

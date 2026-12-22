@@ -21,15 +21,15 @@ import app.rafiq.core.contracts.TaskState
 
 /**
  * Delegates each [AgentApi] call to [fake] when fake mode is active (debug builds only)
- * or to [real] otherwise.
+ * or to [real] otherwise. The fake provider is only invoked when fake mode is active.
  */
 class RoutingAgentApi(
     private val useFakeServer: suspend () -> Boolean,
-    private val fake: AgentApi,
+    private val fake: () -> AgentApi,
     private val real: AgentApi,
 ) : AgentApi {
 
-    private suspend fun active(): AgentApi = if (useFakeServer()) fake else real
+    private suspend fun active(): AgentApi = if (useFakeServer()) fake() else real
 
     override suspend fun health(baseUrl: String): String = active().health(baseUrl)
 

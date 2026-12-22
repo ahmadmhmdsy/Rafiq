@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -47,6 +48,7 @@ class OkHttpEventStream(
         val maxJitter = (baseMs / 5L).coerceAtLeast(1L)
         Random.nextLong(0L, maxJitter + 1L)
     },
+    private val networkAvailable: StateFlow<Boolean> = MutableStateFlow(true),
     okHttpClient: OkHttpClient? = null,
 ) : EventStream {
 
@@ -74,6 +76,15 @@ class OkHttpEventStream(
         streamJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var backoffIndex = 0
             while (isActive) {
+                if (!networkAvailable.value) {
+                    _state.value = ConnState.DISCONNECTED
+                    log.info(TAG, "stream_network_lost; waiting before connecting")
+                    networkAvailable.first { it }
+                    backoffIndex = 0
+                    log.info(TAG, "stream_network_available; connecting immediately")
+                    continue
+                }
+
                 val session = sessionStore.load()
                 if (session == null) {
                     _state.value = ConnState.DISCONNECTED
@@ -130,7 +141,16 @@ class OkHttpEventStream(
                 )
                 activeWebSocket = socket
 
+                val networkWatcher = launch {
+                    networkAvailable.first { !it }
+                    log.info(TAG, "stream_network_lost since=$resumeSeq; tearing down WebSocket")
+                    _state.value = ConnState.DISCONNECTED
+                    socket.cancel()
+                    signals.trySend(StreamSignal.NetworkLost)
+                }
+
                 var stopPerm = false
+                var lostDuringSession = false
                 try {
                     for (signal in signals) {
                         when (signal) {
@@ -142,6 +162,11 @@ class OkHttpEventStream(
 
                             is StreamSignal.EventFrame -> {
                                 _events.emit(signal.event)
+                            }
+
+                            StreamSignal.NetworkLost -> {
+                                lostDuringSession = true
+                                break
                             }
 
                             is StreamSignal.Closed -> {
@@ -171,6 +196,7 @@ class OkHttpEventStream(
                         }
                     }
                 } finally {
+                    networkWatcher.cancel()
                     if (activeWebSocket === socket) {
                         activeWebSocket = null
                     }
@@ -183,6 +209,19 @@ class OkHttpEventStream(
                 }
 
                 _state.value = ConnState.DISCONNECTED
+                if (!networkAvailable.value) {
+                    log.info(TAG, "waiting for network before reconnecting")
+                    networkAvailable.first { it }
+                    backoffIndex = 0
+                    log.info(TAG, "stream_network_available; reconnecting immediately")
+                    continue
+                }
+                if (lostDuringSession) {
+                    backoffIndex = 0
+                    log.info(TAG, "stream_network_available; reconnecting immediately")
+                    continue
+                }
+
                 val baseBackoff = backoffDelaysMs[minOf(backoffIndex, backoffDelaysMs.lastIndex)]
                 backoffIndex = (backoffIndex + 1).coerceAtMost(backoffDelaysMs.lastIndex)
                 val jitter = jitterMsProvider(baseBackoff).coerceAtLeast(0L)
@@ -252,6 +291,7 @@ class OkHttpEventStream(
 
     private sealed interface StreamSignal {
         data object Opened : StreamSignal
+        data object NetworkLost : StreamSignal
         data class EventFrame(val event: Event) : StreamSignal
         data class Closed(val code: Int, val reason: String) : StreamSignal
         data class Failed(val error: Throwable, val httpCode: Int?) : StreamSignal

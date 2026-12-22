@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_task_done">Task done</string>
+    <string name="notification_permission_card_title_off">Notifications are off</string>
+    <string name="notification_permission_card_body_off">Rafiq cannot show task or approval alerts while notifications are off.</string>
+    <string name="notification_permission_card_title_on">Notifications are on</string>
+    <string name="notification_permission_card_body_on">Rafiq can show task and approval alerts.</string>
+    <string name="notification_permission_allow">Allow notifications</string>
+    <string name="notification_permission_open_settings">Open notification settings</string>
+</resources>

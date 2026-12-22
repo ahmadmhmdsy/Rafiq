@@ -39,8 +39,9 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Turns synced server events into local Android notifications:
  *  - approval.requested -> high-priority notification with Approve / Deny actions
- *  - task.updated (needs_you / blocked / failed) -> task alert, unless an approval for that task
- *    is already being shown in the same batch
+ *  - task.updated (needs_you / blocked / failed / done) -> task alert, unless an approval for that
+ *    task is already being shown in the same batch; the server.notice mirroring a just-posted
+ *    blocked task alert is suppressed (the event and in-app notice remain)
  *  - brief.posted -> morning brief notification
  *
  * The same event batch can arrive twice (push wake-up and the WebSocket catch-up while the
@@ -55,10 +56,19 @@ class RafiqNotifier(
     private val approvalDao: ApprovalDao? = null,
     private val database: RafiqDatabase? = null,
     private val approvalStateLookup: (suspend (String) -> ApprovalState?)? = null,
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val postNotification: ((Int, Notification) -> Unit)? = null,
 ) {
     private val appContext: Context = context.applicationContext
     private val manager = NotificationManagerCompat.from(appContext)
     private val locallyResolvedApprovalIds = ConcurrentHashMap.newKeySet<String>()
+    private val recentBlockedTasks = ConcurrentHashMap<String, RecentBlockedTask>()
+
+    private data class RecentBlockedTask(
+        val title: String,
+        val reason: String?,
+        val postedAtMs: Long,
+    )
 
     constructor(context: Context, log: RafiqLog, approvalDao: ApprovalDao) :
         this(context, log, null, null, approvalDao, null, null)
@@ -69,32 +79,38 @@ class RafiqNotifier(
     constructor(context: Context, log: RafiqLog, approvalLookup: suspend (String) -> ApprovalState?) :
         this(context, log, null, approvalLookup, null, null, null)
 
-    fun ensureChannels() {
+    fun ensureChannels(context: Context = appContext) {
         val approvals = NotificationChannel(
             CHANNEL_APPROVALS,
-            appContext.getString(R.string.notification_channel_approvals),
+            context.getString(R.string.notification_channel_approvals),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = appContext.getString(R.string.notification_channel_approvals_desc)
+            description = context.getString(R.string.notification_channel_approvals_desc)
             enableVibration(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val tasks = NotificationChannel(
             CHANNEL_TASKS,
-            appContext.getString(R.string.notification_channel_tasks),
+            context.getString(R.string.notification_channel_tasks),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = appContext.getString(R.string.notification_channel_tasks_desc)
+            description = context.getString(R.string.notification_channel_tasks_desc)
         }
         val brief = NotificationChannel(
             CHANNEL_BRIEF,
-            appContext.getString(R.string.notification_channel_brief),
+            context.getString(R.string.notification_channel_brief),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = appContext.getString(R.string.notification_channel_brief_desc)
+            description = context.getString(R.string.notification_channel_brief_desc)
         }
-        appContext.getSystemService(NotificationManager::class.java)
-            ?.createNotificationChannels(listOf(approvals, tasks, brief))
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (manager == null) {
+            log.warn(TAG, "notification_channels_unavailable")
+            return
+        }
+        manager.createNotificationChannels(listOf(approvals, tasks, brief))
+        val locale = context.resources.configuration.locales[0]?.toLanguageTag() ?: "und"
+        log.info(TAG, "notification_channels_ensured locale=" + locale)
     }
 
     /**
@@ -170,8 +186,9 @@ class RafiqNotifier(
                         continue
                     }
                     if (approval == null || approval.state != ApprovalState.PENDING) continue
-                    postApprovalRequest(approval, notificationId)
-                    posted.add(notificationId)
+                    if (postApprovalRequest(approval, notificationId)) {
+                        posted.add(notificationId)
+                    }
                 }
 
                 EventKinds.TASK_UPDATED -> {
@@ -185,23 +202,36 @@ class RafiqNotifier(
                         continue
                     }
                     val notificationId = eventNotificationId(event.seq)
-                    postTaskUpdate(task, notificationId)
-                    posted.add(notificationId)
+                    if (postTaskUpdate(task, notificationId)) {
+                        rememberBlockedTask(task)
+                        posted.add(notificationId)
+                    }
                 }
 
                 EventKinds.BRIEF_POSTED -> {
                     val brief = briefFrom(event) ?: continue
                     if (brief.isBlank()) continue
                     val notificationId = eventNotificationId(event.seq)
-                    postBrief(brief, notificationId)
-                    posted.add(notificationId)
+                    if (postBrief(brief, notificationId)) {
+                        posted.add(notificationId)
+                    }
                 }
 
                 EventKinds.SERVER_NOTICE -> {
                     val text = serverNoticeFrom(event) ?: continue
+                    val noticeTaskId = event.taskId ?: event.data.string("task_id")
+                    if (isDuplicateBlockedTaskNotice(noticeTaskId, text)) {
+                        log.info(
+                            TAG,
+                            "notify_skip_duplicate_task_notice task_id=" + noticeTaskId +
+                                " notice_seq=" + event.seq,
+                        )
+                        continue
+                    }
                     val notificationId = eventNotificationId(event.seq)
-                    postServerNotice(text, notificationId)
-                    posted.add(notificationId)
+                    if (postServerNotice(text, notificationId)) {
+                        posted.add(notificationId)
+                    }
                 }
             }
         }
@@ -223,7 +253,7 @@ class RafiqNotifier(
             .setStyle(NotificationCompat.BigTextStyle().bigText(result))
             .setContentIntent(openAppPendingIntent(DESTINATION_APPROVALS, notificationId))
             .build()
-        notify(notificationId, notification)
+        notify(notificationId, notification, "approval_decided")
     }
 
     /** Keeps the actions so the user can retry when the decision could not reach the server. */
@@ -238,7 +268,7 @@ class RafiqNotifier(
             .addAction(approvalAction(approvalId, title, Decision.APPROVE, notificationId, confirm))
             .addAction(approvalAction(approvalId, title, Decision.DENY, notificationId, confirm))
             .build()
-        notify(notificationId, notification)
+        notify(notificationId, notification, "approval_decision_failed")
     }
 
     /** The server says the approval is already decided or expired; drop the action buttons. */
@@ -250,14 +280,14 @@ class RafiqNotifier(
             .setStyle(NotificationCompat.BigTextStyle().bigText(gone))
             .setContentIntent(openAppPendingIntent(DESTINATION_APPROVALS, notificationId))
             .build()
-        notify(notificationId, notification)
+        notify(notificationId, notification, "approval_gone")
     }
 
     fun cancelAll() {
         manager.cancelAll()
     }
 
-    private suspend fun postApprovalRequest(approval: Approval, notificationId: Int) {
+    private suspend fun postApprovalRequest(approval: Approval, notificationId: Int): Boolean {
         val summary = approval.agent + " · " + approval.kind.name.lowercase()
         val confirm = confirmBeforeApprove()
         val notification = baseBuilder(CHANNEL_APPROVALS)
@@ -274,13 +304,14 @@ class RafiqNotifier(
                 approvalAction(approval.id, approval.title, Decision.DENY, notificationId, confirm),
             )
             .build()
-        notify(notificationId, notification)
+        return notify(notificationId, notification, "approval_requested")
     }
 
-    private fun postTaskUpdate(task: Task, notificationId: Int) {
+    private fun postTaskUpdate(task: Task, notificationId: Int): Boolean {
         val titleRes = when (task.state) {
             TaskState.NEEDS_YOU -> R.string.notification_task_needs_you
             TaskState.BLOCKED -> R.string.notification_task_blocked
+            TaskState.DONE -> R.string.notification_task_done
             else -> R.string.notification_task_failed
         }
         val contentTitle = task.title.takeIf { it.isNotBlank() } ?: task.id
@@ -294,27 +325,27 @@ class RafiqNotifier(
         if (task.agent.isNotBlank()) {
             builder.setSubText(task.agent)
         }
-        notify(notificationId, builder.build())
+        return notify(notificationId, builder.build(), "task_updated:" + task.state.name.lowercase())
     }
 
-    private fun postBrief(brief: String, notificationId: Int) {
+    private fun postBrief(brief: String, notificationId: Int): Boolean {
         val notification = baseBuilder(CHANNEL_BRIEF)
             .setContentTitle(appContext.getString(R.string.notification_brief_title))
             .setContentText(briefSummary(brief))
             .setStyle(NotificationCompat.BigTextStyle().bigText(brief))
             .setContentIntent(openAppPendingIntent(DESTINATION_CHAT, notificationId))
             .build()
-        notify(notificationId, notification)
+        return notify(notificationId, notification, "brief_posted")
     }
 
-    private fun postServerNotice(text: String, notificationId: Int) {
+    private fun postServerNotice(text: String, notificationId: Int): Boolean {
         val notification = baseBuilder(CHANNEL_TASKS)
             .setContentTitle(appContext.getString(R.string.app_name))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openAppPendingIntent(DESTINATION_TASKS, notificationId))
             .build()
-        notify(notificationId, notification)
+        return notify(notificationId, notification, "server_notice")
     }
 
     private fun approvalAction(
@@ -454,12 +485,97 @@ class RafiqNotifier(
         return resolved
     }
 
-    private fun notify(notificationId: Int, notification: Notification) {
-        try {
-            manager.notify(notificationId, notification)
-        } catch (e: SecurityException) {
-            log.warn(TAG, "Notification permission missing: " + (e.message ?: "SecurityException"))
+    private fun notify(notificationId: Int, notification: Notification, kind: String): Boolean {
+        val channelId = notification.channelId ?: "unknown"
+        when (notificationSkipReason(channelId)) {
+            "no_permission" -> {
+                log.warn(
+                    TAG,
+                    "notify_skip_no_permission notification_id=" + notificationId +
+                        " channel=" + channelId + " kind=" + kind,
+                )
+                return false
+            }
+            "notifications_disabled" -> {
+                log.warn(
+                    TAG,
+                    "notify_skip_notifications_disabled notification_id=" + notificationId +
+                        " channel=" + channelId + " kind=" + kind,
+                )
+                return false
+            }
+            "channel_disabled" -> {
+                log.warn(
+                    TAG,
+                    "notify_skip_channel_disabled notification_id=" + notificationId +
+                        " channel=" + channelId + " kind=" + kind,
+                )
+                return false
+            }
+            else -> Unit
         }
+        return try {
+            if (postNotification != null) {
+                postNotification(notificationId, notification)
+            } else {
+                manager.notify(notificationId, notification)
+            }
+            log.info(
+                TAG,
+                "notify_posted notification_id=" + notificationId +
+                    " channel=" + channelId + " kind=" + kind,
+            )
+            true
+        } catch (e: SecurityException) {
+            log.warn(
+                TAG,
+                "notify_failed_permission notification_id=" + notificationId +
+                    " channel=" + channelId + " kind=" + kind +
+                    " error=" + e::class.simpleName,
+            )
+            false
+        }
+    }
+
+    private fun notificationSkipReason(channelId: String): String? = when {
+        !NotificationPermission.isPermissionGranted(appContext) -> "no_permission"
+        !NotificationPermission.areNotificationsEnabled(appContext) -> "notifications_disabled"
+        !NotificationPermission.isChannelEnabled(appContext, channelId) -> "channel_disabled"
+        else -> null
+    }
+
+    private fun rememberBlockedTask(task: Task) {
+        if (task.state != TaskState.BLOCKED) return
+        val now = nowMs()
+        pruneRecentBlockedTasks(now)
+        val title = task.title.takeIf { it.isNotBlank() } ?: task.id
+        val reason = task.needsYouReason?.takeIf { it.isNotBlank() }
+        recentBlockedTasks[task.id] = RecentBlockedTask(title, reason, now)
+        while (recentBlockedTasks.size > MAX_RECENT_BLOCKED_TASKS) {
+            val oldest = recentBlockedTasks.entries.minByOrNull { it.value.postedAtMs } ?: break
+            recentBlockedTasks.remove(oldest.key)
+        }
+    }
+
+    private fun pruneRecentBlockedTasks(now: Long) {
+        val cutoff = now - BLOCKED_NOTICE_TTL_MS
+        recentBlockedTasks.entries.removeIf { it.value.postedAtMs < cutoff }
+    }
+
+    private fun isDuplicateBlockedTaskNotice(taskId: String?, text: String): Boolean {
+        if (taskId.isNullOrBlank()) return false
+        val recent = recentBlockedTasks[taskId] ?: return false
+        val now = nowMs()
+        if (now - recent.postedAtMs > BLOCKED_NOTICE_TTL_MS) {
+            recentBlockedTasks.remove(taskId)
+            return false
+        }
+        val expected = if (recent.reason != null) {
+            recent.title + ": " + recent.reason
+        } else {
+            recent.title
+        }
+        return text.trim() == expected.trim()
     }
 
     private fun cancel(notificationId: Int) {
@@ -558,8 +674,11 @@ class RafiqNotifier(
             TaskState.NEEDS_YOU,
             TaskState.BLOCKED,
             TaskState.FAILED,
+            TaskState.DONE,
         )
         private const val APPROVAL_REASON = "approval"
+        private const val BLOCKED_NOTICE_TTL_MS = 120_000L
+        private const val MAX_RECENT_BLOCKED_TASKS = 16
 
         fun decisionKey(decision: Decision): String =
             if (decision == Decision.APPROVE) "approve" else "deny"

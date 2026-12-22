@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_banner_message">Offline — showing saved data. Rafiq will reconnect when the network returns.</string>
+    <string name="refresh_offline">You are offline. Refresh again when the network returns.</string>
+</resources>

@@ -1,10 +1,5 @@
 package app.rafiq.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -47,6 +42,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,14 +55,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rafiq.BuildConfig
 import app.rafiq.R
 import app.rafiq.core.contracts.PushMode
+import app.rafiq.data.RafiqLog
+import app.rafiq.data.push.NotificationPermission
 import app.rafiq.domain.AppLanguage
 import app.rafiq.ui.components.rafiqTopSheen
+import app.rafiq.ui.components.rememberNotificationPermissionController
 import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqTheme
 
@@ -81,6 +82,7 @@ fun SettingsScreen(
     onOpenDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenAiProvider: () -> Unit = {},
+    log: RafiqLog = RafiqLog(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val settings = uiState.appSettings
@@ -90,22 +92,27 @@ fun SettingsScreen(
     val activeLanguage = AppLanguage.fromTag(activeLocaleTag)
     var showForgetDialog by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { _ ->
-        // A denied permission does not stop endpoint registration: notifications are simply
-        // hidden by the system and the user can allow them later in system settings.
+    val notificationPermissionController = rememberNotificationPermissionController(log)
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Refresh costs each time Settings returns to the foreground (e.g. re-entering the
+    // screen) so totals reflect new usage without restarting the app.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshCosts()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+
     val onSelectPushMode: (PushMode) -> Unit = { mode ->
         viewModel.selectPushMode(mode)
-        if (mode == PushMode.NTFY &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            runCatching { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        if (mode == PushMode.NTFY && !NotificationPermission.isPermissionGranted(context)) {
+            // Registering the endpoint does not require the permission; the prompt is still
+            // requested on selection as before, and a denial is handled by the card below.
+            notificationPermissionController.request()
         }
     }
 
@@ -209,7 +216,10 @@ fun SettingsScreen(
 
                         if (session != null) {
                             OutlinedButton(
-                                onClick = { showForgetDialog = true },
+                                onClick = {
+                                    viewModel.clearForgetError()
+                                    showForgetDialog = true
+                                },
                                 enabled = !uiState.isForgetting,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -256,6 +266,8 @@ fun SettingsScreen(
                 pushError = uiState.pushError,
                 onSelectMode = onSelectPushMode,
             )
+
+            NotificationPermissionCard(controller = notificationPermissionController)
 
             if (session != null) {
                 SectionHeader(title = stringResource(R.string.settings_section_costs))
@@ -606,11 +618,23 @@ fun SettingsScreen(
     if (showForgetDialog) {
         ForgetServerDialog(
             isForgetting = uiState.isForgetting,
+            remoteError = uiState.forgetRemoteError != null,
             onConfirm = {
-                showForgetDialog = false
-                viewModel.forgetServer(onServerForgotten)
+                viewModel.forgetServer {
+                    showForgetDialog = false
+                    onServerForgotten()
+                }
             },
-            onDismiss = { showForgetDialog = false },
+            onForgetLocally = {
+                viewModel.forgetServerLocally {
+                    showForgetDialog = false
+                    onServerForgotten()
+                }
+            },
+            onDismiss = {
+                showForgetDialog = false
+                viewModel.clearForgetError()
+            },
         )
     }
 

@@ -41,6 +41,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.IOException
 
 /** A global server notice (push endpoint gone, runner warning, ...) surfaced in the app. */
 data class ServerNotice(
@@ -51,6 +52,9 @@ data class ServerNotice(
     val ts: String,
 )
 
+/** A refresh the user asked for could not run because the phone has no network. */
+class OfflineException : IOException("The phone is offline")
+
 class SyncRepository(
     private val database: RafiqDatabase,
     private val settingsRepository: SettingsRepository,
@@ -59,6 +63,7 @@ class SyncRepository(
     private val log: RafiqLog = RafiqLog(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val onEventsApplied: (suspend (List<Event>) -> Unit)? = null,
+    private val isOnline: suspend () -> Boolean = { true },
 ) {
     private val taskDao = database.taskDao()
     private val approvalDao = database.approvalDao()
@@ -320,8 +325,12 @@ class SyncRepository(
         }
     }
 
-    suspend fun refresh() {
-        syncEventsAndStartStream(foreground = false)
+    /**
+     * Refreshes once. Offline, the fetch is skipped quietly; pass [failWhenOffline] when the user
+     * asked for the refresh, so they learn that nothing was fetched ([OfflineException]).
+     */
+    suspend fun refresh(failWhenOffline: Boolean = false) {
+        syncEventsAndStartStream(foreground = false, failWhenOffline = failWhenOffline)
     }
 
     suspend fun refreshOrStartStream() {
@@ -334,7 +343,7 @@ class SyncRepository(
      * so one transient I/O failure cannot silently stop live updates. [refresh] still rethrows the
      * failure so pull-to-refresh can show it.
      */
-    private suspend fun syncEventsAndStartStream(foreground: Boolean) {
+    private suspend fun syncEventsAndStartStream(foreground: Boolean, failWhenOffline: Boolean = false) {
         withContext(ioDispatcher) {
             refreshMutex.withLock {
                 streamJob?.cancel()
@@ -343,38 +352,43 @@ class SyncRepository(
                 val startLabel = if (foreground) "Starting foreground sync" else "Starting sync refresh"
                 log.info(TAG, startLabel + " from lastSeq=" + since)
                 var failure: Throwable? = null
-                try {
-                    while (true) {
-                        val batch = agentApi.eventsSince(since)
-                        if (batch.isEmpty()) break
-                        apply(batch)
-                        val updatedSeq = settingsRepository.getLastSeq()
-                        if (updatedSeq <= since || batch.size < DEFAULT_EVENTS_PAGE_SIZE) break
-                        since = updatedSeq
-                    }
-                } catch (c: CancellationException) {
-                    throw c
-                } catch (e: ApiException) {
-                    failure = e
-                    if (e.httpStatus == 401 || e.code == "unauthorized") {
-                        log.warn(
-                            TAG,
-                            if (foreground) "Foreground sync unauthorized (401)" else "Sync refresh unauthorized (401)",
-                        )
-                    } else {
+                if (!isOnline()) {
+                    log.info(TAG, "sync_skip_events_offline lastSeq=" + since)
+                    if (failWhenOffline) failure = OfflineException()
+                } else {
+                    try {
+                        while (true) {
+                            val batch = agentApi.eventsSince(since)
+                            if (batch.isEmpty()) break
+                            apply(batch)
+                            val updatedSeq = settingsRepository.getLastSeq()
+                            if (updatedSeq <= since || batch.size < DEFAULT_EVENTS_PAGE_SIZE) break
+                            since = updatedSeq
+                        }
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (e: ApiException) {
+                        failure = e
+                        if (e.httpStatus == 401 || e.code == "unauthorized") {
+                            log.warn(
+                                TAG,
+                                if (foreground) "Foreground sync unauthorized (401)" else "Sync refresh unauthorized (401)",
+                            )
+                        } else {
+                            log.warn(
+                                TAG,
+                                (if (foreground) "Foreground" else "Sync refresh") +
+                                    " eventsSince failed (" + e.code + "); starting stream",
+                            )
+                        }
+                    } catch (t: Throwable) {
+                        failure = t
                         log.warn(
                             TAG,
                             (if (foreground) "Foreground" else "Sync refresh") +
-                                " eventsSince failed (" + e.code + "); starting stream",
+                                " eventsSince unreachable (" + t::class.simpleName + "); starting stream",
                         )
                     }
-                } catch (t: Throwable) {
-                    failure = t
-                    log.warn(
-                        TAG,
-                        (if (foreground) "Foreground" else "Sync refresh") +
-                            " eventsSince unreachable (" + t::class.simpleName + "); starting stream",
-                    )
                 }
 
                 val resumeFrom = settingsRepository.getLastSeq()

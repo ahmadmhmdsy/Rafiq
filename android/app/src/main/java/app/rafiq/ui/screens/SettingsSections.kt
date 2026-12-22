@@ -535,7 +535,7 @@ fun CostsCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -566,6 +566,28 @@ fun CostsCard(
                     ),
                     modifier = Modifier.testTag("settings_costs_total"),
                 )
+                IconButton(
+                    onClick = onRefresh,
+                    enabled = !isLoading,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = RafiqDimens.MinTouchTarget, minHeight = RafiqDimens.MinTouchTarget)
+                        .testTag("settings_costs_refresh_button"),
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            color = tokens.primary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = stringResource(R.string.settings_costs_refresh),
+                            tint = tokens.primary,
+                            modifier = Modifier.size(RafiqDimens.IconStandard),
+                        )
+                    }
+                }
             }
 
             if (isLoading && costs.isEmpty()) {

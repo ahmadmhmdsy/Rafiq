@@ -95,9 +95,11 @@ class NtfyNotifier:
             return
         data = push_payload(event).model_dump_json()
         for device_id, device_name, reg in targets:
-            await self._send(device_id, device_name, reg, data)
+            await self._send(device_id, device_name, reg, data, kind=event.kind, seq=event.seq)
 
-    async def _send(self, device_id: str, device_name: str, reg: Any, data: str) -> None:
+    async def _send(
+        self, device_id: str, device_name: str, reg: Any, data: str, *, kind: str, seq: int
+    ) -> None:
         subscription = {"endpoint": reg.endpoint, "keys": {"p256dh": reg.p256dh, "auth": reg.auth}}
         host = _host(reg.endpoint)
         status = 0
@@ -110,6 +112,15 @@ class NtfyNotifier:
             else:
                 last_error = None
             if 200 <= status < 300:
+                log.info(
+                    "notify_sent",
+                    device_id=device_id,
+                    kind=kind,
+                    seq=seq,
+                    status=status,
+                    host=host,
+                    attempt=attempt + 1,
+                )
                 return
             if status in (404, 410):
                 log.warning(

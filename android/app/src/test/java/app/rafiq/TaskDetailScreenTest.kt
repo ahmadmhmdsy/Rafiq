@@ -2,10 +2,12 @@ package app.rafiq
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -59,6 +61,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -800,6 +803,166 @@ class TaskDetailScreenTest {
                 .isNotEmpty()
         }
         composeTestRule.onNodeWithText("Missing staging deploy lock").assertIsDisplayed()
+    }
+
+
+    @Test
+    fun `queued task detail shows queued header without pulse and keeps cancel`() = runTest {
+        val now = Instant.parse("2026-12-17T10:00:00Z")
+        backend.clearAll()
+        backend.upsertTaskAndEmit(
+            Task(
+                id = "queued_1",
+                title = "Queued migration",
+                state = TaskState.WORKING,
+                summary = "Queued",
+                agent = "claude-code",
+                repo = "~/projects/rafiq",
+                createdAt = now.minusSeconds(120).toString(),
+                updatedAt = now.minusSeconds(30).toString(),
+            ),
+            EventKinds.TASK_CREATED,
+        )
+        syncRepository.refresh()
+        val vm = TaskDetailViewModel(
+            taskId = "queued_1",
+            tasksRepository = TasksRepository(database.taskDao()),
+            taskEventsRepository = TaskEventsRepository(database.eventDao(), Dispatchers.Unconfined),
+            approvalsRepository = ApprovalsRepository(database.approvalDao()),
+            agentApi = api,
+            syncRepository = syncRepository,
+            computeDispatcher = Dispatchers.Unconfined,
+            nowProvider = { now },
+        )
+        composeTestRule.setContent {
+            RafiqTheme {
+                TaskDetailScreen(
+                    viewModel = vm,
+                    onBack = {},
+                    onOpenDiff = {},
+                    onOpenApprovals = {},
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("task_detail_cancel_button"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("task_detail_header").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Queued").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("task_state_queued_icon_queued_1", useUnmergedTree = true)
+            .assertExists()
+        composeTestRule.onNodeWithTag("task_state_pulse_queued_1", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithTag("task_detail_cancel_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun `queued sub-agent card has no elapsed timer while a running child keeps its timer`() = runTest {
+        val now = Instant.parse("2026-12-17T10:00:00Z")
+        backend.clearAll()
+        backend.upsertTaskAndEmit(
+            Task(
+                id = "parent_1",
+                title = "Parent orchestration",
+                state = TaskState.WORKING,
+                summary = "Coordinating sub-agents",
+                agent = "claude-code",
+                repo = "~/projects/rafiq",
+                createdAt = now.minusSeconds(900).toString(),
+                updatedAt = now.minusSeconds(10).toString(),
+            ),
+            EventKinds.TASK_CREATED,
+        )
+        backend.upsertTaskAndEmit(
+            Task(
+                id = "child_run",
+                title = "Running child",
+                state = TaskState.WORKING,
+                summary = "Executing checks",
+                agent = "claude-code",
+                parentTaskId = "parent_1",
+                agentRole = "tester",
+                createdAt = now.minusSeconds(90).toString(),
+                updatedAt = now.minusSeconds(5).toString(),
+            ),
+            EventKinds.TASK_CREATED,
+        )
+        backend.upsertTaskAndEmit(
+            Task(
+                id = "child_q",
+                title = "Queued child",
+                state = TaskState.WORKING,
+                summary = "Queued",
+                agent = "claude-code",
+                parentTaskId = "parent_1",
+                agentRole = "reviewer",
+                createdAt = now.minusSeconds(600).toString(),
+                updatedAt = now.minusSeconds(300).toString(),
+            ),
+            EventKinds.TASK_CREATED,
+        )
+        syncRepository.refresh()
+        val vm = TaskDetailViewModel(
+            taskId = "parent_1",
+            tasksRepository = TasksRepository(database.taskDao()),
+            taskEventsRepository = TaskEventsRepository(database.eventDao(), Dispatchers.Unconfined),
+            approvalsRepository = ApprovalsRepository(database.approvalDao()),
+            agentApi = api,
+            syncRepository = syncRepository,
+            computeDispatcher = Dispatchers.Unconfined,
+            nowProvider = { now },
+        )
+        composeTestRule.setContent {
+            RafiqTheme {
+                TaskDetailScreen(
+                    viewModel = vm,
+                    onBack = {},
+                    onOpenDiff = {},
+                    onOpenApprovals = {},
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("task_detail_tab_sub_agents"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("task_detail_tab_sub_agents").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeTestRule
+                .onAllNodes(hasTestTag("sub_agent_card_child_q"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithTag("task_detail_sub_agents_list")
+            .performScrollToNode(hasTestTag("sub_agent_card_child_run"))
+        composeTestRule.onNodeWithTag("task_state_pulse_child_run", useUnmergedTree = true)
+            .assertExists()
+        composeTestRule.onNodeWithTag("sub_agent_elapsed_child_run", useUnmergedTree = true)
+            .assertTextEquals("1:30")
+        composeTestRule.onNodeWithTag("task_detail_sub_agents_list")
+            .performScrollToNode(hasTestTag("sub_agent_card_child_q"))
+        composeTestRule.onNodeWithTag("task_state_queued_icon_child_q", useUnmergedTree = true)
+            .assertExists()
+        composeTestRule.onNodeWithTag("task_state_pulse_child_q", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithTag("sub_agent_elapsed_child_q", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithTag("sub_agent_time_child_q", useUnmergedTree = true)
+            .assertTextEquals("5m ago")
+        assertTrue(
+            composeTestRule.onAllNodesWithText("Queued", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty(),
+        )
     }
 
     private class InMemorySettings : SettingsRepository {

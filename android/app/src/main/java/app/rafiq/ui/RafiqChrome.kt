@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonDefaults
@@ -124,29 +125,40 @@ private data class ConnectionPillStyle(
 internal fun ConnectionStatusPill(
     connState: ConnState,
     modifier: Modifier = Modifier,
+    isOnline: Boolean = true,
 ) {
     val tokens = RafiqTheme.tokens
     val reduced = LocalReducedMotion.current
+    val showOffline = connState != ConnState.CONNECTED || !isOnline
     AnimatedVisibility(
-        visible = connState != ConnState.CONNECTED,
+        visible = showOffline,
         enter = fadeIn(tween(if (reduced) 0 else RafiqMotionTokens.STANDARD_FADE_MS)),
         exit = fadeOut(tween(if (reduced) 0 else RafiqMotionTokens.EXIT_FADE_MS)),
         modifier = modifier,
     ) {
-        val style = when (connState) {
-            ConnState.CONNECTING -> ConnectionPillStyle(
-                labelRes = R.string.conn_status_connecting,
-                dotColor = tokens.warning,
-                containerColor = tokens.warningContainer,
-                contentColor = tokens.onWarningContainer,
-                pulse = true,
-            )
-            ConnState.UNAUTHORIZED -> ConnectionPillStyle(
+        // A revoked device stays visible as revoked even while the radio is off; otherwise
+        // losing the network wins over connecting/server state.
+        val style = when {
+            connState == ConnState.UNAUTHORIZED -> ConnectionPillStyle(
                 labelRes = R.string.conn_status_unauthorized,
                 dotColor = tokens.danger,
                 containerColor = tokens.dangerContainer,
                 contentColor = tokens.danger,
                 pulse = false,
+            )
+            !isOnline -> ConnectionPillStyle(
+                labelRes = R.string.conn_status_offline,
+                dotColor = tokens.mutedText,
+                containerColor = tokens.surfaceElevated,
+                contentColor = tokens.mutedText,
+                pulse = false,
+            )
+            connState == ConnState.CONNECTING -> ConnectionPillStyle(
+                labelRes = R.string.conn_status_connecting,
+                dotColor = tokens.warning,
+                containerColor = tokens.warningContainer,
+                contentColor = tokens.onWarningContainer,
+                pulse = true,
             )
             else -> ConnectionPillStyle(
                 labelRes = R.string.conn_status_offline,
@@ -181,6 +193,43 @@ internal fun ConnectionStatusPill(
                     maxLines = 1,
                 )
             }
+        }
+    }
+}
+
+/** Persistent strip under the top bar while the phone has no usable network. */
+@Composable
+fun OfflineBanner(
+    modifier: Modifier = Modifier,
+) {
+    val tokens = RafiqTheme.tokens
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag("offline_banner"),
+        shape = MaterialTheme.shapes.medium,
+        color = tokens.warning.copy(alpha = 0.14f),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.WifiOff,
+                contentDescription = null,
+                tint = tokens.warning,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = stringResource(R.string.offline_banner_message),
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.text,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

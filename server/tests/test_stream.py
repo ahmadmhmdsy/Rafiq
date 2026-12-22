@@ -1,8 +1,12 @@
 import json
+import re
+import time
 
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
+from structlog.contextvars import merge_contextvars
+from structlog.testing import capture_logs
 
 from rafiq.api import stream as stream_mod
 from rafiq.app import create_app
@@ -57,6 +61,16 @@ def recv_close_code(ws):
         while True:
             ws.receive_json()
     return exc.value.code
+
+
+def wait_log_count(logs, event, count, timeout=5.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        found = [e for e in logs if e["event"] == event]
+        if len(found) >= count:
+            return found
+        time.sleep(0.01)
+    raise AssertionError(f"wanted {count} {event} lines, got {[e for e in logs if e['event'] == event]}")
 
 
 # ---------------------------------------------------------------- GET /v1/events
@@ -142,6 +156,61 @@ def test_bad_token_closes_4401(client):
             assert recv_close_code(ws) == 4401
 
 
+def test_stream_connect_reconnect_disconnect_logs_open_and_close(client):
+    append(client, 5)
+    with capture_logs([merge_contextvars]) as logs:
+        with client.websocket_connect("/v1/stream?since=0", headers=hdr(client)) as ws:
+            assert [recv_event(ws).seq for _ in range(5)] == [1, 2, 3, 4, 5]
+            append(client)
+            assert recv_event(ws).seq == 6
+        wait_log_count(logs, "stream_closed", 1)
+        with client.websocket_connect("/v1/stream?since=3", headers=hdr(client)) as ws:
+            assert [recv_event(ws).seq for _ in range(3)] == [4, 5, 6]
+        wait_log_count(logs, "stream_closed", 2)
+
+    opened = [e for e in logs if e["event"] == "stream_opened"]
+    closed = [e for e in logs if e["event"] == "stream_closed"]
+    assert len(opened) == 2 and len(closed) == 2
+    first_open, second_open = opened
+    first_close, second_close = closed
+    for entry in (first_open, first_close, second_open, second_close):
+        assert re.fullmatch(r"[0-9a-f]{8}", entry["request_id"])
+        assert entry["device_id"] == client.token["device_id"]
+        assert entry["method"] == "WEBSOCKET" and entry["path"] == "/v1/stream"
+    assert first_open["since"] == 0 and second_open["since"] == 3
+    assert first_open["request_id"] == first_close["request_id"]
+    assert second_open["request_id"] == second_close["request_id"]
+    assert first_open["request_id"] != second_open["request_id"]
+    assert first_close["since"] == 0 and second_close["since"] == 3
+    assert first_close["last_seq"] == 6 and second_close["last_seq"] == 6
+    assert first_close["close_code"] is None and second_close["close_code"] is None
+    assert first_close["reason"] == "client_gone" and second_close["reason"] == "client_gone"
+    assert not [e for e in logs if e["event"] == "stream_client_gone"]
+    text = repr(logs)
+    assert client.token["token"] not in text and "Authorization" not in text
+
+
+def test_unauthorized_stream_logs_rejection_reason_without_token(client):
+    bad = "rfq_this_bad_token_must_never_be_logged"
+    with capture_logs([merge_contextvars]) as logs:
+        for headers in ({}, {"Authorization": f"Bearer {bad}"}, {"Authorization": "Bearer rfq_wrong"}):
+            with client.websocket_connect("/v1/stream", headers=headers) as ws:
+                assert recv_close_code(ws) == 4401
+    rejected = [e for e in logs if e["event"] == "stream_rejected"]
+    assert len(rejected) == 3
+    for entry in rejected:
+        assert entry["reason"] == "unauthorized"
+        assert re.fullmatch(r"[0-9a-f]{8}", entry["request_id"])
+        assert entry["method"] == "WEBSOCKET" and entry["path"] == "/v1/stream"
+    auth_failed = [e for e in logs if e["event"] == "auth_failed"]
+    assert {e["reason"] for e in auth_failed} == {"missing_token", "unknown_token"}
+    assert {e["request_id"] for e in auth_failed} == {e["request_id"] for e in rejected}
+    assert all(e["method"] == "WEBSOCKET" and e["path"] == "/v1/stream" for e in auth_failed)
+    text = repr(logs)
+    assert bad not in text and "rfq_wrong" not in text and "Authorization" not in text
+    assert not [e for e in logs if e["event"] in ("stream_opened", "stream_closed")]
+
+
 def test_ping_arrives(client):
     client.app.state.ping_interval_s = 0.05
     with client.websocket_connect("/v1/stream", headers=hdr(client)) as ws:
@@ -152,20 +221,32 @@ def test_ping_arrives(client):
 def test_revoked_while_connected_closes_4401(client):
     client.app.state.ping_interval_s = 0.05
     other = _pair(client)
-    with client.websocket_connect("/v1/stream", headers=hdr(client)) as ws:
-        assert ws.receive_json() == {"kind": "ping"}
-        r = client.delete(f"/v1/devices/{client.token['device_id']}",
-                          headers={"Authorization": f"Bearer {other['token']}"})
-        assert r.status_code == 204
-        assert recv_close_code(ws) == 4401
+    with capture_logs([merge_contextvars]) as logs:
+        with client.websocket_connect("/v1/stream", headers=hdr(client)) as ws:
+            assert ws.receive_json() == {"kind": "ping"}
+            r = client.delete(f"/v1/devices/{client.token['device_id']}",
+                              headers={"Authorization": f"Bearer {other['token']}"})
+            assert r.status_code == 204
+            assert recv_close_code(ws) == 4401
+        closed = wait_log_count(logs, "stream_closed", 1)
+    assert closed[0]["reason"] == "revoked"
+    assert closed[0]["close_code"] == 4401
+    assert closed[0]["device_id"] == client.token["device_id"]
+    assert closed[0]["last_seq"] == 0
 
 
 def test_slow_client_is_disconnected(client):
     base = client.app.state.bus.subscriber_count  # the notify hub listens too
     client.app.state.bus.maxsize = 3
-    with client.websocket_connect("/v1/stream", headers=hdr(client)) as ws:
-        append_in_one_tx(client, 10)  # 10 events published at once into a queue of 3
-        assert recv_close_code(ws) == stream_mod.CLOSE_TOO_SLOW
+    with capture_logs([merge_contextvars]) as logs:
+        with client.websocket_connect("/v1/stream", headers=hdr(client)) as ws:
+            append_in_one_tx(client, 10)  # 10 events published at once into a queue of 3
+            assert recv_close_code(ws) == stream_mod.CLOSE_TOO_SLOW
+        closed = wait_log_count(logs, "stream_closed", 1)
+    assert closed[0]["reason"] == "slow_client"
+    assert closed[0]["close_code"] == stream_mod.CLOSE_TOO_SLOW
+    assert closed[0]["device_id"] == client.token["device_id"]
+    assert isinstance(closed[0]["last_seq"], int) and 0 <= closed[0]["last_seq"] <= 10
     assert client.app.state.bus.subscriber_count <= base
     # the client reconnects with since=<last seq> and catches up from the database
     client.app.state.bus.maxsize = 1000

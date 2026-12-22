@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="task_state_queued">Queued</string>
+    <string name="tasks_section_queued">Queued</string>
+    <string name="tasks_summary_queued">%1$d queued</string>
+    <string name="tasks_queued_hint">Queued — waiting to start</string>
+    <string name="new_task_title_required">Enter a title</string>
+    <string name="new_task_prompt_required">Enter a prompt</string>
+    <string name="new_task_start_hint">Add a title and prompt to start</string>
+</resources>

@@ -28,6 +28,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Re-apply localized channel names after a live language switch; Application.onCreate only
+        // sees the process-start locale. Idempotent: IDs and importance are unchanged.
+        (application as RafiqApplication).container.rafiqNotifier.ensureChannels(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
