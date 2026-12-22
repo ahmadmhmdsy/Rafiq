@@ -35,8 +35,20 @@ class PushEndpointStore(context: Context) {
             .apply()
     }
 
+    /** Forgets the endpoint but keeps the chosen service, which is the user's preference. */
     fun clear() {
-        prefs.edit().clear().apply()
+        prefs.edit()
+            .remove(KEY_ENDPOINT)
+            .remove(KEY_P256DH)
+            .remove(KEY_AUTH)
+            .remove(KEY_SERVER_ID)
+            .apply()
+    }
+
+    fun loadService(): String? = prefs.getString(KEY_SERVICE, null)
+
+    fun saveService(serviceId: String) {
+        prefs.edit().putString(KEY_SERVICE, serviceId).apply()
     }
 
     private companion object {
@@ -45,5 +57,6 @@ class PushEndpointStore(context: Context) {
         const val KEY_P256DH = "p256dh"
         const val KEY_AUTH = "auth"
         const val KEY_SERVER_ID = "server_id"
+        const val KEY_SERVICE = "service"
     }
 }

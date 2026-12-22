@@ -28,6 +28,9 @@ import app.rafiq.data.fake.FakeBackendState
 import app.rafiq.data.fake.FakeEventStream
 import app.rafiq.data.local.RafiqDatabase
 import app.rafiq.data.push.NoPushController
+import app.rafiq.data.push.PushDelivery
+import app.rafiq.data.push.PushDeliveryControl
+import app.rafiq.data.push.PushService
 import app.rafiq.domain.AppLanguage
 import app.rafiq.domain.AppSettings
 import app.rafiq.domain.SessionMonitor
@@ -221,7 +224,7 @@ class SettingsAndAboutTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText("Instant push through the ntfy app (UnifiedPush distributor)")
+        composeTestRule.onNodeWithText("Alerts arrive right away. The delivery service cannot read them.")
             .performScrollTo()
             .assertIsDisplayed()
         composeTestRule.onNodeWithText("Alerts come from your own bot; set it up on the server").performScrollTo().assertIsDisplayed()
@@ -236,6 +239,46 @@ class SettingsAndAboutTest {
         composeTestRule.waitForIdle()
 
         assertEquals(listOf(PushMode.NTFY, PushMode.TELEGRAM, PushMode.NONE), usedModes)
+    }
+
+    @Test
+    fun `settings names the delivery service and can switch it`() {
+        val google = PushService("app.rafiq", "Google", isGoogle = true)
+        val ntfy = PushService("io.heckel.ntfy", "ntfy", isGoogle = false)
+        val control = object : PushDeliveryControl {
+            override val delivery = MutableStateFlow(PushDelivery(google, listOf(google, ntfy)))
+            override suspend fun refreshDelivery() = Unit
+            override suspend fun useService(serviceId: String) {
+                delivery.value = delivery.value.copy(current = delivery.value.available.first { it.id == serviceId })
+            }
+        }
+        runBlocking { settings.setPushMode(PushMode.NTFY) }
+        val viewModel = SettingsViewModel(
+            settingsRepository = settings,
+            sessionMonitor = sessionMonitor,
+            syncRepository = syncRepository,
+            pushDelivery = control,
+        )
+        composeTestRule.setContent {
+            RafiqTheme {
+                SettingsScreen(
+                    viewModel = viewModel,
+                    onPairAgain = {},
+                    onServerForgotten = {},
+                    onOpenAbout = {},
+                    onOpenFakeScenarios = {},
+                    onOpenDiagnostics = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Delivered by Google").performScrollTo().assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("settings_push_service_use_io.heckel.ntfy").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Delivered by ntfy").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Use Google instead").performScrollTo().assertIsDisplayed()
     }
 
     @Test

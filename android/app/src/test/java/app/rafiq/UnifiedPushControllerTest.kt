@@ -505,6 +505,112 @@ class UnifiedPushControllerTest {
         assertTrue(api.registrations.isEmpty())
     }
 
+    // --- delivery service: built-in Google push or an external app ---
+
+    private val google get() = context.packageName
+
+    private fun phoneWith(vararg services: String) {
+        gateway.ack = null
+        gateway.installed.clear()
+        gateway.installed.addAll(services)
+    }
+
+    @Test
+    fun `first pairing turns on google push without asking`() = runBlocking {
+        phoneWith(google, "ntfy")
+        settings.modeChosen = false
+        val controller = controller()
+        gateway.onRegister = { controller.onEndpoint(endpoint) }
+
+        controller.bootstrap()
+
+        assertEquals(PushMode.NTFY, settings.settings.first().pushMode)
+        assertEquals(PushState.Active(PushMode.NTFY, endpointUrl), controller.state.value)
+        assertEquals(listOf(google), gateway.saved)
+        assertEquals(0, gateway.tryDistributorCalls)
+        assertEquals(PushMode.NTFY, api.registrations.single().mode)
+        assertTrue(controller.delivery.value.current!!.isGoogle)
+        assertEquals(listOf("ntfy"), controller.delivery.value.alternatives.map { it.id })
+    }
+
+    @Test
+    fun `default stays off without google services and after an explicit none`() = runBlocking {
+        phoneWith("ntfy")
+        settings.modeChosen = false
+        controller().bootstrap()
+        assertEquals(PushMode.NONE, settings.settings.first().pushMode)
+
+        phoneWith(google)
+        settings.modeChosen = true
+        controller().bootstrap()
+        assertEquals(PushMode.NONE, settings.settings.first().pushMode)
+        assertTrue(gateway.registered.isEmpty())
+    }
+
+    @Test
+    fun `existing ntfy users stay on ntfy when google push is available`() = runBlocking {
+        phoneWith(google, "ntfy")
+        gateway.ack = "ntfy"
+        settings.setPushMode(PushMode.NTFY)
+        val controller = controller()
+        gateway.onRegister = { controller.onEndpoint(endpoint) }
+
+        controller.use(PushMode.NTFY)
+
+        assertTrue(gateway.saved.isEmpty())
+        assertEquals("ntfy", controller.delivery.value.current?.id)
+    }
+
+    @Test
+    fun `a removed ntfy app is reported and never replaced by google silently`() = runBlocking {
+        endpointStore.saveService("ntfy")
+        phoneWith(google)
+        settings.setPushMode(PushMode.NTFY)
+        val controller = controller()
+
+        controller.bootstrap()
+        assertTrue(gateway.registered.isEmpty())
+        val error = runCatching { controller.use(PushMode.NTFY) }.exceptionOrNull()
+
+        assertEquals(UnifiedPushPushController.REASON_NO_DISTRIBUTOR, error?.message)
+        assertTrue(gateway.registered.isEmpty())
+        assertEquals(listOf(google), controller.delivery.value.alternatives.map { it.id })
+    }
+
+    @Test
+    fun `switching service drops the old endpoint and the choice survives forgetting the server`() = runBlocking {
+        phoneWith(google, "ntfy")
+        gateway.ack = google
+        settings.setPushMode(PushMode.NTFY)
+        endpointStore.save(StoredPushEndpoint("https://old.example/x", "p", "a", "srv_1"))
+        val controller = controller()
+        gateway.onRegister = { controller.onEndpoint(endpoint) }
+
+        controller.useService("ntfy")
+
+        assertEquals(listOf(INSTANCE_DEFAULT), gateway.unregistered)
+        assertEquals(listOf("ntfy"), gateway.saved)
+        assertEquals(endpointUrl, endpointStore.load()?.endpoint)
+        assertEquals("ntfy", controller.delivery.value.current?.id)
+
+        controller.forgetServer()
+        assertNull(endpointStore.load())
+        assertEquals("ntfy", endpointStore.loadService())
+    }
+
+    @Test
+    fun `google push registers again after pairing with another server`() = runBlocking {
+        phoneWith(google)
+        endpointStore.saveService(google)
+        settings.setPushMode(PushMode.NTFY)
+        val controller = controller()
+        gateway.onRegister = { controller.onEndpoint(endpoint) }
+
+        controller.bootstrap()
+
+        assertEquals(endpointUrl, api.registrations.single().endpoint)
+    }
+
     // --- fakes ---
 
     private data class RegisterCall(
@@ -524,7 +630,16 @@ class UnifiedPushControllerTest {
         val registered = mutableListOf<RegisterCall>()
         val unregistered = mutableListOf<String>()
 
+        val installed = mutableListOf("ntfy")
+        val saved = mutableListOf<String>()
+
         override fun ackDistributor(context: Context): String? = ack
+        override fun savedDistributor(context: Context): String? = saved.lastOrNull() ?: ack
+        override fun distributors(context: Context): List<String> = installed
+        override fun saveDistributor(context: Context, distributor: String) {
+            saved.add(distributor)
+        }
+        override fun distributorLabel(context: Context, distributor: String): String = distributor
 
         override fun tryUseCurrentOrDefaultDistributor(context: Context, callback: (Boolean) -> Unit) {
             tryDistributorCalls++
@@ -585,6 +700,8 @@ class UnifiedPushControllerTest {
 
     private class InMemorySettings : SettingsRepository {
         private val flow = MutableStateFlow(AppSettings())
+        var modeChosen = true
+        override suspend fun hasPushModeChoice(): Boolean = modeChosen
         override val settings: Flow<AppSettings> = flow.asStateFlow()
         override suspend fun getLastSeq(): Long = flow.value.lastSeq
         override suspend fun setLastSeq(seq: Long) {

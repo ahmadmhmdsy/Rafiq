@@ -1,4 +1,7 @@
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from tzlocal import get_localzone_name
 
 from rafiq.config import Settings
 
@@ -10,7 +13,8 @@ def test_defaults(isolated_data_dir):
     assert s.database_url == f"sqlite+aiosqlite:///{(isolated_data_dir / 'rafiq.db').as_posix()}"
     assert s.coordinator_model == "deepseek/deepseek-chat"
     assert s.approval_timeout_min == 30
-    assert (s.timezone, s.brief_time) == ("Asia/Baghdad", "08:00")
+    assert (s.timezone, s.brief_time) == (get_localzone_name(), "08:00")
+    ZoneInfo(s.timezone)  # a real IANA name, on Windows too
     assert s.server_name
 
 

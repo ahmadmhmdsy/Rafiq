@@ -62,6 +62,9 @@ interface SettingsRepository {
     suspend fun setThemePreset(preset: ThemePreset)
     suspend fun syncLanguageFromSystem(language: AppLanguage)
     suspend fun setPushMode(mode: PushMode)
+
+    /** False until a notification mode was ever saved, so a default may still be applied. */
+    suspend fun hasPushModeChoice(): Boolean = true
     suspend fun setUseFakeServer(enabled: Boolean)
     suspend fun setConfirmBeforeApprove(confirm: Boolean)
     suspend fun setReducedMotion(enabled: Boolean) {}

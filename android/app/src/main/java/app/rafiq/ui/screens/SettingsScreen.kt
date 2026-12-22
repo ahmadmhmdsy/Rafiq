@@ -101,6 +101,7 @@ fun SettingsScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshCosts()
+                viewModel.refreshPushDelivery()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -265,6 +266,8 @@ fun SettingsScreen(
                 pushState = uiState.pushState,
                 pushError = uiState.pushError,
                 onSelectMode = onSelectPushMode,
+                delivery = uiState.pushDelivery,
+                onSelectService = viewModel::selectPushService,
             )
 
             NotificationPermissionCard(controller = notificationPermissionController)

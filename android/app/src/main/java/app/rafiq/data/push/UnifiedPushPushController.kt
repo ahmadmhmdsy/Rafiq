@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.INSTANCE_DEFAULT
@@ -32,7 +34,8 @@ import org.unifiedpush.android.connector.data.PushEndpoint
 import kotlin.coroutines.resume
 
 /**
- * Real [PushController]: registers the app with the UnifiedPush distributor (ntfy), hands the
+ * Real [PushController]: registers the app with a push service (Google's, built in, or an
+ * external UnifiedPush app such as ntfy), hands the
  * resulting endpoint and Web Push keys to the server via PUT /v1/devices/me/push, and tracks the
  * registration state shown in Settings.
  *
@@ -55,12 +58,14 @@ class UnifiedPushPushController(
     private val enqueueRegister: (StoredPushEndpoint) -> Unit = { stored ->
         PushRegisterWorker.enqueue(context.applicationContext, stored)
     },
-) : PushController, PushEndpointHandler {
+) : PushController, PushEndpointHandler, PushDeliveryControl {
 
     private val appContext: Context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val _state = MutableStateFlow<PushState>(PushState.Off)
     override val state: StateFlow<PushState> = _state.asStateFlow()
+    private val _delivery = MutableStateFlow(PushDelivery())
+    override val delivery: StateFlow<PushDelivery> = _delivery.asStateFlow()
     private var useJob: Job? = null
 
     init {
@@ -93,20 +98,59 @@ class UnifiedPushPushController(
             }
         }
         useJob = job
-        job.await()
+        try {
+            job.await()
+        } finally {
+            withContext(NonCancellable) { refreshDelivery() }
+        }
+    }
+
+    override suspend fun refreshDelivery() {
+        try {
+            val available = gateway.distributors(appContext).map(::describeService)
+            val current = endpointStore.loadService() ?: gateway.ackDistributor(appContext)
+            _delivery.value = PushDelivery(
+                current = current?.let { id -> available.find { it.id == id } },
+                available = available,
+            )
+        } catch (e: RuntimeException) {
+            log.warn(TAG, "push_delivery_refresh_failed error=" + e::class.simpleName)
+        }
+    }
+
+    override suspend fun useService(serviceId: String) {
+        log.info(TAG, "push_service_selected google=" + (serviceId == appContext.packageName))
+        // Stop a running setup first, so it cannot store an endpoint of the old service.
+        useJob?.cancel()
+        safeUnregister()
+        endpointStore.clear()
+        endpointStore.saveService(serviceId)
+        use(PushMode.NTFY)
+    }
+
+    private fun describeService(id: String): PushService {
+        val isGoogle = id == appContext.packageName
+        return PushService(
+            id = id,
+            label = if (isGoogle) "Google" else gateway.distributorLabel(appContext, id),
+            isGoogle = isGoogle,
+        )
     }
 
     /**
      * Restores the saved notification mode once a session exists (app start or fresh pairing):
      *  - NTFY with a stored endpoint: PUT the endpoint + Web Push keys to the server, because a
      *    newly paired device has no registration yet. Missing server config keeps it Failed.
-     *  - NTFY without a stored endpoint: nothing to send yet; selecting ntfy in Settings (or a
-     *    distributor callback) completes registration.
+     *  - No mode ever chosen: turn push on when Google's service can carry it, so alerts work
+     *    without installing or choosing anything. An explicit choice, None included, is kept.
+     *  - NTFY without a stored endpoint: register again through Google's service when that is the
+     *    one in use. An external app may need its picker, so that waits for Settings.
      *  - TELEGRAM / NONE: PUT the mode without an endpoint (best effort).
      */
     suspend fun bootstrap() {
         val session = sessionStore.load() ?: return
         val mode = try {
+            chooseDefaultMode()
             settingsRepository.settings.first().pushMode
         } catch (ce: CancellationException) {
             throw ce
@@ -115,7 +159,11 @@ class UnifiedPushPushController(
         }
         when (mode) {
             PushMode.NTFY -> {
-                val stored = endpointStore.load() ?: return
+                val stored = endpointStore.load()
+                if (stored == null) {
+                    if (googleServiceIsNext()) reRegisterForCurrentServer()
+                    return
+                }
                 if (stored.serverId != null && stored.serverId != session.serverId) {
                     log.info(
                         TAG,
@@ -147,6 +195,19 @@ class UnifiedPushPushController(
                 }
             }
         }
+    }
+
+    private suspend fun chooseDefaultMode() {
+        if (settingsRepository.hasPushModeChoice() || !googleServiceIsNext()) return
+        settingsRepository.setPushMode(PushMode.NTFY)
+        log.info(TAG, "push_default_enabled service=google")
+    }
+
+    /** True when registering now would use Google's built-in service, without asking anything. */
+    private fun googleServiceIsNext(): Boolean {
+        val own = appContext.packageName
+        val chosen = endpointStore.loadService() ?: gateway.ackDistributor(appContext) ?: own
+        return chosen == own && own in gateway.distributors(appContext)
     }
 
     private suspend fun registerWithoutPush(mode: PushMode) {
@@ -205,8 +266,20 @@ class UnifiedPushPushController(
     }
 
     private suspend fun ensureDistributor(host: Context): Boolean {
-        if (gateway.ackDistributor(host) != null) return true
-        return withTimeoutOrNull(distributorTimeoutMs) {
+        val installed = gateway.distributors(host)
+        val acknowledged = gateway.ackDistributor(host)
+        val chosen = endpointStore.loadService()
+            ?: acknowledged
+            ?: appContext.packageName.takeIf { it in installed }
+        if (chosen != null) {
+            // A chosen service that is gone is an error, not a reason to switch silently:
+            // someone who picked ntfy to avoid Google must not end up on Google.
+            if (chosen !in installed) return false
+            endpointStore.saveService(chosen)
+            if (acknowledged != chosen) gateway.saveDistributor(host, chosen)
+            return true
+        }
+        val picked = withTimeoutOrNull(distributorTimeoutMs) {
             suspendCancellableCoroutine { continuation ->
                 gateway.tryUseCurrentOrDefaultDistributor(host) { ok ->
                     if (continuation.isActive) {
@@ -215,6 +288,8 @@ class UnifiedPushPushController(
                 }
             }
         } ?: false
+        if (picked) gateway.savedDistributor(host)?.let(endpointStore::saveService)
+        return picked
     }
 
     private suspend fun registerModeOnServer(mode: PushMode) {
@@ -245,6 +320,7 @@ class UnifiedPushPushController(
             )
             _state.value = PushState.Failed(reasonFor(t))
         }
+        refreshDelivery()
     }
 
     override fun onEndpoint(endpoint: PushEndpoint) {

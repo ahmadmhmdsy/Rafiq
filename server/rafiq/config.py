@@ -18,6 +18,7 @@ from pydantic_settings import (
     SettingsConfigDict,
     YamlConfigSettingsSource,
 )
+from tzlocal import get_localzone_name
 
 from rafiq.logging_setup import LOG_LEVELS
 
@@ -58,7 +59,7 @@ class Settings(BaseSettings):
     approval_timeout_min: float = Field(default=30, gt=0)
     approval_sweep_seconds: float = Field(default=15, gt=0)  # how often pending approvals are expired
     max_parallel_tasks: int = Field(default=3, ge=1)
-    timezone: str = "Asia/Baghdad"
+    timezone: str = Field(default_factory=get_localzone_name)  # this computer's own time zone
     brief_time: str = "08:00"
     push_contact: str = "mailto:rafiq@localhost"  # VAPID "sub" claim: mailto: or https: of the owner
     agents: dict[str, AgentConfig] = Field(default_factory=dict)

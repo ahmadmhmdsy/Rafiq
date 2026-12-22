@@ -102,6 +102,7 @@ fun RafiqApp(
             syncRepository = container.syncRepository,
             agentApi = container.agentApi,
             pushController = container.pushController,
+            pushDelivery = container.unifiedPushPushController,
             aiProviderStore = container.aiProviderStore,
             cancelNotifications = { container.rafiqNotifier.cancelAll() },
             log = container.rafiqLog,
@@ -649,6 +650,7 @@ fun RafiqApp(
                                                 database = container.database,
                                                 rafiqLog = container.rafiqLog,
                                                 fakeBackend = container.fakeBackend,
+                                                pushDelivery = container.unifiedPushPushController,
                                             ),
                                         )
                                         DiagnosticsScreen(

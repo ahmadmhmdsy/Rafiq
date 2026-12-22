@@ -12,6 +12,8 @@ import app.rafiq.core.contracts.PushMode
 import app.rafiq.core.contracts.PushState
 import app.rafiq.core.contracts.Session
 import app.rafiq.data.RafiqLog
+import app.rafiq.data.push.PushDelivery
+import app.rafiq.data.push.PushDeliveryControl
 import app.rafiq.data.SyncRepository
 import app.rafiq.domain.AppLanguage
 import app.rafiq.domain.AppSettings
@@ -42,6 +44,7 @@ data class SettingsUiState(
     val devicePendingRevoke: Device? = null,
     val isRevokingDevice: Boolean = false,
     val pushState: PushState = PushState.Off,
+    val pushDelivery: PushDelivery = PushDelivery(),
     val pushError: String? = null,
     val isUpdatingPush: Boolean = false,
     val costs: List<CostDay> = emptyList(),
@@ -73,6 +76,7 @@ class SettingsViewModel(
     private val syncRepository: SyncRepository,
     private val agentApi: AgentApi? = null,
     private val pushController: PushController? = null,
+    private val pushDelivery: PushDeliveryControl? = null,
     private val aiProviderStore: AiProviderStore? = null,
     private val cancelNotifications: () -> Unit = {},
     private val log: RafiqLog = RafiqLog(),
@@ -81,14 +85,17 @@ class SettingsViewModel(
     private val localState = MutableStateFlow(SettingsLocalState())
     private val fallbackPushState = MutableStateFlow<PushState>(PushState.Off)
     private val pushStateFlow: StateFlow<PushState> = pushController?.state ?: fallbackPushState
+    private val pushDeliveryFlow: StateFlow<PushDelivery> =
+        pushDelivery?.delivery ?: MutableStateFlow(PushDelivery())
     private var costsLoadJob: Job? = null
 
     val uiState: StateFlow<SettingsUiState> = combine(
         settingsRepository.settings,
         sessionMonitor.session,
         pushStateFlow,
+        pushDeliveryFlow,
         localState,
-    ) { settings, session, pushState, local ->
+    ) { settings, session, pushState, delivery, local ->
         SettingsUiState(
             appSettings = settings,
             session = session,
@@ -100,6 +107,7 @@ class SettingsViewModel(
             devicePendingRevoke = local.devicePendingRevoke,
             isRevokingDevice = local.isRevokingDevice,
             pushState = pushState,
+            pushDelivery = delivery,
             pushError = local.pushError,
             isUpdatingPush = local.isUpdatingPush,
             costs = local.costs,
@@ -242,15 +250,24 @@ class SettingsViewModel(
         }
     }
 
-    fun selectPushMode(mode: PushMode) {
+    fun selectPushMode(mode: PushMode) = updatePush {
+        // The controller owns server registration: NTFY registers only once the push service has
+        // delivered an endpoint + Web Push keys, Telegram/None PUT their mode without one.
+        settingsRepository.setPushMode(mode)
+        pushController?.use(mode)
+    }
+
+    fun selectPushService(serviceId: String) = updatePush { pushDelivery?.useService(serviceId) }
+
+    fun refreshPushDelivery() {
+        viewModelScope.launch { pushDelivery?.refreshDelivery() }
+    }
+
+    private fun updatePush(update: suspend () -> Unit) {
         viewModelScope.launch {
             localState.update { it.copy(isUpdatingPush = true, pushError = null) }
             try {
-                // The controller owns server registration: NTFY registers only once the
-                // distributor has delivered an endpoint + Web Push keys, Telegram/None PUT
-                // their mode without an endpoint.
-                settingsRepository.setPushMode(mode)
-                pushController?.use(mode)
+                update()
                 localState.update { it.copy(isUpdatingPush = false, pushError = null) }
             } catch (ce: CancellationException) {
                 throw ce
@@ -401,6 +418,7 @@ class SettingsViewModel(
             syncRepository: SyncRepository,
             agentApi: AgentApi? = null,
             pushController: PushController? = null,
+            pushDelivery: PushDeliveryControl? = null,
             aiProviderStore: AiProviderStore? = null,
             cancelNotifications: () -> Unit = {},
             log: RafiqLog = RafiqLog(),
@@ -414,6 +432,7 @@ class SettingsViewModel(
                         syncRepository = syncRepository,
                         agentApi = agentApi,
                         pushController = pushController,
+                        pushDelivery = pushDelivery,
                         aiProviderStore = aiProviderStore,
                         cancelNotifications = cancelNotifications,
                         log = log,

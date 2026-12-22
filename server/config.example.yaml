@@ -8,24 +8,25 @@ port: 8787
 server_name: my-pc
 coordinator_model: deepseek/deepseek-chat
 approval_timeout_min: 30
-timezone: Asia/Baghdad
+# timezone: Europe/London   # default: this computer's time zone
 brief_time: "08:00"
 
 agents:
   dsh:
-    # dsh source checkout, not on PATH (Step Zero NOTES.md). If `dsh` is on PATH use:
+    # This runs dsh from a source checkout: change the three C:\path\to\... values.
+    # If `dsh` is on PATH, use this instead and drop `env`:
     #   command: dsh
     #   args: ["--profile", "acp"]
     name: DeepSeek Harness
     command: node
     args:
       - --import
-      - file:///D:/deepseek-harness_2/node_modules/tsx/dist/esm/index.mjs
-      - D:\deepseek-harness_2\apps\cli\src\bin.ts
+      - file:///C:/path/to/deepseek-harness/node_modules/tsx/dist/esm/index.mjs
+      - C:\path\to\deepseek-harness\apps\cli\src\bin.ts
       - --profile
       - acp
     env:
-      TSX_TSCONFIG_PATH: D:\deepseek-harness_2\tsconfig.json
+      TSX_TSCONFIG_PATH: C:\path\to\deepseek-harness\tsconfig.json
     env_keys: [DEEPSEEK_API_KEY, DSH_HOME]
 
   claude:
@@ -47,4 +48,5 @@ agents:
     untested: true
 
 repos:
-  rafiq: E:\antigravity_projects\Rafiq_app
+  # name shown in the app: folder of a Git repository
+  my-project: C:\path\to\my-project

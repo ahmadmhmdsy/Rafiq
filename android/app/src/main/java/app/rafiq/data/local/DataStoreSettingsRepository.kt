@@ -96,6 +96,10 @@ class DataStoreSettingsRepository(
         }
     }
 
+    override suspend fun hasPushModeChoice(): Boolean = withContext(ioDispatcher) {
+        dataStore.data.first()[Keys.PUSH_MODE] != null
+    }
+
     override suspend fun setUseFakeServer(enabled: Boolean) {
         withContext(ioDispatcher) {
             dataStore.edit { prefs ->

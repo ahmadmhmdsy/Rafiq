@@ -216,8 +216,12 @@
 
     <!-- Settings > Notifications -->
     <string name="settings_section_notifications">الإشعارات</string>
-    <string name="settings_push_ntfy">ntfy (UnifiedPush)</string>
-    <string name="settings_push_ntfy_desc">إشعارات فورية عبر تطبيق ntfy (موزّع UnifiedPush)</string>
+    <string name="settings_push_ntfy">تنبيهات فورية</string>
+    <string name="settings_push_ntfy_desc">تصل التنبيهات فورًا، ولا تستطيع خدمة التوصيل قراءتها.</string>
+    <string name="settings_push_service_current">التوصيل عبر %1$s</string>
+    <string name="settings_push_service_use">استخدام %1$s بدلًا منها</string>
+    <string name="push_service_google">Google</string>
+    <string name="diagnostics_push_service">خدمة التوصيل</string>
     <string name="settings_push_telegram">تنبيهات تيليجرام</string>
     <string name="settings_push_telegram_desc">تصلك التنبيهات من البوت الخاص بك؛ اضبطه على الخادم</string>
     <string name="settings_push_none">بدون</string>
@@ -228,15 +232,15 @@
     <string name="settings_push_state_failed">فشل: %1$s</string>
     <string name="settings_push_register_error">تعذّر تحديث وضع الإشعارات على الخادم.</string>
     <string name="push_failure_not_paired">اقترن بالخادم أولاً</string>
-    <string name="push_failure_server">الإشعارات غير مهيأة على الخادم (تحقق من B7/VAPID)</string>
+    <string name="push_failure_server">التنبيهات غير مُعدّة على الخادم (راجع دليل الإعداد)</string>
     <string name="push_failure_server_register">تعذّر الوصول إلى الخادم</string>
     <string name="push_failure_session">انتهت الجلسة؛ أعد الاقتران</string>
-    <string name="push_failure_no_distributor">ثبّت واختر تطبيق UnifiedPush مثل ntfy</string>
-    <string name="push_failure_no_response">لم يستجب الموزّع</string>
+    <string name="push_failure_no_distributor">لا توجد خدمة توصيل؛ ثبّت ntfy أو تطبيق UnifiedPush آخر</string>
+    <string name="push_failure_no_response">لم تستجب خدمة التوصيل</string>
     <string name="push_failure_unknown">تعذّر إعداد الإشعارات</string>
     <string name="push_failure_network">لا يوجد اتصال بالشبكة</string>
-    <string name="push_failure_action">الموزّع يحتاج إلى انتباهك</string>
-    <string name="push_failure_distributor">فشل تسجيل الموزّع</string>
+    <string name="push_failure_action">خدمة التوصيل تحتاج انتباهك</string>
+    <string name="push_failure_distributor">رفضت خدمة التوصيل التسجيل</string>
 
     <!-- Notifications -->
     <string name="notification_channel_approvals">طلبات الموافقة</string>
@@ -356,7 +360,7 @@
     <string name="diagnostics_cached_approvals">الموافقات المخزنة</string>
     <string name="diagnostics_cached_events">الأحداث المخزنة</string>
     <string name="diagnostics_push_mode">وضع الإشعارات</string>
-    <string name="diagnostics_push_state">حالة وحدة الإشعارات</string>
+    <string name="diagnostics_push_state">حالة التنبيهات</string>
     <string name="diagnostics_push_off">متوقف</string>
     <string name="diagnostics_push_registering">جارٍ التسجيل</string>
     <string name="diagnostics_push_active">نشط (%1$s)</string>

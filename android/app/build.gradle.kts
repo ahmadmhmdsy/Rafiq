@@ -5,9 +5,15 @@ plugins {
   alias(libs.plugins.google.devtools.ksp)
 }
 
-val releaseKeystorePath = System.getenv("KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
-val releaseStorePassword = System.getenv("STORE_PASSWORD")?.takeIf { it.isNotEmpty() }
-val releaseKeyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotEmpty() }
+// Release signing comes from the environment, or from ~/.gradle/gradle.properties, which is
+// outside this repository. Never put these values in the project's own gradle.properties.
+fun signingValue(env: String, property: String): String? =
+  System.getenv(env)?.takeIf { it.isNotBlank() }
+    ?: providers.gradleProperty(property).orNull?.takeIf { it.isNotBlank() }
+
+val releaseKeystorePath = signingValue("KEYSTORE_PATH", "rafiq.signing.keystore")?.trim()
+val releaseStorePassword = signingValue("STORE_PASSWORD", "rafiq.signing.storePassword")
+val releaseKeyPassword = signingValue("KEY_PASSWORD", "rafiq.signing.keyPassword")
 val missingReleaseSigningVars = buildList {
   if (releaseKeystorePath == null) add("KEYSTORE_PATH")
   if (releaseStorePassword == null) add("STORE_PASSWORD")
@@ -22,8 +28,10 @@ android {
     applicationId = "app.rafiq"
     minSdk = 29
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // Same version as the server (server/tests/test_version.py checks it).
+    // versionCode = major * 10000 + minor * 100 + patch
+    versionCode = 900
+    versionName = "0.9.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -135,6 +143,7 @@ dependencies {
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.unifiedpush.connector)
+    implementation(libs.unifiedpush.embedded.fcm)
   implementation(libs.zxing.core)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)

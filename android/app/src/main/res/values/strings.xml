@@ -216,8 +216,12 @@
 
     <!-- Settings > Notifications -->
     <string name="settings_section_notifications">Notifications</string>
-    <string name="settings_push_ntfy">ntfy (UnifiedPush)</string>
-    <string name="settings_push_ntfy_desc">Instant push through the ntfy app (UnifiedPush distributor)</string>
+    <string name="settings_push_ntfy">Instant alerts</string>
+    <string name="settings_push_ntfy_desc">Alerts arrive right away. The delivery service cannot read them.</string>
+    <string name="settings_push_service_current">Delivered by %1$s</string>
+    <string name="settings_push_service_use">Use %1$s instead</string>
+    <string name="push_service_google">Google</string>
+    <string name="diagnostics_push_service">Delivery service</string>
     <string name="settings_push_telegram">Telegram alerts</string>
     <string name="settings_push_telegram_desc">Alerts come from your own bot; set it up on the server</string>
     <string name="settings_push_none">None</string>
@@ -228,15 +232,15 @@
     <string name="settings_push_state_failed">Failed: %1$s</string>
     <string name="settings_push_register_error">Could not update notification mode on server.</string>
     <string name="push_failure_not_paired">pair the phone first</string>
-    <string name="push_failure_server">push is not configured on the server (check B7/VAPID)</string>
+    <string name="push_failure_server">alerts are not set up on the server (see the setup guide)</string>
     <string name="push_failure_server_register">could not reach the server</string>
     <string name="push_failure_session">session expired, pair again</string>
-    <string name="push_failure_no_distributor">install and select a UnifiedPush app such as ntfy</string>
-    <string name="push_failure_no_response">the distributor did not respond</string>
+    <string name="push_failure_no_distributor">no delivery service found; install ntfy or another UnifiedPush app</string>
+    <string name="push_failure_no_response">the delivery service did not respond</string>
     <string name="push_failure_unknown">could not set up push</string>
     <string name="push_failure_network">no network</string>
-    <string name="push_failure_action">the distributor needs attention</string>
-    <string name="push_failure_distributor">distributor registration failed</string>
+    <string name="push_failure_action">the delivery service needs attention</string>
+    <string name="push_failure_distributor">the delivery service refused the registration</string>
 
     <!-- Notifications -->
     <string name="notification_channel_approvals">Approval requests</string>
@@ -356,7 +360,7 @@
     <string name="diagnostics_cached_approvals">Cached approvals</string>
     <string name="diagnostics_cached_events">Cached events</string>
     <string name="diagnostics_push_mode">Push mode</string>
-    <string name="diagnostics_push_state">PushController</string>
+    <string name="diagnostics_push_state">Push state</string>
     <string name="diagnostics_push_off">Off</string>
     <string name="diagnostics_push_registering">Registering</string>
     <string name="diagnostics_push_active">Active (%1$s)</string>

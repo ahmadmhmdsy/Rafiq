@@ -13,6 +13,9 @@ import app.rafiq.core.contracts.PushState
 import app.rafiq.core.contracts.Session
 import app.rafiq.core.contracts.SessionStore
 import app.rafiq.data.RafiqLog
+import app.rafiq.data.push.PushDelivery
+import app.rafiq.data.push.PushDeliveryControl
+import app.rafiq.data.push.PushService
 import app.rafiq.data.fake.FakeBackendState
 import app.rafiq.data.local.RafiqDatabase
 import app.rafiq.domain.SettingsRepository
@@ -20,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -39,6 +43,7 @@ data class DiagnosticsUiState(
     val appVersion: String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
     val androidVersion: String = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
     val logLines: List<String> = emptyList(),
+    val pushService: PushService? = null,
 )
 
 class DiagnosticsViewModel(
@@ -49,6 +54,7 @@ class DiagnosticsViewModel(
     database: RafiqDatabase,
     private val rafiqLog: RafiqLog,
     private val fakeBackend: FakeBackendState,
+    pushDelivery: PushDeliveryControl? = null,
 ) : ViewModel() {
 
     private val sessionFlow = MutableStateFlow<Session?>(null)
@@ -72,8 +78,9 @@ class DiagnosticsViewModel(
         sessionFlow,
         eventStream.state,
         pushController.state,
-    ) { settings, session, connState, pushState ->
-        ConnectionSnapshot(settings, session, connState, pushState)
+        pushDelivery?.delivery ?: flowOf(PushDelivery()),
+    ) { settings, session, connState, pushState, delivery ->
+        ConnectionSnapshot(settings, session, connState, pushState, delivery.current)
     }
 
     val uiState: StateFlow<DiagnosticsUiState> = combine(
@@ -97,6 +104,7 @@ class DiagnosticsViewModel(
             cachedEvents = counts.third,
             pushMode = settings.pushMode,
             pushState = conn.pushState,
+            pushService = conn.pushService,
             logLines = logs.takeLast(RafiqLog.DIAGNOSTICS_LIMIT),
         )
     }.stateIn(
@@ -120,6 +128,7 @@ class DiagnosticsViewModel(
         appendLine("cached_events: ${state.cachedEvents}")
         appendLine("push_mode: ${state.pushMode.name.lowercase()}")
         appendLine("push_state: ${formatPushState(state.pushState)}")
+        appendLine("push_service: ${state.pushService?.let { if (it.isGoogle) "google" else it.id } ?: "none"}")
         appendLine("app_version: ${state.appVersion}")
         appendLine("android_version: ${state.androidVersion}")
         appendLine()
@@ -136,15 +145,20 @@ class DiagnosticsViewModel(
     private fun formatPushState(state: PushState): String = when (state) {
         PushState.Off -> "Off"
         PushState.Registering -> "Registering"
-        is PushState.Active -> "Active(${state.mode.name.lowercase()}, ${state.endpoint ?: "none"})"
+        is PushState.Active -> "Active(${state.mode.name.lowercase()}, ${endpointHost(state.endpoint)})"
         is PushState.Failed -> "Failed(${state.reason})"
     }
+
+    /** The full endpoint is a private address, and this report is meant to be shared. */
+    private fun endpointHost(endpoint: String?): String =
+        endpoint?.let { runCatching { java.net.URI(it).host }.getOrNull() } ?: "none"
 
     private data class ConnectionSnapshot(
         val settings: app.rafiq.domain.AppSettings,
         val session: Session?,
         val connState: ConnState,
         val pushState: PushState,
+        val pushService: PushService?,
     )
 
     companion object {
@@ -156,6 +170,7 @@ class DiagnosticsViewModel(
             database: RafiqDatabase,
             rafiqLog: RafiqLog,
             fakeBackend: FakeBackendState,
+            pushDelivery: PushDeliveryControl? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = DiagnosticsViewModel(
@@ -166,6 +181,7 @@ class DiagnosticsViewModel(
                 database = database,
                 rafiqLog = rafiqLog,
                 fakeBackend = fakeBackend,
+                pushDelivery = pushDelivery,
             ) as T
         }
     }

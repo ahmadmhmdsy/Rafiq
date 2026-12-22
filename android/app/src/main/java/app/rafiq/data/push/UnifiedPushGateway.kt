@@ -1,6 +1,7 @@
 package app.rafiq.data.push
 
 import android.content.Context
+import android.content.pm.PackageManager
 import org.unifiedpush.android.connector.UnifiedPush
 
 /**
@@ -9,6 +10,12 @@ import org.unifiedpush.android.connector.UnifiedPush
  */
 interface UnifiedPushGateway {
     fun ackDistributor(context: Context): String?
+    fun savedDistributor(context: Context): String?
+
+    /** Installed services. Holds Rafiq's own package when built-in Google push can work. */
+    fun distributors(context: Context): List<String>
+    fun saveDistributor(context: Context, distributor: String)
+    fun distributorLabel(context: Context, distributor: String): String
     fun tryUseCurrentOrDefaultDistributor(context: Context, callback: (Boolean) -> Unit)
     fun register(context: Context, instance: String, messageForDistributor: String?, vapid: String?)
     fun unregister(context: Context, instance: String)
@@ -16,6 +23,21 @@ interface UnifiedPushGateway {
 
 class AndroidUnifiedPushGateway : UnifiedPushGateway {
     override fun ackDistributor(context: Context): String? = UnifiedPush.getAckDistributor(context)
+
+    override fun savedDistributor(context: Context): String? = UnifiedPush.getSavedDistributor(context)
+
+    override fun distributors(context: Context): List<String> = UnifiedPush.getDistributors(context)
+
+    override fun saveDistributor(context: Context, distributor: String) {
+        UnifiedPush.saveDistributor(context, distributor)
+    }
+
+    override fun distributorLabel(context: Context, distributor: String): String = try {
+        val packages = context.packageManager
+        packages.getApplicationLabel(packages.getApplicationInfo(distributor, 0)).toString()
+    } catch (_: PackageManager.NameNotFoundException) {
+        distributor
+    }
 
     // The Activity overload shows the distributor picker; Rafiq also needs the Context overload
     // when no Activity is resumed (bootstrap / background service), so keep this one call.

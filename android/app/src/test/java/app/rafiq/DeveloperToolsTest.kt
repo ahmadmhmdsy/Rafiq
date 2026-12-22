@@ -9,6 +9,7 @@ import app.rafiq.core.contracts.ConnState
 import app.rafiq.core.contracts.EventKinds
 import app.rafiq.core.contracts.NewTaskRequest
 import app.rafiq.core.contracts.PushMode
+import app.rafiq.core.contracts.PushState
 import app.rafiq.core.contracts.Session
 import app.rafiq.core.contracts.SessionStore
 import app.rafiq.core.contracts.TaskState
@@ -249,6 +250,11 @@ class DeveloperToolsTest {
         assertTrue(report.contains("server_mode:"))
         assertTrue(report.contains("last_seq:"))
         assertTrue(report.contains("cached_tasks:"))
+
+        val active = vm.uiState.first().copy(
+            pushState = PushState.Active(PushMode.NTFY, "https://push.example/private-topic"),
+        )
+        assertFalse(vm.formatReport(active).contains("private-topic"))
     }
 
     private class InMemorySettings : SettingsRepository {

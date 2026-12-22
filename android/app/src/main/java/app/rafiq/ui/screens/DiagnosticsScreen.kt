@@ -248,6 +248,12 @@ fun DiagnosticsScreen(
                         )
                         HorizontalDivider(color = tokens.border)
                         DiagRow(
+                            label = stringResource(R.string.diagnostics_push_service),
+                            value = state.pushService?.let { pushServiceName(it) }
+                                ?: stringResource(R.string.settings_push_none),
+                        )
+                        HorizontalDivider(color = tokens.border)
+                        DiagRow(
                             label = stringResource(R.string.diagnostics_app_version),
                             value = state.appVersion,
                         )

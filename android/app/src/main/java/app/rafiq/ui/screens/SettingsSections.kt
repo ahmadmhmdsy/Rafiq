@@ -66,6 +66,8 @@ import app.rafiq.core.contracts.CostDay
 import app.rafiq.core.contracts.Device
 import app.rafiq.core.contracts.PushMode
 import app.rafiq.core.contracts.PushState
+import app.rafiq.data.push.PushDelivery
+import app.rafiq.data.push.PushService
 import app.rafiq.data.push.UnifiedPushPushController
 import app.rafiq.domain.ThemePreset
 import app.rafiq.ui.components.BidiDirectionBlock
@@ -335,6 +337,8 @@ fun NotificationsCard(
     pushError: String?,
     onSelectMode: (PushMode) -> Unit,
     modifier: Modifier = Modifier,
+    delivery: PushDelivery = PushDelivery(),
+    onSelectService: (String) -> Unit = {},
 ) {
     val tokens = RafiqTheme.tokens
     Surface(
@@ -362,6 +366,9 @@ fun NotificationsCard(
                 onClick = { onSelectMode(PushMode.NTFY) },
                 testTag = "settings_push_option_ntfy",
             )
+            if (selectedMode == PushMode.NTFY) {
+                PushServiceChoice(delivery = delivery, onSelectService = onSelectService)
+            }
             HorizontalDivider(color = tokens.border)
             PushOptionRow(
                 icon = Icons.Outlined.NotificationsNone,
@@ -395,6 +402,34 @@ fun NotificationsCard(
         }
     }
 }
+
+/** Names the service carrying push and offers the other installed ones. */
+@Composable
+private fun PushServiceChoice(delivery: PushDelivery, onSelectService: (String) -> Unit) {
+    if (delivery.current == null && delivery.alternatives.isEmpty()) return
+    Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+        delivery.current?.let { service ->
+            Text(
+                text = stringResource(R.string.settings_push_service_current, pushServiceName(service)),
+                style = MaterialTheme.typography.bodySmall,
+                color = RafiqTheme.tokens.mutedText,
+                modifier = Modifier.testTag("settings_push_service_current"),
+            )
+        }
+        for (service in delivery.alternatives) {
+            TextButton(
+                onClick = { onSelectService(service.id) },
+                modifier = Modifier.testTag("settings_push_service_use_" + service.id),
+            ) {
+                Text(stringResource(R.string.settings_push_service_use, pushServiceName(service)))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun pushServiceName(service: PushService): String =
+    if (service.isGoogle) stringResource(R.string.push_service_google) else service.label
 
 /** Maps controller failure reasons (stable strings) to localized text. */
 @Composable
