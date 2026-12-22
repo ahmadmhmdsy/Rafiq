@@ -14,7 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,8 +21,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -68,6 +69,11 @@ class OkHttpEventStream(
     private val _state = MutableStateFlow(ConnState.DISCONNECTED)
     override val state: StateFlow<ConnState> = _state.asStateFlow()
 
+    private val _retryDelayMs = MutableStateFlow<Long?>(null)
+
+    /** Length of the current wait before the next reconnect; null when no retry is scheduled. */
+    val retryDelayMs: StateFlow<Long?> = _retryDelayMs.asStateFlow()
+
     private val _events = MutableSharedFlow<Event>(extraBufferCapacity = 256)
     override val events: SharedFlow<Event> = _events.asSharedFlow()
 
@@ -75,19 +81,21 @@ class OkHttpEventStream(
         stopInternal(updateStateToDisconnected = false)
         streamJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var backoffIndex = 0
+            var attempt = 0
             while (isActive) {
                 if (!networkAvailable.value) {
-                    _state.value = ConnState.DISCONNECTED
+                    setState(ConnState.DISCONNECTED)
                     log.info(TAG, "stream_network_lost; waiting before connecting")
                     networkAvailable.first { it }
                     backoffIndex = 0
+                    attempt = 0
                     log.info(TAG, "stream_network_available; connecting immediately")
                     continue
                 }
 
                 val session = sessionStore.load()
                 if (session == null) {
-                    _state.value = ConnState.DISCONNECTED
+                    setState(ConnState.DISCONNECTED)
                     log.warn(TAG, "Cannot start WebSocket stream: no saved session")
                     return@launch
                 }
@@ -95,12 +103,12 @@ class OkHttpEventStream(
                 val resumeSeq = maxOf(sinceSeq, lastAppliedSeqProvider())
                 val wsUrl = buildWebSocketUrl(session.baseUrl, resumeSeq)
                 if (wsUrl == null) {
-                    _state.value = ConnState.DISCONNECTED
+                    setState(ConnState.DISCONNECTED)
                     log.warn(TAG, "Cannot start WebSocket stream: disallowed or invalid baseUrl")
                     return@launch
                 }
 
-                _state.value = ConnState.CONNECTING
+                setState(ConnState.CONNECTING)
                 log.info(TAG, "Connecting WebSocket stream to ${wsUrl.logSafe} since=$resumeSeq")
 
                 val request = Request.Builder()
@@ -144,7 +152,7 @@ class OkHttpEventStream(
                 val networkWatcher = launch {
                     networkAvailable.first { !it }
                     log.info(TAG, "stream_network_lost since=$resumeSeq; tearing down WebSocket")
-                    _state.value = ConnState.DISCONNECTED
+                    setState(ConnState.DISCONNECTED)
                     socket.cancel()
                     signals.trySend(StreamSignal.NetworkLost)
                 }
@@ -156,7 +164,8 @@ class OkHttpEventStream(
                         when (signal) {
                             StreamSignal.Opened -> {
                                 backoffIndex = 0
-                                _state.value = ConnState.CONNECTED
+                                attempt = 0
+                                setState(ConnState.CONNECTED)
                                 log.info(TAG, "WebSocket connected since=$resumeSeq")
                             }
 
@@ -171,7 +180,7 @@ class OkHttpEventStream(
 
                             is StreamSignal.Closed -> {
                                 if (signal.code == CLOSE_CODE_UNAUTHORIZED) {
-                                    _state.value = ConnState.UNAUTHORIZED
+                                    setState(ConnState.UNAUTHORIZED)
                                     log.warn(TAG, "WebSocket closed with 4401 unauthorized; stopping")
                                     stopPerm = true
                                 } else {
@@ -182,7 +191,7 @@ class OkHttpEventStream(
 
                             is StreamSignal.Failed -> {
                                 if (signal.httpCode == 401) {
-                                    _state.value = ConnState.UNAUTHORIZED
+                                    setState(ConnState.UNAUTHORIZED)
                                     log.warn(TAG, "WebSocket handshake rejected (401); stopping")
                                     stopPerm = true
                                 } else {
@@ -208,16 +217,18 @@ class OkHttpEventStream(
                     return@launch
                 }
 
-                _state.value = ConnState.DISCONNECTED
+                setState(ConnState.DISCONNECTED)
                 if (!networkAvailable.value) {
                     log.info(TAG, "waiting for network before reconnecting")
                     networkAvailable.first { it }
                     backoffIndex = 0
+                    attempt = 0
                     log.info(TAG, "stream_network_available; reconnecting immediately")
                     continue
                 }
                 if (lostDuringSession) {
                     backoffIndex = 0
+                    attempt = 0
                     log.info(TAG, "stream_network_available; reconnecting immediately")
                     continue
                 }
@@ -226,8 +237,14 @@ class OkHttpEventStream(
                 backoffIndex = (backoffIndex + 1).coerceAtMost(backoffDelaysMs.lastIndex)
                 val jitter = jitterMsProvider(baseBackoff).coerceAtLeast(0L)
                 val totalDelay = baseBackoff + jitter
+                attempt += 1
                 log.info(TAG, "Reconnecting WebSocket in ${totalDelay}ms")
-                delay(totalDelay)
+                log.info(TAG, "stream_reconnect attempt=$attempt delay_ms=$totalDelay")
+                _retryDelayMs.value = totalDelay
+                // A network that disappears while waiting makes the countdown meaningless.
+                val lost = withTimeoutOrNull(totalDelay) { networkAvailable.first { !it } } != null
+                _retryDelayMs.value = null
+                if (lost) continue
             }
         }
     }
@@ -237,13 +254,19 @@ class OkHttpEventStream(
         log.info(TAG, "WebSocket stream stopped")
     }
 
+    private fun setState(next: ConnState) {
+        val previous = _state.getAndUpdate { next }
+        if (previous != next) log.info(TAG, "stream_state state=${next.name.lowercase()}")
+    }
+
     private fun stopInternal(updateStateToDisconnected: Boolean) {
         streamJob?.cancel()
         streamJob = null
+        _retryDelayMs.value = null
         activeWebSocket?.close(NORMAL_CLOSE_CODE, "Stopped")
         activeWebSocket = null
         if (updateStateToDisconnected) {
-            _state.value = ConnState.DISCONNECTED
+            setState(ConnState.DISCONNECTED)
         }
     }
 

@@ -1,6 +1,8 @@
 package app.rafiq.data.push
 
+import android.content.Context
 import app.rafiq.RafiqApplication
+import app.rafiq.data.RafiqLog
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
 import org.unifiedpush.android.connector.data.PushEndpoint
@@ -24,14 +26,7 @@ class RafiqPushService : PushService() {
             container.rafiqLog.warn(TAG, "Ignoring encrypted push message (instance=" + instance + ")")
             return
         }
-        val raw = message.content.toString(Charsets.UTF_8)
-        val payload = PushPayloadCodec.decode(raw)
-        if (payload == null) {
-            container.rafiqLog.warn(TAG, "Ignoring malformed push payload (instance=" + instance + ")")
-            return
-        }
-        container.rafiqLog.info(TAG, "Push received: seq=" + payload.seq + " kind=" + payload.kind)
-        PushFetchWorker.enqueue(applicationContext, raw, payload.seq)
+        handlePushPayload(applicationContext, container.rafiqLog, message.content.toString(Charsets.UTF_8))
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) {
@@ -49,5 +44,20 @@ class RafiqPushService : PushService() {
 
     companion object {
         private const val TAG = "RafiqPushService"
+
+        /**
+         * One path for every push: a delivered one and a simulated one from the debug build.
+         * Returns the event number, or null when the payload is malformed and was ignored.
+         */
+        fun handlePushPayload(context: Context, log: RafiqLog, raw: String): Long? {
+            val payload = PushPayloadCodec.decode(raw)
+            if (payload == null) {
+                log.warn(TAG, "Ignoring malformed push payload")
+                return null
+            }
+            log.info(TAG, "Push received: seq=" + payload.seq + " kind=" + payload.kind)
+            PushFetchWorker.enqueue(context, raw, payload.seq)
+            return payload.seq
+        }
     }
 }

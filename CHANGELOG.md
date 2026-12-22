@@ -2,6 +2,12 @@
 
 The app and the server share one version number.
 
+## Next version (not released yet)
+
+### Added
+- Stay connected: alerts straight from your own server on phones without a push service. Off by default.
+- Diagnostics show the last event received and whether Stay connected is running.
+
 ## 0.9.0 (not released yet)
 
 First version prepared for other people to use.

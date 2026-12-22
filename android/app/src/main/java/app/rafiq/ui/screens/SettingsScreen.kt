@@ -273,6 +273,16 @@ fun SettingsScreen(
             NotificationPermissionCard(controller = notificationPermissionController)
 
             if (session != null) {
+                val stayConnected by viewModel.stayConnected.collectAsStateWithLifecycle()
+                StayConnectedCard(
+                    enabled = settings.keepConnectedInBackground,
+                    onEnabledChange = viewModel::setKeepConnectedInBackground,
+                    recommended = settings.pushMode == PushMode.NONE,
+                    startFailed = stayConnected.startFailed,
+                    showBatteryHint = !settings.batteryHintShown,
+                    onBatteryHintDone = viewModel::dismissBatteryHint,
+                )
+
                 SectionHeader(title = stringResource(R.string.settings_section_costs))
 
                 CostsCard(

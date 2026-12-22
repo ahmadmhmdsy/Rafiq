@@ -13,6 +13,7 @@ import app.rafiq.core.contracts.PushState
 import app.rafiq.core.contracts.Session
 import app.rafiq.core.contracts.SessionStore
 import app.rafiq.data.RafiqLog
+import app.rafiq.data.net.StayConnectedState
 import app.rafiq.data.push.PushDelivery
 import app.rafiq.data.push.PushDeliveryControl
 import app.rafiq.data.push.PushService
@@ -22,10 +23,13 @@ import app.rafiq.domain.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 data class DiagnosticsUiState(
     val useFakeServer: Boolean = true,
@@ -44,6 +48,9 @@ data class DiagnosticsUiState(
     val androidVersion: String = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
     val logLines: List<String> = emptyList(),
     val pushService: PushService? = null,
+    val stayConnected: Boolean = false,
+    val serviceRunning: Boolean = false,
+    val lastEventAt: String? = null,
 )
 
 class DiagnosticsViewModel(
@@ -55,6 +62,8 @@ class DiagnosticsViewModel(
     private val rafiqLog: RafiqLog,
     private val fakeBackend: FakeBackendState,
     pushDelivery: PushDeliveryControl? = null,
+    stayConnected: Flow<StayConnectedState> = flowOf(StayConnectedState()),
+    lastEventAtMs: Flow<Long?> = flowOf(null),
 ) : ViewModel() {
 
     private val sessionFlow = MutableStateFlow<Session?>(null)
@@ -87,7 +96,9 @@ class DiagnosticsViewModel(
         connectionFlow,
         countsFlow,
         rafiqLog.lines,
-    ) { conn, counts, logs ->
+        stayConnected,
+        lastEventAtMs,
+    ) { conn, counts, logs, service, lastEvent ->
         val settings = conn.settings
         val session = conn.session
         val useFake = settings.useFakeServer
@@ -106,6 +117,9 @@ class DiagnosticsViewModel(
             pushState = conn.pushState,
             pushService = conn.pushService,
             logLines = logs.takeLast(RafiqLog.DIAGNOSTICS_LIMIT),
+            stayConnected = settings.keepConnectedInBackground,
+            serviceRunning = service.serviceRunning,
+            lastEventAt = lastEvent?.let { Instant.ofEpochMilli(it).truncatedTo(ChronoUnit.SECONDS).toString() },
         )
     }.stateIn(
         scope = viewModelScope,
@@ -123,6 +137,9 @@ class DiagnosticsViewModel(
         appendLine("device_id: ${state.deviceId ?: "none"}")
         appendLine("event_stream_state: ${state.eventStreamState.name}")
         appendLine("last_seq: ${state.lastSeq}")
+        appendLine("last_event_at: ${state.lastEventAt ?: "none"}")
+        appendLine("stay_connected: ${state.stayConnected}")
+        appendLine("service_running: ${state.serviceRunning}")
         appendLine("cached_tasks: ${state.cachedTasks}")
         appendLine("cached_approvals: ${state.cachedApprovals}")
         appendLine("cached_events: ${state.cachedEvents}")
@@ -171,6 +188,8 @@ class DiagnosticsViewModel(
             rafiqLog: RafiqLog,
             fakeBackend: FakeBackendState,
             pushDelivery: PushDeliveryControl? = null,
+            stayConnected: Flow<StayConnectedState> = flowOf(StayConnectedState()),
+            lastEventAtMs: Flow<Long?> = flowOf(null),
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = DiagnosticsViewModel(
@@ -182,6 +201,8 @@ class DiagnosticsViewModel(
                 rafiqLog = rafiqLog,
                 fakeBackend = fakeBackend,
                 pushDelivery = pushDelivery,
+                stayConnected = stayConnected,
+                lastEventAtMs = lastEventAtMs,
             ) as T
         }
     }

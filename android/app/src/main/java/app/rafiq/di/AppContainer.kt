@@ -28,8 +28,10 @@ import app.rafiq.data.net.AndroidNetworkMonitor
 import app.rafiq.data.net.HttpAgentApi
 import app.rafiq.data.net.NetworkMonitor
 import app.rafiq.data.net.OkHttpEventStream
+import app.rafiq.data.net.RafiqConnectionService
 import app.rafiq.data.net.RoutingAgentApi
 import app.rafiq.data.net.RoutingEventStream
+import app.rafiq.data.net.StayConnectedController
 import app.rafiq.data.net.StreamLifecycleCoordinator
 import app.rafiq.data.pairing.CameraPairingScanner
 import app.rafiq.data.push.ApprovalActionHandler
@@ -49,6 +51,9 @@ import app.rafiq.domain.SessionMonitor
 import app.rafiq.domain.SettingsRepository
 import app.rafiq.domain.ai.AiProviderStore
 import app.rafiq.domain.ai.LlmClient
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -102,6 +107,8 @@ class AppContainer(context: Context) {
         },
         onUnauthorized = { sessionMonitor.reportUnauthorized() },
     )
+
+    val streamRetryDelayMs: StateFlow<Long?> get() = okHttpEventStream.retryDelayMs
 
     val eventStream: EventStream by lazy {
         if (BuildConfig.DEBUG) {
@@ -183,6 +190,11 @@ class AppContainer(context: Context) {
             .build()
     }
 
+    private val _lastEventAtMs = MutableStateFlow<Long?>(null)
+
+    /** When this process last received events from the server; shown in Diagnostics. */
+    val lastEventAtMs: StateFlow<Long?> = _lastEventAtMs.asStateFlow()
+
     val syncRepository: SyncRepository by lazy {
         SyncRepository(
             database = database,
@@ -190,7 +202,10 @@ class AppContainer(context: Context) {
             agentApi = agentApi,
             eventStream = eventStream,
             log = rafiqLog,
-            onEventsApplied = { events -> rafiqNotifier.notifyForBackgroundEvents(events) },
+            onEventsApplied = { events ->
+                if (events.isNotEmpty()) _lastEventAtMs.value = System.currentTimeMillis()
+                rafiqNotifier.notifyForBackgroundEvents(events)
+            },
             isOnline = {
                 // The debug fake server lives inside the app and needs no network.
                 networkMonitor.isOnline.value ||
@@ -204,7 +219,27 @@ class AppContainer(context: Context) {
             syncRepository = syncRepository,
             sessionStore = sessionMonitor,
             log = rafiqLog,
-            onAppForeground = { rafiqNotifier.cancelAll() },
+            onAppForeground = {
+                rafiqNotifier.cancelAll()
+                stayConnectedController.onAppForeground()
+            },
+            onAppBackground = { stayConnectedController.onAppBackground() },
+            keepStreamInBackground = { stayConnectedController.keepsStreamInBackground },
+        )
+    }
+
+    val stayConnectedController: StayConnectedController by lazy {
+        StayConnectedController(
+            settings = settingsRepository.settings,
+            session = sessionMonitor.session,
+            sessionInitialized = sessionMonitor.initialized,
+            isUnauthorized = sessionMonitor.isUnauthorized,
+            streamState = eventStream.state,
+            launcher = RafiqConnectionService.launcher(appContext),
+            startStream = { syncRepository.refreshOrStartStream() },
+            stopStream = { syncRepository.stop() },
+            onUnauthorizedInBackground = { rafiqNotifier.postSignedOut() },
+            log = rafiqLog,
         )
     }
 

@@ -509,4 +509,28 @@
     <string name="scheduled_tasks_title">المهام المجدولة</string>
     <string name="scheduled_runs_on_phone">تعمل من هذا الهاتف</string>
     <string name="scheduled_tasks_empty">لا توجد مهام مجدولة محلياً بعد.</string>
+
+    <!-- Stay connected -->
+    <string name="notification_channel_connection">الاتصال</string>
+    <string name="notification_channel_connection_desc">يظهر ما دام رفيق متصلًا بخادمك</string>
+    <string name="notification_connection_title">رفيق يبقى متصلًا</string>
+    <string name="notification_connection_connected">متصل بـ %1$s</string>
+    <string name="notification_connection_reconnecting">جارٍ إعادة الاتصال…</string>
+    <string name="notification_connection_retrying">غير متصل: المحاولة التالية خلال %1$d ث</string>
+    <string name="notification_connection_waiting">غير متصل: بانتظار الشبكة</string>
+    <string name="notification_connection_stop">إيقاف</string>
+    <string name="notification_signed_out_title">توقف وصول تنبيهات رفيق</string>
+    <string name="notification_signed_out_body">لم يعد خادمك يقبل هذا الهاتف. افتح رفيق للاقتران من جديد.</string>
+    <string name="settings_stay_connected_title">البقاء متصلًا</string>
+    <string name="settings_stay_connected_body">يُبقي اتصالًا مفتوحًا مع خادمك لتصل التنبيهات دون خدمة إشعارات. يستهلك بطارية أكثر ويعرض إشعارًا دائمًا.</string>
+    <string name="settings_stay_connected_recommended">موصى به: لم تُختر خدمة إشعارات.</string>
+    <string name="settings_stay_connected_failed">لم يسمح أندرويد ببدء الاتصال. أغلق رفيق ثم افتحه مجددًا.</string>
+    <string name="settings_stay_connected_battery_hint">قد يوقف أندرويد رفيق مؤقتًا لتوفير البطارية. لتصل التنبيهات بثبات، ابحث عن رفيق في إعدادات البطارية واختر «عدم التحسين» أو «غير مقيّد».</string>
+    <string name="settings_stay_connected_autostart_hint">في هواتف شاومي وريدمي وبوكو، فعّل أيضًا التشغيل التلقائي لرفيق من إعدادات التطبيق.</string>
+    <string name="settings_stay_connected_open_battery">فتح إعدادات البطارية</string>
+    <string name="settings_stay_connected_battery_later">ليس الآن</string>
+    <string name="diagnostics_last_event_at">آخر حدث مستلم</string>
+    <string name="diagnostics_last_event_none">لا شيء منذ بدء التطبيق</string>
+    <string name="diagnostics_stay_connected_running">مفعّل ويعمل</string>
+    <string name="diagnostics_stay_connected_not_running">مفعّل ولا يعمل</string>
 </resources>

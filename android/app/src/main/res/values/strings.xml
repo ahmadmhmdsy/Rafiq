@@ -509,4 +509,28 @@
     <string name="scheduled_tasks_title">Scheduled tasks</string>
     <string name="scheduled_runs_on_phone">Runs on this phone</string>
     <string name="scheduled_tasks_empty">No tasks scheduled locally yet.</string>
+
+    <!-- Stay connected -->
+    <string name="notification_channel_connection">Connection</string>
+    <string name="notification_channel_connection_desc">Shown while Rafiq stays connected to your server</string>
+    <string name="notification_connection_title">Rafiq stays connected</string>
+    <string name="notification_connection_connected">Connected to %1$s</string>
+    <string name="notification_connection_reconnecting">Reconnecting…</string>
+    <string name="notification_connection_retrying">Offline: next try within %1$d s</string>
+    <string name="notification_connection_waiting">Offline: waiting for a network</string>
+    <string name="notification_connection_stop">Stop</string>
+    <string name="notification_signed_out_title">Rafiq stopped getting alerts</string>
+    <string name="notification_signed_out_body">Your server no longer accepts this phone. Open Rafiq to pair again.</string>
+    <string name="settings_stay_connected_title">Stay connected</string>
+    <string name="settings_stay_connected_body">Keeps a connection open to your own server, so alerts arrive without a push service. Uses more battery and shows a permanent notification.</string>
+    <string name="settings_stay_connected_recommended">Recommended: no push service is selected.</string>
+    <string name="settings_stay_connected_failed">Android did not allow the connection to start. Close Rafiq and open it again.</string>
+    <string name="settings_stay_connected_battery_hint">Android may pause Rafiq to save battery. For reliable alerts, find Rafiq in the battery settings and choose “Don\'t optimize” or “Unrestricted”.</string>
+    <string name="settings_stay_connected_autostart_hint">On Xiaomi, Redmi and POCO phones, also turn on Autostart for Rafiq in the app settings.</string>
+    <string name="settings_stay_connected_open_battery">Open battery settings</string>
+    <string name="settings_stay_connected_battery_later">Not now</string>
+    <string name="diagnostics_last_event_at">Last event received</string>
+    <string name="diagnostics_last_event_none">None since the app started</string>
+    <string name="diagnostics_stay_connected_running">On, running</string>
+    <string name="diagnostics_stay_connected_not_running">On, not running</string>
 </resources>

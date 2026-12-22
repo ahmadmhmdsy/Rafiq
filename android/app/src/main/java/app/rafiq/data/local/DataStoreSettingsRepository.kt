@@ -40,6 +40,8 @@ class DataStoreSettingsRepository(
         val USE_FAKE_SERVER = booleanPreferencesKey("useFakeServer")
         val CONFIRM_BEFORE_APPROVE = booleanPreferencesKey("confirmBeforeApprove")
         val REDUCED_MOTION = booleanPreferencesKey("reducedMotion")
+        val KEEP_CONNECTED = booleanPreferencesKey("keepConnectedInBackground")
+        val BATTERY_HINT_SHOWN = booleanPreferencesKey("batteryHintShown")
     }
 
     override val settings: Flow<AppSettings> = dataStore.data
@@ -56,6 +58,8 @@ class DataStoreSettingsRepository(
                 },
                 confirmBeforeApprove = prefs[Keys.CONFIRM_BEFORE_APPROVE] ?: true,
                 reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
+                keepConnectedInBackground = prefs[Keys.KEEP_CONNECTED] ?: false,
+                batteryHintShown = prefs[Keys.BATTERY_HINT_SHOWN] ?: false,
             )
         }
         .flowOn(ioDispatcher)
@@ -120,6 +124,22 @@ class DataStoreSettingsRepository(
         withContext(ioDispatcher) {
             dataStore.edit { prefs ->
                 prefs[Keys.REDUCED_MOTION] = enabled
+            }
+        }
+    }
+
+    override suspend fun setKeepConnectedInBackground(enabled: Boolean) {
+        withContext(ioDispatcher) {
+            dataStore.edit { prefs ->
+                prefs[Keys.KEEP_CONNECTED] = enabled
+            }
+        }
+    }
+
+    override suspend fun setBatteryHintShown(shown: Boolean) {
+        withContext(ioDispatcher) {
+            dataStore.edit { prefs ->
+                prefs[Keys.BATTERY_HINT_SHOWN] = shown
             }
         }
     }

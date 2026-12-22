@@ -214,6 +214,22 @@ fun DiagnosticsScreen(
                         )
                         HorizontalDivider(color = tokens.border)
                         DiagRow(
+                            label = stringResource(R.string.diagnostics_last_event_at),
+                            value = state.lastEventAt ?: stringResource(R.string.diagnostics_last_event_none),
+                        )
+                        HorizontalDivider(color = tokens.border)
+                        DiagRow(
+                            label = stringResource(R.string.settings_stay_connected_title),
+                            value = stringResource(
+                                when {
+                                    !state.stayConnected -> R.string.diagnostics_push_off
+                                    state.serviceRunning -> R.string.diagnostics_stay_connected_running
+                                    else -> R.string.diagnostics_stay_connected_not_running
+                                },
+                            ),
+                        )
+                        HorizontalDivider(color = tokens.border)
+                        DiagRow(
                             label = stringResource(R.string.diagnostics_cached_tasks),
                             value = state.cachedTasks.toString(),
                         )

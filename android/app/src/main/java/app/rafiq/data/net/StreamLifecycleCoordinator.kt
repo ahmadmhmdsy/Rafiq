@@ -16,7 +16,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Starts the sync stream when the app comes to the foreground and stops it
- * 30 seconds after the app goes to the background via [ProcessLifecycleOwner].
+ * 30 seconds after the app goes to the background via [ProcessLifecycleOwner], unless Stay
+ * connected keeps it open ([keepStreamInBackground]).
  */
 class StreamLifecycleCoordinator(
     private val syncRepository: SyncRepository,
@@ -25,6 +26,8 @@ class StreamLifecycleCoordinator(
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val backgroundStopDelayMs: Long = BACKGROUND_STOP_DELAY_MS,
     private val onAppForeground: (() -> Unit)? = null,
+    private val onAppBackground: (() -> Unit)? = null,
+    private val keepStreamInBackground: () -> Boolean = { false },
 ) : DefaultLifecycleObserver {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -60,6 +63,12 @@ class StreamLifecycleCoordinator(
     }
 
     override fun onStop(owner: LifecycleOwner) {
+        onAppBackground?.invoke()
+        if (keepStreamInBackground()) {
+            // The connection service owns the stream now and stops it when the service ends.
+            log.info(TAG, "App backgrounded; Stay connected keeps the EventStream open")
+            return
+        }
         foregroundStartJob?.cancel()
         foregroundStartJob = null
 

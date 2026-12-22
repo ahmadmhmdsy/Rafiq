@@ -25,6 +25,8 @@ import app.rafiq.data.RafiqLog
 import app.rafiq.data.local.ApprovalDao
 import app.rafiq.data.local.RafiqDatabase
 import app.rafiq.data.local.RafiqJson
+import app.rafiq.data.net.ConnectionStatus
+import app.rafiq.data.net.RafiqConnectionService
 import app.rafiq.domain.SettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -102,12 +104,20 @@ class RafiqNotifier(
         ).apply {
             description = context.getString(R.string.notification_channel_brief_desc)
         }
+        val connection = NotificationChannel(
+            CHANNEL_CONNECTION,
+            context.getString(R.string.notification_channel_connection),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = context.getString(R.string.notification_channel_connection_desc)
+            setShowBadge(false)
+        }
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager == null) {
             log.warn(TAG, "notification_channels_unavailable")
             return
         }
-        manager.createNotificationChannels(listOf(approvals, tasks, brief))
+        manager.createNotificationChannels(listOf(approvals, tasks, brief, connection))
         val locale = context.resources.configuration.locales[0]?.toLanguageTag() ?: "und"
         log.info(TAG, "notification_channels_ensured locale=" + locale)
     }
@@ -327,6 +337,42 @@ class RafiqNotifier(
     }
 
     fun cancelMissedAlert() = cancel(MISSED_ALERT_ID)
+
+    /** The permanent notification Android requires while Stay connected runs. */
+    fun connectionNotification(status: ConnectionStatus, turnOff: PendingIntent): Notification {
+        val text = when (status) {
+            is ConnectionStatus.Connected ->
+                appContext.getString(R.string.notification_connection_connected, status.serverName)
+            ConnectionStatus.Reconnecting -> appContext.getString(R.string.notification_connection_reconnecting)
+            is ConnectionStatus.Retrying ->
+                appContext.getString(R.string.notification_connection_retrying, status.seconds.toInt())
+            ConnectionStatus.WaitingForNetwork ->
+                appContext.getString(R.string.notification_connection_waiting)
+        }
+        return NotificationCompat.Builder(appContext, CHANNEL_CONNECTION)
+            .setSmallIcon(R.drawable.ic_stat_rafiq)
+            .setContentTitle(appContext.getString(R.string.notification_connection_title))
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(openAppPendingIntent(DESTINATION_TASKS, RafiqConnectionService.NOTIFICATION_ID))
+            .addAction(0, appContext.getString(R.string.notification_connection_stop), turnOff)
+            .build()
+    }
+
+    /** Stay connected ended because the server no longer accepts this phone: say so. */
+    fun postSignedOut() {
+        val notification = baseBuilder(CHANNEL_TASKS)
+            .setContentTitle(appContext.getString(R.string.notification_signed_out_title))
+            .setContentText(appContext.getString(R.string.notification_signed_out_body))
+            .setContentIntent(openAppPendingIntent(DESTINATION_TASKS, SIGNED_OUT_ID))
+            .build()
+        notify(SIGNED_OUT_ID, notification, "signed_out")
+    }
 
     fun cancelAll() {
         manager.cancelAll()
@@ -730,9 +776,13 @@ class RafiqNotifier(
         const val CHANNEL_APPROVALS = "rafiq_approvals"
         const val CHANNEL_TASKS = "rafiq_tasks"
         const val CHANNEL_BRIEF = "rafiq_brief"
+        const val CHANNEL_CONNECTION = "rafiq_connection"
 
         /** Negative, so it never collides with approval or event notification ids. */
         const val MISSED_ALERT_ID = -1
+
+        /** -2 is the permanent connection notification ([RafiqConnectionService.NOTIFICATION_ID]). */
+        const val SIGNED_OUT_ID = -3
 
         private val NOTIFY_TASK_STATES = setOf(
             TaskState.NEEDS_YOU,

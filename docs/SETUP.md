@@ -275,6 +275,25 @@ or use the pasted link.
 Push payloads contain only `v`, `seq`, `kind`, `task_id` and `approval_id` — never prompts or
 file contents. The app wakes and fetches the events over authenticated HTTPS.
 
+#### Stay connected (no push service)
+
+For phones where neither Google nor ntfy can deliver alerts. In Rafiq choose **Settings → Stay
+connected**. Rafiq then keeps one connection open to your own server while the app is closed, and
+nothing passes through another company.
+
+- Android shows a permanent notification while it runs. Its **Stop** button turns the setting off.
+- It uses more battery than instant alerts. Leave it off if those work for you.
+- Android may still pause Rafiq. Right after you turn it on, choose **Open battery settings** and
+  exempt Rafiq. On Xiaomi, Redmi and POCO phones also turn on **Autostart** for Rafiq.
+- With the screen off for a long time, a lost connection may only come back when the phone next wakes.
+- It starts again after a phone restart or an app update.
+
+Developer check, debug builds only. This acts as if a push had arrived:
+
+```powershell
+adb shell "am broadcast -a app.rafiq.debug.SIMULATE_PUSH -n app.rafiq/.debug.DebugPushReceiver --es payload '{\"v\":1,\"seq\":12,\"kind\":\"approval.requested\"}'"
+```
+
 #### Push probe (developer check)
 
 `scripts/push_probe.py` sends one encrypted Web Push using the server's VAPID key (it never prints
@@ -768,6 +787,18 @@ uv run rafiq brief --now
 
 تحتوي حمولة الدفع على `v` و`seq` و`kind` و`task_id` و`approval_id` فقط — لا نصوص أوامر ولا
 محتوى ملفات. يستيقظ التطبيق ويجلب الأحداث عبر HTTPS الموثّق.
+
+#### البقاء متصلًا (دون خدمة إشعارات)
+
+للهواتف التي لا تصلها التنبيهات عبر Google ولا عبر ntfy. في رفيق اختر **الإعدادات ← البقاء متصلًا**. يُبقي
+رفيق عندها اتصالًا واحدًا مفتوحًا مع خادمك والتطبيق مغلق، ولا يمر شيء عبر شركة أخرى.
+
+- يعرض أندرويد إشعارًا دائمًا أثناء العمل، وزر **إيقاف** فيه يعطّل هذا الإعداد.
+- يستهلك بطارية أكثر من التنبيهات الفورية، فاتركه معطّلًا إن كانت تعمل لديك.
+- قد يوقف أندرويد رفيق مؤقتًا رغم ذلك. بعد التفعيل اختر **فتح إعدادات البطارية** واستثنِ رفيق. وفي هواتف
+  شاومي وريدمي وبوكو فعّل أيضًا **التشغيل التلقائي** لرفيق.
+- إن بقيت الشاشة مطفأة طويلًا وانقطع الاتصال، فقد لا يعود إلا عندما يستيقظ الهاتف.
+- يعمل من جديد بعد إعادة تشغيل الهاتف أو تحديث التطبيق.
 
 #### أداة فحص الدفع (للمطوّر)
 

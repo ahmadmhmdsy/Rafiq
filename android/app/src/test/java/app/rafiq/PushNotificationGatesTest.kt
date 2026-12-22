@@ -324,13 +324,16 @@ class PushNotificationGatesTest {
         assertEquals("Approval requests", englishApprovals.name.toString())
         assertEquals("Task updates", englishTasks.name.toString())
         assertEquals("Morning brief", englishBrief.name.toString())
+        val connection = notificationManager.getNotificationChannel(RafiqNotifier.CHANNEL_CONNECTION)
+        assertEquals("Connection", connection.name.toString())
+        assertEquals(NotificationManager.IMPORTANCE_LOW, connection.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, englishApprovals.importance)
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, englishTasks.importance)
         assertTrue(log.lastLines().any { it.contains("notification_channels_ensured locale=en") })
 
-        // Re-running is idempotent: same three channels, same importance, no duplicates.
+        // Re-running is idempotent: same four channels, same importance, no duplicates.
         localizedNotifier.ensureChannels(englishContext)
-        assertEquals(3, notificationManager.notificationChannels.size)
+        assertEquals(4, notificationManager.notificationChannels.size)
         assertEquals("Task updates", notificationManager.getNotificationChannel(RafiqNotifier.CHANNEL_TASKS).name.toString())
     }
 

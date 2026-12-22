@@ -106,6 +106,7 @@ fun RafiqApp(
             aiProviderStore = container.aiProviderStore,
             cancelNotifications = { container.rafiqNotifier.cancelAll() },
             log = container.rafiqLog,
+            stayConnected = container.stayConnectedController.state,
         ),
     )
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
@@ -651,6 +652,8 @@ fun RafiqApp(
                                                 rafiqLog = container.rafiqLog,
                                                 fakeBackend = container.fakeBackend,
                                                 pushDelivery = container.unifiedPushPushController,
+                                                stayConnected = container.stayConnectedController.state,
+                                                lastEventAtMs = container.lastEventAtMs,
                                             ),
                                         )
                                         DiagnosticsScreen(

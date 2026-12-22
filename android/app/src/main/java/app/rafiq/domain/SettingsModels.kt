@@ -53,6 +53,8 @@ data class AppSettings(
     val useFakeServer: Boolean = true,
     val confirmBeforeApprove: Boolean = true,
     val reducedMotion: Boolean = false,
+    val keepConnectedInBackground: Boolean = false,
+    val batteryHintShown: Boolean = false,
 )
 
 interface SettingsRepository {
@@ -68,4 +70,6 @@ interface SettingsRepository {
     suspend fun setUseFakeServer(enabled: Boolean)
     suspend fun setConfirmBeforeApprove(confirm: Boolean)
     suspend fun setReducedMotion(enabled: Boolean) {}
+    suspend fun setKeepConnectedInBackground(enabled: Boolean) {}
+    suspend fun setBatteryHintShown(shown: Boolean) {}
 }

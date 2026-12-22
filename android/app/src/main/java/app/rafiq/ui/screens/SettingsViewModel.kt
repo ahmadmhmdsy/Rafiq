@@ -15,6 +15,7 @@ import app.rafiq.data.RafiqLog
 import app.rafiq.data.push.PushDelivery
 import app.rafiq.data.push.PushDeliveryControl
 import app.rafiq.data.SyncRepository
+import app.rafiq.data.net.StayConnectedState
 import app.rafiq.domain.AppLanguage
 import app.rafiq.domain.AppSettings
 import app.rafiq.domain.SessionMonitor
@@ -80,6 +81,7 @@ class SettingsViewModel(
     private val aiProviderStore: AiProviderStore? = null,
     private val cancelNotifications: () -> Unit = {},
     private val log: RafiqLog = RafiqLog(),
+    val stayConnected: StateFlow<StayConnectedState> = MutableStateFlow(StayConnectedState()),
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(SettingsLocalState())
@@ -171,6 +173,18 @@ class SettingsViewModel(
     fun setConfirmBeforeApprove(confirm: Boolean) {
         viewModelScope.launch {
             settingsRepository.setConfirmBeforeApprove(confirm)
+        }
+    }
+
+    fun setKeepConnectedInBackground(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setKeepConnectedInBackground(enabled)
+        }
+    }
+
+    fun dismissBatteryHint() {
+        viewModelScope.launch {
+            settingsRepository.setBatteryHintShown(true)
         }
     }
 
@@ -422,6 +436,7 @@ class SettingsViewModel(
             aiProviderStore: AiProviderStore? = null,
             cancelNotifications: () -> Unit = {},
             log: RafiqLog = RafiqLog(),
+            stayConnected: StateFlow<StayConnectedState> = MutableStateFlow(StayConnectedState()),
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -436,6 +451,7 @@ class SettingsViewModel(
                         aiProviderStore = aiProviderStore,
                         cancelNotifications = cancelNotifications,
                         log = log,
+                        stayConnected = stayConnected,
                     ) as T
             }
     }
