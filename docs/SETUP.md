@@ -75,7 +75,19 @@ Rafiq keeps machine-local state in **`~/.rafiq`** (`%USERPROFILE%\.rafiq` on Win
 | `server_id` | this server's identity (created on first start) |
 | `vapid_private.pem` | Web Push VAPID key, generated on first start; never share it |
 
-Run these from the `server/` folder (the one that contains `config.example.yaml`):
+**Quick way.** Install your agent first (and Tailscale, step 7, if you want the phone address filled
+in), then run this from the `server/` folder with your own project folder:
+
+```powershell
+uv run rafiq setup --repo "C:\path\to\my-project"
+```
+
+It finds Claude Code and dsh on `PATH` and writes `config.yaml`. Repeat `--repo` for more projects. Add
+`--autostart` to also start Rafiq when you log in. It never overwrites an existing config, never
+touches `.env` and changes nothing in Tailscale. Then go to step 5. If dsh runs from a source checkout,
+or you want other settings, edit the file or use the manual way below.
+
+**Manual way.** Run these from the `server/` folder (the one that contains `config.example.yaml`):
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.rafiq"
@@ -387,7 +399,8 @@ server until you decide or the timeout expires.
 
    Sign out and back in to confirm it starts automatically.
 
-**Option B: Startup folder (simplest).** Press Win+R, type `shell:startup`, and save this as
+**Option B: Startup folder (simplest).** Run `uv run rafiq setup --autostart` from `server/`. To do it by
+hand instead, press Win+R, type `shell:startup`, and save this as
 `rafiq.cmd` in the folder that opens:
 
 ```bat
@@ -403,8 +416,8 @@ To stop the server: Task Scheduler → select `Rafiq Server` → **End**, or
 `Stop-ScheduledTask -TaskName "Rafiq Server"`. Ending the task can leave its `uv`/Python child
 running: check `Get-NetTCPConnection -LocalPort 8787 -State Listen` and, if port 8787 is still
 listening, stop the owning process (`Stop-Process -Id <OwningProcess>`). Do not start a second
-server on port 8787 while one is running. If you move the checkout, update the task action and
-shortcut. The morning list is only sent while the server runs and the PC is awake at `brief_time`;
+server on port 8787 while one is running. If you move the checkout, update the task action or
+delete `rafiq.cmd` from the Startup folder and run setup again. Use only one of the two options. The morning list is only sent while the server runs and the PC is awake at `brief_time`;
 adjust Windows sleep settings if the PC sleeps before 08:00.
 
 ### Security and operations
@@ -554,7 +567,23 @@ uv run ruff check .
 | `server_id` | هوية الخادم (تُنشأ عند أول تشغيل) |
 | `vapid_private.pem` | مفتاح VAPID الخاص بـ Web Push، يُنشأ عند أول تشغيل؛ لا تشاركه |
 
-شغّل هذه الأوامر من مجلد `server/` (الذي يحوي `config.example.yaml`):
+**الطريقة السريعة.** ثبّت الوكيل أولًا (وTailscale في الخطوة ٧ إن أردت تعبئة عنوان الهاتف تلقائيًا)،
+ثم شغّل هذا الأمر من مجلد `server/` مع مسار مشروعك:
+
+</div>
+
+```powershell
+uv run rafiq setup --repo "C:\path\to\my-project"
+```
+
+<div dir="rtl">
+
+يعثر الأمر على Claude Code وdsh في `PATH` ويكتب `config.yaml`. كرّر `--repo` لإضافة مشاريع أخرى، وأضف
+`--autostart` لتشغيل رفيق عند تسجيل الدخول أيضًا. لا يستبدل ملف إعداد موجودًا، ولا يلمس `.env`، ولا يغيّر
+شيئًا في Tailscale. بعدها انتقل إلى الخطوة ٥. إن كان dsh يعمل من نسخة المصدر أو أردت إعدادات أخرى، فعدّل
+الملف أو استخدم الطريقة اليدوية أدناه.
+
+**الطريقة اليدوية.** شغّل هذه الأوامر من مجلد `server/` (الذي يحوي `config.example.yaml`):
 
 </div>
 
@@ -902,7 +931,8 @@ Invoke-RestMethod http://127.0.0.1:8787/v1/health
 
    ثم سجّل الخروج والدخول للتأكد من التشغيل التلقائي.
 
-**الخيار ب: مجلد بدء التشغيل (الأبسط).** اضغط Win+R واكتب `shell:startup`، واحفظ الملف
+**الخيار ب: مجلد بدء التشغيل (الأبسط).** شغّل `uv run rafiq setup --autostart` من مجلد `server/`. وللإعداد
+اليدوي بدلًا من ذلك، اضغط Win+R واكتب `shell:startup`، واحفظ الملف
 `rafiq.cmd` في المجلد الذي يُفتح:
 
 </div>

@@ -7,6 +7,7 @@ The app and the server share one version number.
 ### Added
 - Stay connected: alerts straight from your own server on phones without a push service. Off by default.
 - Diagnostics show the last event received and whether Stay connected is running.
+- `rafiq setup` writes the first config from what is installed and can start Rafiq when you log in.
 
 ## 0.9.0 (not released yet)
 

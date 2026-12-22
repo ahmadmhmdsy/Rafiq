@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import io
+import os
+import shutil
 import sys
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 import structlog
 import typer
@@ -20,6 +23,7 @@ app.add_typer(devices_app, name="devices")
 worktree_app = typer.Typer(no_args_is_help=True, help="Manage task worktrees.")
 app.add_typer(worktree_app, name="worktree")
 
+REPO_OPTION = typer.Option([], "--repo", help="A Git folder agents may work in. Repeat for more.")
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -107,6 +111,62 @@ def serve(
         port=settings.port,
         loop="asyncio",
         log_config=None,
+    )
+
+
+@app.command()
+def setup(
+    repo: list[Path] = REPO_OPTION,
+    autostart: bool = typer.Option(False, "--autostart", help="Also start Rafiq when you log in (Windows)."),
+) -> None:
+    """Write a first config.yaml from what is installed here. Never overwrites files or touches .env."""
+    from rafiq import setup as steps
+    from rafiq.config import config_file, get_settings
+    from rafiq.doctor import run_command
+
+    _utf8_stdout()
+    if autostart and sys.platform != "win32":
+        typer.echo("--autostart works on Windows only. Nothing was changed.", err=True)
+        raise typer.Exit(2)
+    target = config_file()
+    if target.exists():
+        typer.echo(f"Kept your config: {target}")
+        if repo:
+            typer.echo("  --repo was not used. Add folders under `repos:` in that file.")
+    else:
+        try:
+            agents = steps.find_agents(shutil.which)
+            if not agents:
+                raise steps.SetupError(steps.NO_AGENT)
+            if not repo:
+                raise steps.SetupError(steps.NO_REPO)
+            repos = steps.named_repos(repo, shutil.which, run_command)
+        except steps.SetupError as e:
+            typer.echo(f"{e}\nNothing was changed.", err=True)
+            raise typer.Exit(1) from None
+        url = steps.tailscale_url(shutil.which, run_command)
+        if not steps.create_file(target, steps.render_config(agents, repos, url)):
+            typer.echo(f"{target} appeared meanwhile and was kept.", err=True)
+            raise typer.Exit(1)
+        typer.echo(f"Created {target}")
+        typer.echo(f"  Agents: {', '.join(a.name for a in agents.values())}")
+        typer.echo(f"  Projects: {', '.join(repos)}")
+        typer.echo(f"  Phone address: {url or 'not set (Tailscale is not ready)'}")
+    if autostart:
+        serve_ps1 = Path(__file__).resolve().parents[1] / "scripts" / "serve.ps1"
+        link = steps.startup_folder(os.environ["APPDATA"]) / steps.AUTOSTART_NAME
+        script = steps.autostart_script(serve_ps1, os.environ.get("RAFIQ_DATA_DIR"))
+        if steps.create_file(link, script):
+            typer.echo(f"Rafiq starts when you log in. To undo, delete {link}")
+        else:
+            typer.echo(f"Kept the existing login start file: {link}")
+    port = get_settings().port
+    typer.echo(
+        "\nNext:\n"
+        f"  1. Put your API keys in {target.parent / '.env'} yourself (names are in docs/SETUP.md)\n"
+        f"  2. tailscale serve --bg {port}\n"
+        "  3. uv run rafiq doctor\n"
+        "  4. uv run rafiq serve, then uv run rafiq pair in a second terminal"
     )
 
 
