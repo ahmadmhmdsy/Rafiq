@@ -96,6 +96,9 @@ interface EventDao {
     @Query("SELECT * FROM events ORDER BY seq DESC LIMIT :limit")
     suspend fun getLatest(limit: Int): List<EventEntity>
 
+    @Query("SELECT * FROM events WHERE seq = :seq LIMIT 1")
+    suspend fun getBySeq(seq: Long): EventEntity?
+
     @Query("SELECT COUNT(*) FROM events")
     fun observeCount(): Flow<Int>
 

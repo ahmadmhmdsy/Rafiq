@@ -40,6 +40,13 @@ class PushCatchUp(
             // Legacy/unit-test path without a local database: fetch the event the push names.
             agentApi.eventsSince(seq = (payload.seq - 1L).coerceAtLeast(0L), limit = PUSH_FETCH_LIMIT)
         }
+        if (syncRepository != null && events.isNotEmpty() && events.last().seq <= syncRepository.awaitLastAppliedSeq()) {
+            // Restored server: the repository would skip these as already seen, so alert directly.
+            // The next sync in the app notices the restore and reloads everything.
+            val posted = notifier.notifyForBackgroundEvents(events)
+            log.warn(TAG, "push_after_server_restore seq=" + payload.seq + " posted=" + posted.size)
+            return@withLock posted
+        }
         // Reaching the server clears an earlier "could not load" alert, even with nothing new.
         notifier.cancelMissedAlert()
         if (events.isEmpty()) {
@@ -89,6 +96,9 @@ class PushCatchUp(
         val repo = syncRepository ?: return emptyList()
         val persisted = repo.awaitLastAppliedSeq()
         if (payload.seq > 0L && persisted >= payload.seq) {
+            if (!repo.hasPushedEvent(payload)) {
+                return agentApi.eventsSince(seq = payload.seq - 1L, limit = 1).filter { it.seq == payload.seq }
+            }
             log.info(TAG, "Push wake seq=" + payload.seq + " already applied (lastSeq=" + persisted + ")")
             return emptyList()
         }

@@ -189,6 +189,48 @@ class PushCatchUpTest {
     }
 
     @Test
+    fun `a server restored from an older backup still alerts and the next sync reloads everything`() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(context, RafiqDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val settings = InMemorySettings(initialLastSeq = 0L)
+        val syncRepository = SyncRepository(
+            database = database,
+            settingsRepository = settings,
+            agentApi = api,
+            eventStream = FakeEventStream(FakeBackendState(), Dispatchers.Unconfined, RafiqLog()),
+            ioDispatcher = Dispatchers.Unconfined,
+            onEventsApplied = { events -> notifier.notifyForBackgroundEvents(events) },
+        )
+        try {
+            // The phone has seen seq 1..20 of the old history.
+            syncRepository.apply((1L..20L).map { taskUpdatedEvent(it, "tsk_old_$it", "working") })
+            // The restored server only knows seq 1..11, and seq 11 is a new approval.
+            val restored = (1L..10L).map { taskUpdatedEvent(it, "tsk_old_$it", "working") } +
+                approvalRequestedEvent(11, "apr_new", "tsk_new")
+            api.events = restored
+
+            PushCatchUp(api, notifier, RafiqLog(), syncRepository).handle(
+                PushPayload(
+                    v = 1, seq = 11, kind = EventKinds.APPROVAL_REQUESTED,
+                    taskId = "tsk_new", approvalId = "apr_new",
+                ),
+            )
+            assertNotNull(
+                shadowOf(notificationManager).getNotification(RafiqNotifier.approvalNotificationId("apr_new")),
+            )
+
+            syncRepository.refresh()
+            assertEquals(11L, settings.getLastSeq())
+            assertEquals(11, database.eventDao().count())
+            assertNotNull(database.approvalDao().getById("apr_new"))
+        } finally {
+            syncRepository.stop()
+            database.close()
+        }
+    }
+
+    @Test
     fun `concurrent wakes for the same seq fetch apply and notify once`() = runBlocking {
         val database = Room.inMemoryDatabaseBuilder(context, RafiqDatabase::class.java)
             .allowMainThreadQueries()

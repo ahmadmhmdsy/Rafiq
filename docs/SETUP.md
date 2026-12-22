@@ -405,6 +405,10 @@ adjust Windows sleep settings if the PC sleeps before 08:00.
   the server is running, also copy `rafiq.db-wal` and `rafiq.db-shm` (or use SQLite's `.backup`
   command). Never share the backup (it contains device tokens and push keys); back up `.env`
   separately, never in git.
+- Restore: stop the server, delete `rafiq.db`, `rafiq.db-wal` and `rafiq.db-shm` from the data folder
+  (move them aside first if unsure), copy the backed-up files in, then start the server and run
+  `uv run rafiq doctor`. The phone notices the older data and reloads it the next time you open the
+  app. A phone paired after the backup was made has to be paired again.
 - Revoke a lost phone with `uv run rafiq devices revoke <device_id>`.
 - Upgrading: stop the server/task, `git pull`, `cd server; uv sync`, start again. `rafiq serve`
   applies new migrations on start; run `uv run rafiq doctor` afterwards.
@@ -905,6 +909,10 @@ start "" powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -
   المنسّق. تستخدم قاعدة البيانات وضع SQLite WAL: إن اضطررت للنسخ والخادم يعمل فانسخ أيضًا
   `rafiq.db-wal` و`rafiq.db-shm` (أو استخدم أمر `.backup` في sqlite3). لا تشارك النسخة
   الاحتياطية (فهي تحوي رموز الأجهزة ومفاتيح الدفع)، وانسخ `.env` منفصلًا وبعيدًا عن git.
+- للاستعادة: أوقف الخادم، ثم احذف `rafiq.db` و`rafiq.db-wal` و`rafiq.db-shm` من مجلد البيانات (أو
+  انقلها جانبًا إن لم تكن متأكدًا)، ثم انسخ ملفات النسخة الاحتياطية، ثم شغّل الخادم ونفّذ
+  `uv run rafiq doctor`. يلاحظ الهاتف البيانات الأقدم ويعيد تحميلها عند فتح التطبيق. أما الهاتف
+  المقترن بعد أخذ النسخة فيجب إقرانه من جديد.
 - لإبطال هاتف مفقود: `uv run rafiq devices revoke <device_id>`.
 - للترقية: أوقف الخادم/المهمة، ثم `git pull`، ثم `cd server; uv sync`، ثم شغّل مجددًا. يطبّق
   `rafiq serve` الترحيلات الجديدة عند البدء، وبعدها شغّل `uv run rafiq doctor`.

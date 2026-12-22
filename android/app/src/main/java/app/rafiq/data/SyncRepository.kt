@@ -10,6 +10,7 @@ import app.rafiq.core.contracts.ChatMessage
 import app.rafiq.core.contracts.Event
 import app.rafiq.core.contracts.EventKinds
 import app.rafiq.core.contracts.EventStream
+import app.rafiq.core.contracts.PushPayload
 import app.rafiq.core.contracts.Location
 import app.rafiq.core.contracts.Task
 import app.rafiq.core.contracts.TaskState
@@ -357,6 +358,11 @@ class SyncRepository(
                     if (failWhenOffline) failure = OfflineException()
                 } else {
                     try {
+                        if (serverHistoryChanged(since)) {
+                            log.warn(TAG, "sync_server_restored lastSeq=" + since + "; reloading everything")
+                            clearCacheForReset()
+                            since = 0L
+                        }
                         while (true) {
                             val batch = agentApi.eventsSince(since)
                             if (batch.isEmpty()) break
@@ -402,6 +408,28 @@ class SyncRepository(
                 if (failure != null && !foreground) throw failure
             }
         }
+    }
+
+    /**
+     * True when the server no longer has the event this phone applied last: its database was
+     * restored from an older backup, so its numbering went back and new events would look old here.
+     */
+    private suspend fun serverHistoryChanged(lastSeq: Long): Boolean {
+        if (lastSeq <= 0L) return false
+        val local = eventDao.getBySeq(lastSeq) ?: return false
+        val remote = agentApi.eventsSince(lastSeq - 1L, limit = 1).firstOrNull()
+        return remote?.seq != lastSeq || remote.id != local.id
+    }
+
+    /**
+     * True when the event a push names is stored here under the same seq. A push with an old seq
+     * but a different event means the server was restored from a backup and must not be ignored.
+     */
+    suspend fun hasPushedEvent(payload: PushPayload): Boolean = withContext(ioDispatcher) {
+        val local = eventDao.getBySeq(payload.seq) ?: return@withContext false
+        val approvalId = payload.approvalId
+        local.kind == payload.kind && local.taskId == payload.taskId &&
+            (approvalId == null || local.dataJson.contains(approvalId))
     }
 
     suspend fun awaitLastAppliedSeq(): Long = withContext(ioDispatcher) {

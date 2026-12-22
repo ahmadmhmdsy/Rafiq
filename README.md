@@ -9,7 +9,10 @@ There is no Rafiq account and no Rafiq cloud: the server is yours, and you bring
 > **Status: 0.9, preview.** It has been tested on Android emulators. It has not yet been through a full test
 > on a real phone, and no release has been published. Expect rough edges.
 
-<!-- screenshots -->
+<p>
+  <img src="docs/images/tasks.png" width="260" alt="The Tasks screen in the Rafiq app">
+  <img src="docs/images/approval-alert.png" width="380" alt="An approval alert with Approve and Deny buttons">
+</p>
 
 ## What it does
 

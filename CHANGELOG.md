@@ -20,4 +20,6 @@ First version prepared for other people to use.
 ### Fixed
 - Telegram approvals now appear in the server log like other approvals.
 - Pulling to refresh while offline shows a clear message.
+- Approving from the lock screen no longer gets lost when the phone is slow to unlock.
+- After the server is restored from an older backup, alerts keep arriving and the app reloads its data.
 - Problems with idle connections and the new-task screen found in phone testing.
