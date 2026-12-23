@@ -4,6 +4,7 @@ version = "0.9.0"
 description = "Self-hosted personal agent coordinator: drives coding agents over ACP, approvals on your phone."
 license = "Apache-2.0"
 requires-python = ">=3.12,<3.13"
+keywords = ["ai-agents", "coding-agents", "agent-client-protocol", "claude-code", "self-hosted", "android"]
 dependencies = [
     "fastapi",
     "uvicorn[standard]",
@@ -24,6 +25,11 @@ dependencies = [
     "qrcode",
     "httpx",
 ]
+
+[project.urls]
+Homepage = "https://github.com/ahmadmhmdsy/Rafiq"
+Documentation = "https://github.com/ahmadmhmdsy/Rafiq/blob/main/docs/SETUP.md"
+Changelog = "https://github.com/ahmadmhmdsy/Rafiq/blob/main/CHANGELOG.md"
 
 [project.scripts]
 rafiq = "rafiq.cli:app"

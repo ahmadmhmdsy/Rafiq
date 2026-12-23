@@ -44,3 +44,4 @@ rafiqandroid.zip
 
 # Claude Code session handoffs (local only)
 **/.claude/handoffs/
+dist/

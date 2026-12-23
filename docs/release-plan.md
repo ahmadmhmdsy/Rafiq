@@ -1,7 +1,7 @@
 # Rafiq release plan
 
-Date: 2026-12-22. Status: **0.9 is built and merged into local `main`. Nothing is
-pushed or published.**
+Date: 2026-12-23. Status: **0.9.0 is the first public preview, published as a GitHub pre-release and signed
+with a temporary key.**
 
 ## Where it stands
 
@@ -11,14 +11,14 @@ pushed or published.**
 | 0.9 (P6) | Partly done. Not tested live: Telegram, chat with a real key, and Approve while locked with the confirmation turned off |
 | 0.9 (P7) | Research started (see Name). Ahmad decides |
 | 1.0-rc | Q2 and Q5 done. Q1, Q3 and Q4 are Ahmad's |
-| 1.0 | R1 to R3 done. R4 is written but has never run on GitHub. R5 to R7 are open |
-| 1.1 | Stay connected and `rafiq setup` are done, in `main` only. Not tested on an image without Google services |
+| 1.0 | R1 to R4 done; the checks pass on GitHub. R5 to R7 are open |
+| 1.1 | Stay connected and `rafiq setup` are done and part of 0.9.0. Not tested on an image without Google services |
 
 Stay connected on the emulator, push set to None: alerts took about 2.3 s with the app closed and in forced
 Doze (one round each); Approve wrote the file. It came back after the process was killed and after a
 restart, and Stop turned it off. In Doze the phone may delay reconnecting if the connection has dropped.
 
-`cc/release-0.9` holds 0.9 alone; `main` also has the 1.1 work. Both say version 0.9.0.
+Pushing a version tag builds and publishes a release (see `android/README.md`, Release).
 
 ### Name
 
@@ -34,17 +34,15 @@ The name is crowded, so a more distinctive one, or a second word, is safer. The 
 ### Ahmad's steps, in order
 
 1. Choose the final name and package.
-2. Approve the push to GitHub. The repository is public. First decide whether the notes in `rafiq-step0/`
-   and `docs/collab/` should stay public.
-3. In GitHub's settings, turn on private vulnerability reporting (SECURITY.md relies on it).
-4. Create the signing key and keep two backups (see `android/README.md`).
+2. Decide whether the notes in `rafiq-step0/` and `docs/collab/` should stay public.
+3. Add the repository description, topics and social preview image (`docs/images/social-preview.png`).
+4. Create the signing key, keep two backups and add the three signing secrets (see `android/README.md`).
 5. Install Tailscale on the PC and phone, run `rafiq setup`, then `rafiq doctor`.
 6. Test the signed build on the phone (Q4), then use it for at least 3 days.
 7. Follow the guide on a clean Windows account (R5).
 8. Register with Google's developer verification (R7) and publish the release (R6).
 
-For R6, Claude Code can produce the two values to publish beside the APK: its SHA-256 (`Get-FileHash`) and
-the certificate fingerprint (`apksigner verify --print-certs`).
+The release workflow publishes the APK's SHA-256 and the certificate fingerprint with every release.
 
 ### Open question on the contract
 

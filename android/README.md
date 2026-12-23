@@ -138,5 +138,43 @@ The key's alias must be `upload`. The environment variables `KEYSTORE_PATH`, `ST
 release; debug builds and tests are unaffected. Never commit a keystore or its passwords, and keep two
 backups of the key: without it, installed apps can't be updated.
 
-Build with `.\gradlew.bat assembleRelease`. Creating the key and publishing are done by a person, not an
-agent.
+Build with `.\gradlew.bat assembleRelease`.
+
+### Publish a release
+
+GitHub builds and publishes the release when a version tag is pushed
+(`.github/workflows/release.yml`):
+
+1. Set the new version in `app/build.gradle.kts`, `server/pyproject.toml` and `server/rafiq/__init__.py`,
+   and run `uv lock` in `server/`.
+2. Give the version a dated section in `CHANGELOG.md`, like `## 0.9.1 (2027-01-05)`. It becomes the
+   release notes.
+3. Merge to `main`, then push the tag:
+
+   ```powershell
+   git tag v0.9.1
+   git push origin v0.9.1
+   ```
+
+The workflow stops if the tag, version and changelog disagree, or if a test fails. Versions before 1.0 are
+marked as pre-releases. To try a build without publishing, run **Release** by hand from the Actions tab.
+
+### Signing on GitHub
+
+Add three repository secrets under **Settings → Secrets and variables → Actions**. Create the key yourself
+and never give it or its passwords to an agent.
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | The keystore file as Base64 text |
+| `ANDROID_STORE_PASSWORD` | The keystore's password |
+| `ANDROID_KEY_PASSWORD` | The key's password |
+
+This copies the Base64 text to the clipboard:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\upload.jks")) | Set-Clipboard
+```
+
+Without these secrets, a version before 1.0 is signed with a one-time key, and the release says so: people
+have to uninstall it before the next version. Version 1.0 and later can't be published without them.

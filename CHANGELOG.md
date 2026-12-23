@@ -2,22 +2,18 @@
 
 The app and the server share one version number.
 
-## Next version (not released yet)
-
-### Added
-- Stay connected: alerts straight from your own server on phones without a push service. Off by default.
-- Diagnostics show the last event received and whether Stay connected is running.
-- `rafiq setup` writes the first config from what is installed and can start Rafiq when you log in.
-
-## 0.9.0 (not released yet)
+## 0.9.0 (2026-12-23)
 
 First version prepared for other people to use.
 
 ### Added
 - Alerts without a second app on phones with Google services. ntfy is now optional.
+- Stay connected: alerts straight from your own server on phones without a push service. Off by default.
+- `rafiq setup` writes the first config from what is installed and can start Rafiq when you log in.
+- Diagnostics show the last event received and whether Stay connected is running.
 - An alert without details when the phone can't reach your server, so a request isn't missed silently.
 - A guided notification permission step in Settings.
-- README, security and privacy pages, and automatic checks.
+- README, security and privacy pages, automatic checks and releases.
 
 ### Changed
 - Approving from a notification asks you to unlock first, by default. Details are hidden on the lock screen.

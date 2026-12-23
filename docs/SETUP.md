@@ -231,8 +231,10 @@ Run `rafiq pair` again if the code expires.
 
 ### 10. Install the app, scan, and turn on notifications
 
-**Easiest:** download the signed APK from the repository's **Releases** page (once a release is
-published), compare its SHA-256 with the one on that page, and open it on the phone.
+**Easiest:** download the APK from the
+[Releases page](https://github.com/ahmadmhmdsy/Rafiq/releases), compare its SHA-256 with the one on that
+page, and open it on the phone. If the release says it is signed with a temporary key, uninstall the app
+before you install a later version, then pair again.
 
 **Or build it yourself.** A debug build is signed with your PC's own debug key, so it can't be
 updated by a release APK; uninstall it first when you switch.
@@ -754,8 +756,9 @@ uv run rafiq pair --url https://my-pc.tailnet-name.ts.net
 
 ### ١٠. ثبّت التطبيق وامسح الرمز وفعّل الإشعارات
 
-**الأسهل:** نزّل ملف APK الموقّع من صفحة **Releases** في المستودع (بعد نشر إصدار)، وقارن قيمة SHA-256
-بالقيمة المكتوبة في تلك الصفحة، ثم افتحه على الهاتف.
+**الأسهل:** نزّل ملف APK من [صفحة الإصدارات](https://github.com/ahmadmhmdsy/Rafiq/releases)، وقارن قيمة
+SHA-256 بالقيمة المكتوبة في تلك الصفحة، ثم افتحه على الهاتف. إن ذكرت صفحة الإصدار أنه موقّع بمفتاح مؤقت
+(temporary key)، فاحذف التطبيق قبل تثبيت إصدار أحدث، ثم أعد الاقتران.
 
 **أو ابنِه بنفسك.** نسخة التطوير موقّعة بمفتاح حاسوبك، فلا يمكن تحديثها بنسخة الإصدار؛ احذفها أولًا عند
 الانتقال:

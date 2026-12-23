@@ -1,40 +1,63 @@
-# Rafiq
+# Rafiq: control AI coding agents from your Android phone
 
-Run coding agents on your own PC and stay in charge of them from your Android phone.
+[![Checks](https://github.com/ahmadmhmdsy/Rafiq/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/ahmadmhmdsy/Rafiq/actions/workflows/checks.yml)
+[![Release](https://img.shields.io/github/v/release/ahmadmhmdsy/Rafiq?include_prereleases&label=release)](https://github.com/ahmadmhmdsy/Rafiq/releases)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-Rafiq is a small server for your Windows PC and an Android app. You give an agent a task from the
-phone, it works in your repository, and it asks you before it does something that needs approval.
-There is no Rafiq account and no Rafiq cloud: the server is yours, and you bring your own agents and keys.
+**English** · [العربية](README.ar.md)
 
-> **Status: 0.9, preview.** It has been tested on Android emulators. It has not yet been through a full test
-> on a real phone, and no release has been published. Expect rough edges.
+Rafiq is a self-hosted server for your Windows PC and an Android app. Give **Claude Code** or **DeepSeek
+Harness** a task from your phone. The agent works in your own repository and asks you before it does
+something that needs approval. You approve or deny it from the notification.
+
+There is no Rafiq account and no Rafiq cloud. The server is yours, and you bring your own agents and keys.
+
+**[Download the Android app](https://github.com/ahmadmhmdsy/Rafiq/releases)** · **[Setup guide](docs/SETUP.md)** ·
+**[Changes](CHANGELOG.md)**
+
+> **Preview.** Rafiq has been tested on Android emulators, but not yet fully on a real phone. Expect rough edges.
 
 <p>
-  <img src="docs/images/tasks.png" width="260" alt="The Tasks screen in the Rafiq app">
-  <img src="docs/images/approval-alert.png" width="380" alt="An approval alert with Approve and Deny buttons">
+  <img src="docs/images/tasks.png" width="200" alt="Rafiq's Tasks screen on Android, with one coding task waiting for approval">
+  <img src="docs/images/changes.png" width="200" alt="Reviewing an AI coding agent's code changes in Rafiq on a phone">
+  <img src="docs/images/tasks-arabic.png" width="200" alt="Rafiq's Tasks screen in Arabic, laid out right to left">
+  <img src="docs/images/approval-alert.png" width="300" alt="Android notification from Rafiq with Approve and Deny buttons">
 </p>
 
 ## What it does
 
-- Starts tasks for **dsh** (DeepSeek Harness) and **Claude Code** through the Agent Client Protocol (ACP).
-- Gives each task its own git worktree and branch, so your main checkout stays as it was.
-- Sends approval requests to your phone. You approve or deny one action at a time; no answer in 30 minutes
+- **Approve from your phone.** Each request is answered once, with Approve or Deny. No answer in 30 minutes
   means deny.
-- Shows progress, diffs, costs and a morning list, and has a chat that can start and follow tasks.
-- Sends alerts without a second app on phones with Google services. ntfy and Telegram are optional.
-- Works in English and Arabic.
+- **Start and follow tasks.** See progress, code changes and costs, reply to the agent, or ask the chat to
+  start a task for you.
+- **Keep your checkout clean.** Each task gets its own git worktree and branch.
+- **Get alerts your way.** Use Google push, a direct connection to your own server, ntfy or Telegram.
+- **Start the day with a list** of what is waiting for you and what failed.
+- **Use it in English or Arabic**, with full right-to-left layout.
 
-## What you need
+## How it works
 
-- A Windows 10 or 11 PC that is on while agents work
-- Android 10 or later
-- [Tailscale](https://tailscale.com/) on both, so the phone reaches the PC without an open port
-- At least one supported coding agent, and an API key for the chat model
+```mermaid
+flowchart LR
+    phone["Android app"] <-->|"HTTPS over Tailscale"| server["Rafiq server on your PC"]
+    server <-->|"Agent Client Protocol"| agent["Claude Code or DeepSeek Harness"]
+    agent --> tree["Git worktree for this task"]
+```
+
+The server talks to agents through the [Agent Client Protocol](https://agentclientprotocol.com/) (ACP). It
+listens only on your PC by default, and [Tailscale](https://tailscale.com/) gives the phone a private way in
+without an open port.
 
 ## Get started
 
-Follow the [setup guide](docs/SETUP.md) (English and Arabic). `rafiq doctor` checks each part and says what
-to fix.
+You need a Windows 10 or 11 PC that is on while agents work, Android 10 or later, Tailscale on both, at least
+one supported agent, and an API key for the chat model.
+
+1. On the PC, install the tools and get the code: [setup guide](docs/SETUP.md) (English and Arabic).
+2. In the `server` folder, run `uv run rafiq setup`. It writes the first settings from what is installed.
+3. Run `uv run rafiq doctor`. It checks each part and says what to fix.
+4. Install the app from [Releases](https://github.com/ahmadmhmdsy/Rafiq/releases).
+5. Run `uv run rafiq serve`, then `uv run rafiq pair` in a second window, and scan the code.
 
 ## Before you install it: what Rafiq can do on your PC
 
@@ -49,13 +72,27 @@ Rafiq starts coding agents under **your Windows account**. They can read and cha
 
 Read [SECURITY.md](SECURITY.md) and [the privacy page](docs/PRIVACY.md) for the details.
 
+## Questions
+
+**Does my code go through a Rafiq service?** No, there isn't one. Your coding agent and the chat still send
+what they need to the AI provider you chose. Push alerts carry only ids and are encrypted for your phone.
+
+**What does it cost?** Rafiq is free and open source. You pay your AI provider for what the agents and the
+chat use.
+
+**Does it work with other coding agents?** The server can start agents that support ACP, but only Claude Code
+and DeepSeek Harness have been tried. goose is in the example settings and untested.
+
+**Can I run the server on Linux or macOS, or use an iPhone?** Not yet. Only Windows is supported for the
+server, and there is no iPhone app.
+
+**Does it work while the PC is off?** No. The agents run on your PC, so it has to be on.
+
 ## Known limits
 
-- The server is supported on Windows only for now.
 - One person per server.
 - Alerts need the phone to reach the server. If it can't, Rafiq shows an alert without details.
 - Telegram alerts are experimental: they are covered by automated tests but not yet by a live test.
-- goose is in the example configuration but untested.
 - Rafiq never merges or deletes a task's branch for you.
 
 ## Development
@@ -63,11 +100,12 @@ Read [SECURITY.md](SECURITY.md) and [the privacy page](docs/PRIVACY.md) for the 
 | Part | Folder | Checks |
 |---|---|---|
 | Server (Python 3.12, FastAPI) | `server/` | `uv run ruff check .` and `uv run pytest -q` |
-| Android app (Kotlin, Compose) | `android/` | `.\gradlew.bat testDebugUnitTest lintDebug` |
+| Android app (Kotlin, Jetpack Compose) | `android/` | `.\gradlew.bat testDebugUnitTest lintDebug` |
 
-See [android/README.md](android/README.md) for the app and [docs/blueprint](docs/blueprint/) for the design.
-Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). The design is in [docs/blueprint](docs/blueprint/), and app
+details are in [android/README.md](android/README.md).
 
 ## License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE). Rafiq is an independent project. It is not affiliated with or endorsed by Anthropic,
+DeepSeek, Google or Tailscale.

@@ -3,3 +3,4 @@ server/rafiq/contracts/** text eol=lf
 contracts/fixtures/** text eol=lf
 docs/blueprint/contracts.md text eol=lf
 *.py text eol=lf
+*.sh text eol=lf
