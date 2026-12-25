@@ -105,6 +105,8 @@ fun RafiqApp(
             pushDelivery = container.unifiedPushPushController,
             aiProviderStore = container.aiProviderStore,
             cancelNotifications = { container.rafiqNotifier.cancelAll() },
+            clearScheduledTasks = { container.taskScheduler.clearAll() },
+            clearAssistantMessages = { container.database.assistantMessageDao().clear() },
             log = container.rafiqLog,
             stayConnected = container.stayConnectedController.state,
         ),

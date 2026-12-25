@@ -201,7 +201,7 @@
     <string name="settings_pair_again">إعادة الاقتران</string>
     <string name="settings_forget_server">نسيان هذا الخادم</string>
     <string name="settings_forget_dialog_title">نسيان هذا الخادم؟</string>
-    <string name="settings_forget_dialog_body">يُلغي هذا ربط هذا الهاتف على الخادم ويمسح المهام والموافقات وسجل المحادثات ورمز الاقتران المخزّن على هذا الهاتف. ستحتاج إلى الاقتران مجدداً لإعادة الاتصال.</string>
+    <string name="settings_forget_dialog_body">يُلغي هذا ربط هذا الهاتف على الخادم ويمسح من هذا الهاتف المهام والمهام المجدولة والموافقات وسجل المحادثات والمساعد والسجلات والتنبيهات ومفتاح مزوّد الذكاء الاصطناعي ورمز الاقتران. ستحتاج إلى الاقتران مجدداً لإعادة الاتصال.</string>
     <string name="settings_forget_confirm">نسيان الخادم</string>
     <string name="settings_forget_dismiss">إلغاء</string>
 
@@ -474,6 +474,12 @@
     <string name="ai_preset_custom">مخصّص</string>
     <string name="ai_provider_base_url_label">رابط API الأساسي</string>
     <string name="ai_provider_model_label">معرّف النموذج</string>
+    <string name="ai_provider_model_placeholder">اختر نموذجاً أو اكتب معرّفه</string>
+    <string name="ai_provider_choose_model_button">اختيار نموذج</string>
+    <string name="ai_provider_choose_model_title">اختيار نموذج</string>
+    <string name="ai_provider_models_search">البحث في النماذج</string>
+    <string name="ai_provider_models_empty">لم يُعثر على نماذج.</string>
+    <string name="ai_provider_models_failed">تعذّر تحميل قائمة النماذج. %1$s يمكنك كتابة معرّف النموذج بنفسك.</string>
     <string name="ai_provider_api_key_label">مفتاح API</string>
     <string name="ai_provider_api_key_optional_label">مفتاح API (اختياري)</string>
     <string name="ai_provider_toggle_key_cd">إظهار أو إخفاء مفتاح API</string>
@@ -493,6 +499,7 @@
     <string name="ai_error_cleartext">يُشترط استخدام HTTPS في نسخ الإصدار.</string>
     <string name="ai_error_invalid_url">أدخل رابط http(s) صحيحاً.</string>
     <string name="ai_error_unreachable">تعذّر الوصول إلى مزوّد الذكاء الاصطناعي.</string>
+    <string name="ai_error_unknown_model">لا يتيح مزوّدك هذا النموذج لمفتاحك، لذا اختر نموذجاً آخر من إعدادات مزوّد الذكاء الاصطناعي.</string>
 
     <string name="chat_mode_coordinator">المنسّق</string>
     <string name="chat_mode_assistant">المساعد</string>
@@ -510,10 +517,18 @@
     <string name="assistant_action_confirm">تأكيد</string>
     <string name="assistant_action_confirmed">تم التأكيد</string>
     <string name="assistant_action_cancelled">أُلغي</string>
+    <string name="assistant_action_interrupted">انقطع التنفيذ. ربما اكتمل الإجراء، فتحقّق قبل أن تطلبه مجدداً.</string>
+    <string name="assistant_tool_stopped">أُوقف</string>
 
     <string name="scheduled_tasks_title">المهام المجدولة</string>
     <string name="scheduled_runs_on_phone">تعمل من هذا الهاتف</string>
     <string name="scheduled_tasks_empty">لا توجد مهام مجدولة محلياً بعد.</string>
+    <string name="scheduled_problem_retrying">تعذّر الوصول إلى خادمك. سيحاول رفيق مجدداً.</string>
+    <string name="scheduled_problem_unreachable">لم تبدأ المهمة. تعذّر على رفيق الوصول إلى خادمك لمدة ساعة.</string>
+    <string name="scheduled_problem_unsure">ربما بدأت هذه المهمة وربما لم تبدأ، لأن الاتصال انقطع. تحقق من مهامك قبل أن تبدأها مجدداً.</string>
+    <string name="scheduled_problem_found">انقطع الاتصال أثناء بدء هذه المهمة. وُجدت على خادمك مهمة بالاسم نفسه، لذلك لم يبدأها رفيق مرة أخرى.</string>
+    <string name="scheduled_problem_other_server">لم تبدأ المهمة. لم تُجدول للخادم المقترن به هذا الهاتف الآن.</string>
+    <string name="scheduled_problem_refused">لم تبدأ المهمة. لم يقبلها خادمك.</string>
 
     <!-- Stay connected -->
     <string name="notification_channel_connection">الاتصال</string>

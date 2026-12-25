@@ -201,7 +201,7 @@
     <string name="settings_pair_again">Pair again</string>
     <string name="settings_forget_server">Forget this server</string>
     <string name="settings_forget_dialog_title">Forget this server?</string>
-    <string name="settings_forget_dialog_body">This revokes this phone on the server and clears cached tasks, approvals, chat history, and the pairing token from this phone. You will need to pair again to reconnect.</string>
+    <string name="settings_forget_dialog_body">This revokes this phone on the server and clears cached tasks, scheduled tasks, approvals, chat and assistant history, logs, alerts, the AI provider key, and the pairing token from this phone. You will need to pair again to reconnect.</string>
     <string name="settings_forget_confirm">Forget server</string>
     <string name="settings_forget_dismiss">Cancel</string>
 
@@ -474,6 +474,12 @@
     <string name="ai_preset_custom">Custom</string>
     <string name="ai_provider_base_url_label">Base URL</string>
     <string name="ai_provider_model_label">Model ID</string>
+    <string name="ai_provider_model_placeholder">Choose or type a model</string>
+    <string name="ai_provider_choose_model_button">Choose a model</string>
+    <string name="ai_provider_choose_model_title">Choose a model</string>
+    <string name="ai_provider_models_search">Search models</string>
+    <string name="ai_provider_models_empty">No models found.</string>
+    <string name="ai_provider_models_failed">Could not load the model list. %1$s You can type the model ID yourself.</string>
     <string name="ai_provider_api_key_label">API key</string>
     <string name="ai_provider_api_key_optional_label">API key (optional)</string>
     <string name="ai_provider_toggle_key_cd">Show or hide API key</string>
@@ -493,6 +499,7 @@
     <string name="ai_error_cleartext">HTTPS is required in release builds.</string>
     <string name="ai_error_invalid_url">Enter a valid http(s) base URL.</string>
     <string name="ai_error_unreachable">Could not reach the AI provider.</string>
+    <string name="ai_error_unknown_model">Your provider doesn\'t offer this model to your key, so choose another one in AI Provider settings.</string>
 
     <string name="chat_mode_coordinator">Coordinator</string>
     <string name="chat_mode_assistant">Assistant</string>
@@ -510,10 +517,18 @@
     <string name="assistant_action_confirm">Confirm</string>
     <string name="assistant_action_confirmed">Confirmed</string>
     <string name="assistant_action_cancelled">Cancelled</string>
+    <string name="assistant_action_interrupted">Interrupted. It may already have happened, so check before you ask again.</string>
+    <string name="assistant_tool_stopped">Stopped</string>
 
     <string name="scheduled_tasks_title">Scheduled tasks</string>
     <string name="scheduled_runs_on_phone">Runs on this phone</string>
     <string name="scheduled_tasks_empty">No tasks scheduled locally yet.</string>
+    <string name="scheduled_problem_retrying">Could not reach your server. Rafiq will try again.</string>
+    <string name="scheduled_problem_unreachable">Not started. Rafiq could not reach your server for an hour.</string>
+    <string name="scheduled_problem_unsure">This task may or may not have started, because the connection dropped. Check your tasks before you start it again.</string>
+    <string name="scheduled_problem_found">The connection dropped while this was starting. A task with this name was already on your server, so Rafiq did not start it again.</string>
+    <string name="scheduled_problem_other_server">Not started. It was not scheduled for the server this phone is paired with now.</string>
+    <string name="scheduled_problem_refused">Not started. Your server did not accept this task.</string>
 
     <!-- Stay connected -->
     <string name="notification_channel_connection">Connection</string>

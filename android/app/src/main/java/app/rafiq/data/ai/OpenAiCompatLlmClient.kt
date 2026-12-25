@@ -5,7 +5,9 @@ import app.rafiq.data.local.RafiqJson
 import app.rafiq.data.net.CleartextGuardInterceptor
 import app.rafiq.domain.ai.AiException
 import app.rafiq.domain.ai.AiMessage
+import app.rafiq.domain.ai.AiModelInfo
 import app.rafiq.domain.ai.AiProviderConfig
+import app.rafiq.domain.ai.AiProviderPreset
 import app.rafiq.domain.ai.AiResponse
 import app.rafiq.domain.ai.AiRole
 import app.rafiq.domain.ai.AiToolCall
@@ -67,23 +69,34 @@ class OpenAiCompatLlmClient(
 
         log.info(TAG, "POST chat/completions model=${config.model} tools=${tools.size}")
 
-        val response = try {
-            httpClient.newCall(requestBuilder.build()).execute()
+        parseResponse(send(requestBuilder.build()))
+    }
+
+    private suspend fun send(request: Request): String {
+        val (status, rawBody) = try {
+            httpClient.fetchText(request)
         } catch (e: IOException) {
             log.warn(TAG, "Network error calling OpenAI-compatible endpoint: ${e.message}")
             throw AiException("network_error", e.message ?: "Unable to reach AI provider")
         }
+        if (status !in 200..299) throw parseProviderError(status, rawBody, log)
+        return rawBody
+    }
 
-        response.use { res ->
-            val rawBody = res.body?.string().orEmpty()
-            if (!res.isSuccessful) {
-                throw parseProviderError(res.code, rawBody, log)
+    override suspend fun listModels(config: AiProviderConfig): Result<List<AiModelInfo>> = resultOf {
+        withContext(ioDispatcher) {
+            val request = Request.Builder()
+                .url(buildModelsUrl(config))
+                .header("Accept", "application/json")
+            if (config.apiKey.isNotBlank()) {
+                request.header("Authorization", "Bearer ${config.apiKey.trim()}")
             }
-            parseResponse(rawBody)
+            log.info(TAG, "GET models")
+            parseModelList(send(request.build()))
         }
     }
 
-    override suspend fun testConnection(config: AiProviderConfig): Result<String> = runCatching {
+    override suspend fun testConnection(config: AiProviderConfig): Result<String> = resultOf {
         val testConfig = config.copy(maxOutputTokens = 16)
         val res = complete(
             config = testConfig,
@@ -103,6 +116,18 @@ class OpenAiCompatLlmClient(
         }
     }
 
+    internal fun buildModelsUrl(config: AiProviderConfig): String {
+        val base = config.baseUrl.trim().trimEnd('/').removeSuffix("/chat/completions")
+        return when {
+            // OpenCode keeps its lists beside the OpenAI-style path, one for Go and one for pay as you go.
+            base.startsWith("https://opencode.ai/inference") && base.endsWith("/openai/v1") ->
+                base.removeSuffix("/openai/v1") + "/v1/models"
+            // The assistant can't work with a model that can't call tools, and OpenRouter can leave those out.
+            config.presetId == AiProviderPreset.OPENROUTER.id -> "$base/models?supported_parameters=tools"
+            else -> "$base/models"
+        }
+    }
+
     private fun buildRequestPayload(
         config: AiProviderConfig,
         systemPrompt: String,
@@ -110,7 +135,9 @@ class OpenAiCompatLlmClient(
         tools: List<AiToolDefinition>,
     ): JsonObject = buildJsonObject {
         put("model", config.model.trim())
-        put("max_tokens", config.maxOutputTokens.coerceIn(16, 8192))
+        // OpenAI's reasoning models refuse max_tokens. The other providers still expect it.
+        val limitKey = if (config.presetId == AiProviderPreset.OPENAI.id) "max_completion_tokens" else "max_tokens"
+        put(limitKey, config.maxOutputTokens.coerceIn(16, 8192))
         put(
             "messages",
             buildJsonArray {
@@ -261,23 +288,40 @@ class OpenAiCompatLlmClient(
         private const val TAG = "OpenAiCompatLlmClient"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
+        private val UNKNOWN_MODEL_TEXT = Regex(
+            "not a valid model|no endpoints found for|(unknown|invalid) model|model\\b.{0,120}\\b(not found|does not exist|not exist|is not available)",
+            RegexOption.IGNORE_CASE,
+        )
+
+        /** Each provider says "no such model" in its own way; a wrong address also gives a 404. */
+        private fun isUnknownModel(httpStatus: Int, providerCode: String?, message: String?): Boolean = when {
+            providerCode == "model_not_found" -> true
+            httpStatus == 410 -> true
+            httpStatus == 404 -> message != null &&
+                (message.startsWith("model:") || UNKNOWN_MODEL_TEXT.containsMatchIn(message))
+            httpStatus == 400 -> message != null && UNKNOWN_MODEL_TEXT.containsMatchIn(message)
+            else -> false
+        }
+
         internal fun parseProviderError(httpStatus: Int, rawBody: String, log: RafiqLog): AiException {
+            val obj = runCatching { RafiqJson.parseToJsonElement(rawBody).jsonObject }.getOrNull()
+            val errorObj = obj?.get("error")
             val extractedMessage = runCatching {
-                val obj = RafiqJson.parseToJsonElement(rawBody).jsonObject
-                val errorObj = obj["error"]
                 when (errorObj) {
                     is JsonObject -> errorObj["message"]?.jsonPrimitive?.contentOrNull
                     is JsonPrimitive -> errorObj.contentOrNull
-                    else -> obj["message"]?.jsonPrimitive?.contentOrNull
+                    else -> obj?.get("message")?.jsonPrimitive?.contentOrNull
                 }
             }.getOrNull()?.take(240)
 
-            val code = when (httpStatus) {
-                401 -> "unauthorized"
-                403 -> "forbidden"
-                404 -> "not_found"
-                429 -> "rate_limited"
-                in 500..599 -> "server_error"
+            val providerCode = ((errorObj as? JsonObject)?.get("code") as? JsonPrimitive)?.contentOrNull
+            val code = when {
+                isUnknownModel(httpStatus, providerCode, extractedMessage) -> "unknown_model"
+                httpStatus == 401 -> "unauthorized"
+                httpStatus == 403 -> "forbidden"
+                httpStatus == 404 -> "not_found"
+                httpStatus == 429 -> "rate_limited"
+                httpStatus in 500..599 -> "server_error"
                 else -> "http_$httpStatus"
             }
             val safeMessage = extractedMessage?.takeIf { it.isNotBlank() } ?: "Provider error ($httpStatus)"

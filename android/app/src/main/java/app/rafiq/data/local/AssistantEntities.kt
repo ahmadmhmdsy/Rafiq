@@ -19,6 +19,9 @@ object AssistantToolStatus {
     const val RUNNING = "running"
     const val AWAITING_CONFIRMATION = "awaiting_confirmation"
     const val CONFIRMED = "confirmed"
+
+    /** Started but cut off by Stop or by the app closing. A confirmed action may still have happened. */
+    const val INTERRUPTED = "interrupted"
     const val CANCELLED = "cancelled"
     const val DONE = "done"
     const val FAILED = "failed"
@@ -69,6 +72,12 @@ data class ScheduledTaskEntity(
     val createdTaskId: String? = null,
     val errorMessage: String? = null,
     val createdAtEpochMs: Long,
+    /** The server this task was scheduled for. Null means unknown, and it never runs. */
+    val serverId: String? = null,
+    /** When the first try to start it was made; tries stop about an hour later. */
+    val firstAttemptAtEpochMs: Long? = null,
+    /** Set from the first try whose outcome is unknown: the server may already have the task. */
+    val uncertainSinceEpochMs: Long? = null,
 )
 
 @Dao
@@ -105,6 +114,25 @@ interface ScheduledTaskDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ScheduledTaskEntity)
+
+    /**
+     * Records progress of a run. Returns 0 when the row is gone (server forgotten) or no longer
+     * active (cancelled), so a late worker can never bring it back.
+     */
+    @Query(
+        "UPDATE scheduled_tasks SET status = :status, createdTaskId = :createdTaskId, " +
+            "errorMessage = :errorMessage, firstAttemptAtEpochMs = :firstAttemptAtEpochMs, " +
+            "uncertainSinceEpochMs = :uncertainSinceEpochMs " +
+            "WHERE id = :id AND status IN ('scheduled', 'running')",
+    )
+    suspend fun updateActive(
+        id: String,
+        status: String,
+        createdTaskId: String?,
+        errorMessage: String?,
+        firstAttemptAtEpochMs: Long?,
+        uncertainSinceEpochMs: Long?,
+    ): Int
 
     @Query("DELETE FROM scheduled_tasks WHERE id = :id")
     suspend fun deleteById(id: String)
