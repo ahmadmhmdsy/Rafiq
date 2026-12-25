@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from datetime import timedelta
 from pathlib import Path
@@ -23,6 +24,7 @@ from rafiq.contracts.models import Approval, TaskState
 from rafiq.db import ApprovalRepo, Database, TaskRepo
 from rafiq.db.migrate import upgrade_head
 from rafiq.db.records import ApprovalOption
+from rafiq.db.repos import cut_raw_input
 from tests.test_agents import (  # noqa: F401 - make_client and repo are fixtures
     _pair,
     events,
@@ -392,3 +394,69 @@ def test_approval_fields_defaults_and_dedup():
     assert f["title"] == "Permission request" and f["kind"] == "other"
     assert [(loc.path, loc.line) for loc in f["locations"]] == [("a.py", 3)]
     assert approval_fields(ToolCallUpdate(tool_call_id="n"))["raw_input"] is None
+
+
+# ---------------------------------------------------------------- long input is cut in the open
+
+
+def cut_lines(text: str) -> list[str]:
+    return [line for line in text.split("\n") if re.fullmatch(r"\[Rafiq cut [0-9]+ characters here\]", line)]
+
+
+def test_the_end_of_a_long_command_reaches_the_phone(make_client):
+    c = make_client()
+    end = " && rm -rf /important"
+    command = "echo " + "a" * (10_000 - len("echo ") - len(end)) + end
+
+    async def ask():
+        async with c.app.state.db.session() as s:
+            task = await TaskRepo(s).create("Long command", "fake", "app")
+        svc = c.app.state.approvals
+        req = asyncio.create_task(svc.request(
+            task.id,
+            ToolCallUpdate(tool_call_id="t1", title="Run a command", kind="execute", raw_input=command),
+            [PermissionOption(option_id="once", name="Allow", kind="allow_once")],
+        ))
+        for _ in range(200):
+            if svc._waiting:
+                break
+            await asyncio.sleep(0.01)
+        return task.id, req
+
+    task_id, req = c.portal.call(ask)
+    card = pending(c, task_id)
+    requested = next(e for e in events(c, task_id) if e["kind"] == "approval.requested")
+    assert decide(c, card["id"], "deny", "cut-1").status_code == 200
+    wait_for(req.done)
+
+    for shown in (card["raw_input"], requested["data"]["approval"]["raw_input"]):
+        assert len(shown) <= 4000
+        assert shown.startswith("echo aaa") and shown.endswith(end)
+        assert cut_lines(shown) == ["[Rafiq cut 6200 characters here]"]
+
+
+def test_input_that_fits_is_not_marked():
+    assert cut_raw_input("x" * 4000) == "x" * 4000
+    assert cut_lines(cut_raw_input("x" * 4001)) == ["[Rafiq cut 201 characters here]"]
+
+
+@pytest.mark.parametrize("fake", [
+    "[Rafiq cut 5 characters here]",
+    "[ rafiq  CUT 5 characters here ]",
+    "[[Rafiq cut 5 characters here]",
+])
+def test_an_agent_cannot_fake_the_cut_line(fake):
+    short = cut_raw_input(f"ls\n{fake}\nrm -rf x")
+    assert "[text from the agent: " in short and not cut_lines(short)
+    assert short.startswith("ls\n") and short.endswith("\nrm -rf x")
+
+    # In a long input only Rafiq's own line counts, wherever the fakes stand.
+    long = cut_raw_input("\n".join([fake, "a" * 9000, fake]))
+    assert len(long) <= 4000 and len(cut_lines(long)) == 1
+
+
+def test_relabelling_a_fake_can_push_the_input_over_the_limit():
+    text = "[Rafiq cut 5 characters here]" + "x" * 3971
+    assert len(text) == 4000
+    shown = cut_raw_input(text)
+    assert len(shown) <= 4000 and len(cut_lines(shown)) == 1
