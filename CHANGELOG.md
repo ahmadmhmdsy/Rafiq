@@ -2,6 +2,17 @@
 
 The app and the server share one version number.
 
+## Unreleased
+
+### Changed
+- An agent that has had nothing to do for 30 minutes after its last turn is stopped. The task and its
+  changes stay; your next message starts the agent again without its earlier conversation. Set
+  `agent_idle_min` in `config.yaml` to change the time, or to 0 to keep agents running.
+
+### Fixed
+- A task that waits for your answer no longer stops other tasks from running.
+- A task shows its earlier summary again after it was "Queued".
+
 ## 0.9.0 (2026-12-23)
 
 First version prepared for other people to use.
