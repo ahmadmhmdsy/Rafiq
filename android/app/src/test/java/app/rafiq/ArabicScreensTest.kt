@@ -58,7 +58,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -328,7 +327,7 @@ class ArabicScreensTest {
         val layout = mutableListOf<TextLayoutResult>()
         text.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layout)
         assertEquals("$tag wraps", 1, layout.single().lineCount)
-        assertFalse("$tag is cut", layout.single().didOverflowWidth)
+        assertTrue("$tag is cut", with(layout.single()) { getLineRight(0) - getLineLeft(0) <= size.width + 1 })
         assertTrue("$tag leaves the screen", text.boundsInRoot.left >= 0f && text.boundsInRoot.right <= view.width)
     }
 

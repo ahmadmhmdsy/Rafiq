@@ -66,9 +66,12 @@ class ScreenInsetsTest {
         await("task_detail_back_button")
         showBars(keyboard = 0)
 
+        // The test has no network, so the offline strip can stand between the bar and the screen.
+        val strip = composeTestRule.onAllNodes(hasTestTag("offline_banner")).fetchSemanticsNodes().firstOrNull()
+        val start = strip?.boundsInRoot?.bottom ?: STATUS_BAR.toFloat()
         val back = bounds("task_detail_back_button")
-        assertTrue("under the status bar: $back", back.top >= STATUS_BAR)
-        assertTrue("status bar counted twice: $back", back.bottom <= STATUS_BAR + TOP_BAR)
+        assertTrue("under the status bar: $back, starts at $start", back.top >= start && start >= STATUS_BAR)
+        assertTrue("status bar counted twice: $back, starts at $start", back.bottom <= start + TOP_BAR)
     }
 
     @Test
