@@ -2,6 +2,16 @@
 
 The app and the server share one version number.
 
+## Unreleased
+
+### Changed
+- Stopped and failed tasks are now in "Needs you" and in its count. Cancel a task to take it off the list.
+
+### Fixed
+- A stopped or failed task has a way on: Continue, Reply, View changes and Cancel.
+- The task page, the task card and the alert say why a task stopped or failed. The common reasons are in
+  English and Arabic.
+
 ## 0.9.0 (2026-12-23)
 
 First version prepared for other people to use.
