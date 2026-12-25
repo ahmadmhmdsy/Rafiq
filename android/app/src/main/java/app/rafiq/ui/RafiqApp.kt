@@ -88,6 +88,9 @@ import app.rafiq.ui.theme.rafiqWindowSizeFor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 
+/** Set on the page under Changes: the task whose reply field gets the cursor. */
+private const val FOCUS_REPLY_TASK = "focus_reply_task"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RafiqApp(
@@ -384,7 +387,10 @@ fun RafiqApp(
                                         },
                                     )
                                 }
-                                composable<RafiqRoute.Tasks> {
+                                composable<RafiqRoute.Tasks> { entry ->
+                                    val replyTaskId by entry.savedStateHandle
+                                        .getStateFlow<String?>(FOCUS_REPLY_TASK, null)
+                                        .collectAsStateWithLifecycle()
                                     val tasksViewModel: TasksViewModel = viewModel(
                                         factory = TasksViewModel.factory(
                                             tasksRepository = container.tasksRepository,
@@ -446,6 +452,10 @@ fun RafiqApp(
                                                                 restoreState = true
                                                             }
                                                         },
+                                                        focusReplyRequest = replyTaskId == selectedId,
+                                                        onFocusReplyHandled = {
+                                                            entry.savedStateHandle[FOCUS_REPLY_TASK] = null
+                                                        },
                                                         onOpenTask = { taskId ->
                                                             expandedSelectedTaskId = taskId
                                                         },
@@ -473,8 +483,8 @@ fun RafiqApp(
                                 }
                                 composable<RafiqRoute.TaskDetail> { entry ->
                                     val args = entry.toRoute<RafiqRoute.TaskDetail>()
-                                    val focusReplyRequest by entry.savedStateHandle
-                                        .getStateFlow("focus_reply", false)
+                                    val replyTaskId by entry.savedStateHandle
+                                        .getStateFlow<String?>(FOCUS_REPLY_TASK, null)
                                         .collectAsStateWithLifecycle()
                                     val detailViewModel: TaskDetailViewModel = viewModel(
                                         key = "task_detail_${args.taskId}",
@@ -501,9 +511,9 @@ fun RafiqApp(
                                                 restoreState = true
                                             }
                                         },
-                                        focusReplyRequest = focusReplyRequest,
+                                        focusReplyRequest = replyTaskId == args.taskId,
                                         onFocusReplyHandled = {
-                                            entry.savedStateHandle["focus_reply"] = false
+                                            entry.savedStateHandle[FOCUS_REPLY_TASK] = null
                                         },
                                         onOpenTask = { taskId ->
                                             navController.navigate(RafiqRoute.TaskDetail(taskId))
@@ -521,6 +531,7 @@ fun RafiqApp(
                                             taskId = args.taskId,
                                             agentApi = container.agentApi,
                                             syncRepository = container.syncRepository,
+                                            tasksRepository = container.tasksRepository,
                                         ),
                                     )
                                     TaskDiffScreen(
@@ -529,7 +540,7 @@ fun RafiqApp(
                                         onReply = {
                                             navController.previousBackStackEntry
                                                 ?.savedStateHandle
-                                                ?.set("focus_reply", true)
+                                                ?.set(FOCUS_REPLY_TASK, args.taskId)
                                             navController.popBackStack()
                                         },
                                         onMarkedDone = { navController.popBackStack() },

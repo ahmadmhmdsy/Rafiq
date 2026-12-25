@@ -5,15 +5,21 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.DiffFile
+import app.rafiq.core.contracts.TaskState
 import app.rafiq.data.SyncRepository
+import app.rafiq.data.repository.TasksRepository
 import app.rafiq.ui.diff.DiffLine
 import app.rafiq.ui.diff.ParsedPatch
 import app.rafiq.ui.diff.UnifiedDiffParser
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -102,7 +108,13 @@ class TaskDiffViewModel(
     private val agentApi: AgentApi,
     private val syncRepository: SyncRepository? = null,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    tasksRepository: TasksRepository? = null,
 ) : ViewModel() {
+
+    /** Decides which actions the page offers. Null until the task is known. */
+    val taskState: StateFlow<TaskState?> =
+        (tasksRepository?.observeTask(taskId)?.map { it?.state } ?: flowOf(null))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
 
     private val _uiState = MutableStateFlow(TaskDiffUiState())
     val uiState: StateFlow<TaskDiffUiState> = _uiState.asStateFlow()
@@ -340,6 +352,7 @@ class TaskDiffViewModel(
             taskId: String,
             agentApi: AgentApi,
             syncRepository: SyncRepository? = null,
+            tasksRepository: TasksRepository? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -347,6 +360,7 @@ class TaskDiffViewModel(
                     taskId = taskId,
                     agentApi = agentApi,
                     syncRepository = syncRepository,
+                    tasksRepository = tasksRepository,
                 ) as T
         }
     }

@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rafiq.R
+import app.rafiq.core.contracts.TaskState
 import app.rafiq.ui.components.LtrBlock
 import app.rafiq.ui.theme.RafiqTheme
 
@@ -64,6 +65,7 @@ fun TaskDiffScreen(
     onPreviewFile: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val taskState by viewModel.taskState.collectAsStateWithLifecycle()
     val tokens = RafiqTheme.tokens
     val listState = rememberLazyListState()
     val fileScrollStates = remember { mutableMapOf<String, ScrollState>() }
@@ -138,6 +140,13 @@ fun TaskDiffScreen(
         },
         bottomBar = {
             TaskDiffBottomBar(
+                // The server refuses messages to a cancelled task. Marking a working task done
+                // here would stop its agent without asking.
+                canReply = taskState != TaskState.CANCELLED,
+                canMarkDone = uiState.isMarkingDone || when (taskState) {
+                    TaskState.WORKING, TaskState.DONE, TaskState.CANCELLED -> false
+                    TaskState.NEEDS_YOU, TaskState.BLOCKED, TaskState.FAILED, null -> true
+                },
                 isMarkingDone = uiState.isMarkingDone,
                 actionError = uiState.actionError,
                 onReply = onReply,
