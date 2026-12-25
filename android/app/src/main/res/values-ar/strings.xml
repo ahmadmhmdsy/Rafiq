@@ -20,7 +20,6 @@
     <string name="tasks_select_prompt">اختر مهمة لعرض سجلّها وتغييراتها.</string>
     <string name="tasks_section_needs_you">بانتظارك</string>
     <string name="tasks_section_working">قيد العمل</string>
-    <string name="tasks_section_blocked_failed">x</string>
     <string name="tasks_section_done">مكتملة</string>
     <string name="tasks_section_cancelled">ملغاة</string>
     <string name="tasks_section_cancelled_count">ملغاة (%1$d)</string>

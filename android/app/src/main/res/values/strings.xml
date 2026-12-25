@@ -20,7 +20,6 @@
     <string name="tasks_select_prompt">Select a task to view its timeline and changes.</string>
     <string name="tasks_section_needs_you">Needs you</string>
     <string name="tasks_section_working">Working</string>
-    <string name="tasks_section_blocked_failed">x</string>
     <string name="tasks_section_done">Done</string>
     <string name="tasks_section_cancelled">Cancelled</string>
     <string name="tasks_section_cancelled_count">Cancelled (%1$d)</string>
