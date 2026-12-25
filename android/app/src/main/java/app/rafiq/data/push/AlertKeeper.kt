@@ -20,7 +20,6 @@ class AlertKeeper(
     private val nowMs: () -> Long = { System.currentTimeMillis() },
 ) {
     suspend fun onAppForeground() {
-        if (OLD_BEHAVIOUR) return notifier.cancelAll()
         for (alert in notifier.activeAlerts()) {
             val settled = when (alert.kind) {
                 AlertKind.APPROVAL -> alert.approvalId?.let { isSettled(it) } ?: true
@@ -39,7 +38,6 @@ class AlertKeeper(
 
     /** Shows the open approvals again without a sound: a tap or a swipe is not a decision. */
     suspend fun onAppBackground() {
-        if (OLD_BEHAVIOUR) return
         val open = approvalDao.observePending().first().map { it.toDomain() }
             .filter { approval -> epochMsOrNull(approval.expiresAt)?.let { it > nowMs() } ?: true }
         val shown = notifier.activeAlerts().mapNotNull { it.approvalId }.toSet()

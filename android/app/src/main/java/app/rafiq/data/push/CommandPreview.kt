@@ -19,7 +19,6 @@ private val COMMAND_START = Regex("\"command\"\\s*:\\s*\"((?:[^\"\\\\\\n]++|\\\\
 
 /** Null unless this approval is for running a command whose text is known. */
 fun Approval.commandPreview(): CommandPreview? {
-    if (OLD_BEHAVIOUR) return null
     if (kind != ApprovalKind.EXECUTE) return null
     val raw = rawInput?.takeIf { it.isNotBlank() } ?: return null
     val (command, whole) = commandText(raw) ?: return null

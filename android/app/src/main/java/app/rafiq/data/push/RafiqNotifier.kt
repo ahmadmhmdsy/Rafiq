@@ -188,7 +188,6 @@ class RafiqNotifier(
 
     /** Takes down the alerts that these events answer, also while the app is open. */
     private fun clearSettled(events: List<Event>) {
-        if (OLD_BEHAVIOUR) return
         for (event in events) {
             when (event.kind) {
                 EventKinds.APPROVAL_RESOLVED -> approvalIdFrom(event)?.let { clearApproval(it) }
@@ -201,7 +200,6 @@ class RafiqNotifier(
 
     /** More than a day old. An approval that can still be decided is never old. */
     private fun isOldNews(event: Event): Boolean {
-        if (OLD_BEHAVIOUR) return false
         val now = nowMs()
         val happenedAt = epochMsOrNull(event.ts) ?: return false
         if (now - happenedAt <= OLD_NEWS_MS) return false
@@ -259,7 +257,6 @@ class RafiqNotifier(
 
     /** Alerts again, with a sound, for an approval that is still open and has time left. */
     suspend fun remindOfApproval(approval: Approval): Boolean {
-        if (OLD_BEHAVIOUR) return false
         if (isAppInForeground() || isApprovalLocallyResolved(approval.id)) return false
         val expiresAt = epochMsOrNull(approval.expiresAt) ?: return false
         if (expiresAt - nowMs() < MIN_REMINDER_LEFT_MS) return false
@@ -410,7 +407,7 @@ class RafiqNotifier(
                     }
                     // An early stop sends the task and then a notice that says why: one alert, the
                     // notice in the place of the task's, instead of two for the same stop.
-                    val earlier = noticeTaskId?.takeIf { !OLD_BEHAVIOUR }?.let { taskId ->
+                    val earlier = noticeTaskId?.let { taskId ->
                         activeAlerts().firstOrNull { it.kind == AlertKind.TASK && it.taskId == taskId && it.needsYou }
                     }
                     val notificationId = earlier?.notificationId ?: eventNotificationId(event.seq)
@@ -626,7 +623,7 @@ class RafiqNotifier(
             )
             .about(AlertKind.APPROVAL, taskId = approval.taskId, approvalId = approval.id)
         val posted = notify(notificationId, builder.build(), "approval_" + alert.logName)
-        if (!OLD_BEHAVIOUR && posted && alert != ApprovalAlert.REMINDER) reminders?.schedule(approval)
+        if (posted && alert != ApprovalAlert.REMINDER) reminders?.schedule(approval)
         return posted
     }
 

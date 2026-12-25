@@ -2,9 +2,6 @@ package app.rafiq.data.push
 
 import android.content.Intent
 
-/** For this commit only: everything as before, so that the new tests show what was wrong. */
-internal const val OLD_BEHAVIOUR = true
-
 /** Where a tapped alert leads. [Home] is also the answer to anything that doesn't look right. */
 data class AlertTarget(
     val destination: String,
@@ -26,7 +23,6 @@ data class AlertTarget(
          */
         fun from(intent: Intent?): AlertTarget? {
             val destination = intent?.getStringExtra(RafiqNotifier.EXTRA_OPEN_DESTINATION) ?: return null
-            if (OLD_BEHAVIOUR) return AlertTarget(destination)
             if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
             val taskId = intent.getStringExtra(RafiqNotifier.EXTRA_TASK_ID)
             val approvalId = intent.getStringExtra(RafiqNotifier.EXTRA_APPROVAL_ID)
