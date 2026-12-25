@@ -62,6 +62,10 @@
             android:name=".data.push.ApprovalActionReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".data.push.ApprovalReminderReceiver"
+            android:exported="false" />
+
         <!-- Stay connected: off by default, started only after the user turns it on. -->
         <service
             android:name=".data.net.RafiqConnectionService"

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_approval_reminder">ما زالت بانتظارك. تنتهي عند الساعة %1$s.</string>
+    <string name="notification_command_more">للأمر بقية. افتحه لقراءته كاملًا.</string>
+    <string name="notification_old_updates_title">تحديثات أقدم</string>
+    <string name="notification_old_updates_body">مضى على بعض التحديثات أكثر من يوم. افتح التطبيق لرؤيتها.</string>
+</resources>

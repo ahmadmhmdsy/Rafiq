@@ -15,6 +15,15 @@ The app and the server share one version number.
 - Stopped and failed tasks are now in "Needs you" and in its count. Cancel a task to take it off the list.
 
 ### Fixed
+- Tapping an alert opens the task it is about, and an approval alert opens that task at the approval's
+  card. A tap with an id that doesn't look right opens the task list.
+- Opening the app no longer clears the alert of an approval you haven't decided. Closing the app brings
+  such alerts back without a sound. A task's alert goes when you open the task or the task goes on.
+- An undecided approval reminds you around half its time and around 5 minutes before it ends. The times are
+  not exact, and Android may hold a reminder back while the phone is in deep sleep.
+- An approval alert shows the first line of the command on an unlocked phone. A locked one shows no details.
+- After a long absence, everything older than a day is one alert instead of many. An agent that stopped
+  early gives one alert instead of two.
 - When the app's assistant suggests a decision, you now see the real approval with its command before you
   decide. If it ended or changed meanwhile, or the server can't be reached, nothing is sent.
 - Long values on the assistant's confirm cards have "Show all" instead of being cut after four lines.

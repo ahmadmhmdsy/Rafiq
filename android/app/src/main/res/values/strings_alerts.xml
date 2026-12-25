@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_approval_reminder">Still waiting for you. It expires at %1$s.</string>
+    <string name="notification_command_more">There is more. Open it to read the whole command.</string>
+    <string name="notification_old_updates_title">Older updates</string>
+    <string name="notification_old_updates_body">Some updates are more than a day old. Open the app to see them.</string>
+</resources>

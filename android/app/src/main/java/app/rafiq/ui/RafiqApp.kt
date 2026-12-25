@@ -39,8 +39,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -50,7 +52,10 @@ import androidx.navigation.toRoute
 import app.rafiq.BuildConfig
 import app.rafiq.R
 import app.rafiq.core.contracts.ConnState
+import app.rafiq.data.push.AlertPlace
+import app.rafiq.data.push.AlertTarget
 import app.rafiq.data.push.RafiqNotifier
+import app.rafiq.data.push.findPlace
 import app.rafiq.di.AppContainer
 import app.rafiq.ui.navigation.RafiqRoute
 import app.rafiq.ui.screens.AboutScreen
@@ -86,8 +91,12 @@ import app.rafiq.ui.theme.RafiqMotionTokens
 import app.rafiq.ui.theme.RafiqTheme
 import app.rafiq.ui.theme.RafiqWindowSize
 import app.rafiq.ui.theme.rafiqWindowSizeFor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Set on the page under Changes: the task whose reply field gets the cursor. */
 private const val FOCUS_REPLY_TASK = "focus_reply_task"
@@ -96,8 +105,8 @@ private const val FOCUS_REPLY_TASK = "focus_reply_task"
 @Composable
 fun RafiqApp(
     container: AppContainer,
-    openDestination: String? = null,
-    onOpenDestinationHandled: () -> Unit = {},
+    openTarget: AlertTarget? = null,
+    onOpenTargetHandled: () -> Unit = {},
 ) {
     val settingsViewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(
@@ -216,25 +225,23 @@ fun RafiqApp(
             controller = notificationPermissionController,
             log = container.rafiqLog,
         )
-        LaunchedEffect(openDestination) {
-            val destination = openDestination ?: return@LaunchedEffect
-            val route: RafiqRoute? = when (destination) {
-                RafiqNotifier.DESTINATION_APPROVALS -> RafiqRoute.Approvals
-                RafiqNotifier.DESTINATION_TASKS -> RafiqRoute.Tasks
-                RafiqNotifier.DESTINATION_CHAT -> RafiqRoute.Chat
-                else -> null
+        LaunchedEffect(openTarget) {
+            val target = openTarget ?: return@LaunchedEffect
+            // Emits once the screens exist, which on a cold start can be after this runs.
+            navController.currentBackStackEntryFlow.first()
+            val place = target.findPlace(
+                taskOfApproval = { container.database.approvalDao().getById(it)?.taskId },
+                awaitTask = { taskId ->
+                    withTimeoutOrNull(ALERT_TASK_WAIT_MS) {
+                        container.database.taskDao().observeById(taskId).first { it != null }
+                    } != null
+                },
+            )
+            // The database can answer on a thread of its own; screens change only on the main one.
+            withContext(Dispatchers.Main.immediate) {
+                navController.openAlertPlace(place)
+                onOpenTargetHandled()
             }
-            if (route != null) {
-                navController.navigate(route) {
-                    if (destination == RafiqNotifier.DESTINATION_TASKS) {
-                        popUpTo<RafiqRoute.Tasks> { inclusive = true }
-                    } else {
-                        popUpTo<RafiqRoute.Tasks> { saveState = false }
-                    }
-                    launchSingleTop = true
-                }
-            }
-            onOpenDestinationHandled()
         }
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentDestination = backStackEntry?.destination
@@ -430,6 +437,9 @@ fun RafiqApp(
                                             ) {
                                                 val selectedId = expandedSelectedTaskId
                                                 if (selectedId != null) {
+                                                    WhenRead(selectedId) {
+                                                        container.rafiqNotifier.clearTaskAlerts(selectedId)
+                                                    }
                                                     val detailVm: TaskDetailViewModel = viewModel(
                                                         key = "pane_task_detail_$selectedId",
                                                         factory = TaskDetailViewModel.factory(
@@ -486,6 +496,10 @@ fun RafiqApp(
                                 }
                                 composable<RafiqRoute.TaskDetail> { entry ->
                                     val args = entry.toRoute<RafiqRoute.TaskDetail>()
+                                    WhenRead(args.taskId) { container.rafiqNotifier.clearTaskAlerts(args.taskId) }
+                                    val focusApprovalId by entry.savedStateHandle
+                                        .getStateFlow<String?>(FOCUS_APPROVAL_KEY, null)
+                                        .collectAsStateWithLifecycle()
                                     val replyTaskId by entry.savedStateHandle
                                         .getStateFlow<String?>(FOCUS_REPLY_TASK, null)
                                         .collectAsStateWithLifecycle()
@@ -517,6 +531,10 @@ fun RafiqApp(
                                         focusReplyRequest = replyTaskId == args.taskId,
                                         onFocusReplyHandled = {
                                             entry.savedStateHandle[FOCUS_REPLY_TASK] = null
+                                        },
+                                        focusApprovalId = focusApprovalId,
+                                        onFocusApprovalHandled = {
+                                            entry.savedStateHandle[FOCUS_APPROVAL_KEY] = null as String?
                                         },
                                         onOpenTask = { taskId ->
                                             navController.navigate(RafiqRoute.TaskDetail(taskId))
@@ -580,6 +598,7 @@ fun RafiqApp(
                                     ApprovalsScreen(viewModel = approvalsViewModel)
                                 }
                                 composable<RafiqRoute.Chat> {
+                                    WhenRead(Unit) { container.rafiqNotifier.clearBriefAlerts() }
                                     val chatViewModel: ChatViewModel = viewModel(
                                         factory = ChatViewModel.factory(
                                             chatRepository = container.chatRepository,
@@ -690,6 +709,47 @@ fun RafiqApp(
                 }
             }
         }
+    }
+}
+
+private const val ALERT_TASK_WAIT_MS = 5_000L
+private const val FOCUS_APPROVAL_KEY = "focus_approval"
+
+private fun NavController.openAlertPlace(place: AlertPlace) {
+    when (place) {
+        is AlertPlace.TaskPage -> {
+            val open = currentBackStackEntry
+                ?.takeIf { it.destination.hasRoute<RafiqRoute.TaskDetail>() }
+                ?.toRoute<RafiqRoute.TaskDetail>()
+            // Already on that page: stay, so a reply being typed there isn't lost.
+            if (open?.taskId != place.taskId) {
+                navigate(RafiqRoute.TaskDetail(place.taskId)) {
+                    popUpTo<RafiqRoute.Tasks> { saveState = false }
+                }
+            }
+            currentBackStackEntry?.savedStateHandle?.set(FOCUS_APPROVAL_KEY, place.approvalId)
+        }
+
+        is AlertPlace.Tab -> {
+            val route: RafiqRoute = when (place.destination) {
+                RafiqNotifier.DESTINATION_APPROVALS -> RafiqRoute.Approvals
+                RafiqNotifier.DESTINATION_CHAT -> RafiqRoute.Chat
+                else -> RafiqRoute.Tasks
+            }
+            navigate(route) {
+                popUpTo<RafiqRoute.Tasks> { inclusive = route == RafiqRoute.Tasks }
+                launchSingleTop = true
+            }
+        }
+    }
+}
+
+/** Runs [onRead] each time the screen it sits on comes into view. */
+@Composable
+private fun WhenRead(key: Any, onRead: () -> Unit) {
+    LifecycleStartEffect(key) {
+        onRead()
+        onStopOrDispose { }
     }
 }
 

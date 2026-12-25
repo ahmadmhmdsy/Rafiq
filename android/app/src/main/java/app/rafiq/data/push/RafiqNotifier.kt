@@ -8,8 +8,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.text.format.DateFormat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.text.BidiFormatter
+import androidx.core.text.TextDirectionHeuristicsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import app.rafiq.MainActivity
@@ -37,6 +41,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import java.util.Date
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
@@ -48,6 +53,27 @@ import kotlin.coroutines.CoroutineContext
 internal object KeepMissedAlert : CoroutineContext.Element, CoroutineContext.Key<KeepMissedAlert> {
     override val key: CoroutineContext.Key<*> get() = this
 }
+
+/** What an alert is about, stored in the alert itself so that it is still known after a restart. */
+enum class AlertKind {
+    /** An approval that waits for a decision. */
+    APPROVAL,
+    TASK,
+    BRIEF,
+    SCHEDULED,
+
+    /** Everything that opening the app answers: a sent decision, a notice, "could not load". */
+    PASSING,
+}
+
+/** One alert that is on the phone now. */
+data class ActiveAlert(
+    val notificationId: Int,
+    val kind: AlertKind,
+    val taskId: String?,
+    val approvalId: String?,
+    val needsYou: Boolean,
+)
 
 /**
  * Turns synced server events into local Android notifications:
@@ -72,6 +98,7 @@ class RafiqNotifier(
     private val approvalStateLookup: (suspend (String) -> ApprovalState?)? = null,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     private val postNotification: ((Int, Notification) -> Unit)? = null,
+    private val reminders: ApprovalReminders? = null,
 ) {
     private val appContext: Context = context.applicationContext
     private val manager = NotificationManagerCompat.from(appContext)
@@ -144,6 +171,7 @@ class RafiqNotifier(
     suspend fun notifyForBackgroundEvents(events: List<Event>): List<Int> {
         // Events arrived, so the real alerts replace the "could not load" placeholder.
         if (events.isNotEmpty() && currentCoroutineContext()[KeepMissedAlert] == null) cancelMissedAlert()
+        clearSettled(events)
         if (isAppInForeground()) {
             val approvalIds = events.mapNotNull { approvalIdFrom(it) }.distinct().joinToString(",")
             log.info(
@@ -153,7 +181,104 @@ class RafiqNotifier(
             )
             return emptyList()
         }
-        return notifyForEvents(events)
+        val (old, recent) = events.partition { isOldNews(it) }
+        val summary = if (old.any { wouldAlert(it) } && postOldUpdates()) listOf(OLD_UPDATES_ID) else emptyList()
+        return summary + notifyForEvents(recent)
+    }
+
+    /** Takes down the alerts that these events answer, also while the app is open. */
+    private fun clearSettled(events: List<Event>) {
+        for (event in events) {
+            when (event.kind) {
+                EventKinds.APPROVAL_RESOLVED -> approvalIdFrom(event)?.let { clearApproval(it) }
+                EventKinds.TASK_UPDATED -> taskFrom(event)
+                    ?.takeIf { it.state == TaskState.DONE || it.state !in NOTIFY_TASK_STATES }
+                    ?.let { clearTaskAlerts(it.id) }
+            }
+        }
+    }
+
+    /** More than a day old. An approval that can still be decided is never old. */
+    private fun isOldNews(event: Event): Boolean {
+        val now = nowMs()
+        val happenedAt = epochMsOrNull(event.ts) ?: return false
+        if (now - happenedAt <= OLD_NEWS_MS) return false
+        val approval = if (event.kind == EventKinds.APPROVAL_REQUESTED) approvalFrom(event) else null
+        return approval == null || epochMsOrNull(approval.expiresAt)?.let { it <= now } ?: true
+    }
+
+    private fun wouldAlert(event: Event): Boolean = when (event.kind) {
+        EventKinds.APPROVAL_REQUESTED, EventKinds.BRIEF_POSTED, EventKinds.SERVER_NOTICE -> true
+        EventKinds.TASK_UPDATED -> taskFrom(event)?.state in NOTIFY_TASK_STATES
+        else -> false
+    }
+
+    /** The alerts on the phone now, without the permanent connection notification. */
+    fun activeAlerts(): List<ActiveAlert> {
+        val active = try {
+            appContext.getSystemService(NotificationManager::class.java)?.activeNotifications.orEmpty()
+        } catch (t: Throwable) {
+            log.warn(TAG, "active_alerts_unavailable error=" + t::class.simpleName)
+            return emptyList()
+        }
+        return active.filter { it.id != RafiqConnectionService.NOTIFICATION_ID }.map { shown ->
+            val extras = shown.notification.extras
+            ActiveAlert(
+                notificationId = shown.id,
+                // Alerts from before this was stored count as passing; open approvals come back.
+                kind = AlertKind.entries.firstOrNull { it.name == extras.getString(ALERT_KIND) } ?: AlertKind.PASSING,
+                taskId = extras.getString(ALERT_TASK_ID),
+                approvalId = extras.getString(ALERT_APPROVAL_ID),
+                needsYou = extras.getBoolean(ALERT_NEEDS_YOU),
+            )
+        }
+    }
+
+    fun clear(alert: ActiveAlert) = cancel(alert.notificationId)
+
+    /** The approval is decided or over: no alert and no reminder for it any more. */
+    fun clearApproval(approvalId: String) {
+        locallyResolvedApprovalIds.add(approvalId)
+        reminders?.cancel(approvalId)
+        cancel(approvalNotificationId(approvalId))
+    }
+
+    /** The task's page was opened, or the task went on. Its open approvals keep their alerts. */
+    fun clearTaskAlerts(taskId: String) =
+        activeAlerts().filter { it.kind == AlertKind.TASK && it.taskId == taskId }.forEach { clear(it) }
+
+    fun clearBriefAlerts() = activeAlerts().filter { it.kind == AlertKind.BRIEF }.forEach { clear(it) }
+
+    /** Puts the alert of an open approval back without a sound. */
+    suspend fun restoreApproval(approval: Approval): Boolean {
+        if (isAppInForeground() || isApprovalLocallyResolved(approval.id)) return false
+        return postApprovalRequest(approval, approvalNotificationId(approval.id), ApprovalAlert.RESTORED)
+    }
+
+    /** Alerts again, with a sound, for an approval that is still open and has time left. */
+    suspend fun remindOfApproval(approval: Approval): Boolean {
+        if (isAppInForeground() || isApprovalLocallyResolved(approval.id)) return false
+        val expiresAt = epochMsOrNull(approval.expiresAt) ?: return false
+        if (expiresAt - nowMs() < MIN_REMINDER_LEFT_MS) return false
+        return postApprovalRequest(approval, approvalNotificationId(approval.id), ApprovalAlert.REMINDER)
+    }
+
+    private enum class ApprovalAlert(val logName: String) {
+        NEW("requested"),
+        RESTORED("restored"),
+        REMINDER("reminder"),
+    }
+
+    private fun postOldUpdates(): Boolean {
+        val body = appContext.getString(R.string.notification_old_updates_body)
+        val notification = baseBuilder(CHANNEL_TASKS)
+            .setContentTitle(appContext.getString(R.string.notification_old_updates_title))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(openAppPendingIntent(DESTINATION_TASKS, OLD_UPDATES_ID))
+            .about(AlertKind.PASSING)
+            .build()
+        return notify(OLD_UPDATES_ID, notification, "old_updates")
     }
 
     /**
@@ -219,7 +344,7 @@ class RafiqNotifier(
         for (event in events) {
             when (event.kind) {
                 EventKinds.APPROVAL_RESOLVED -> {
-                    approvalIdFrom(event)?.let { cancel(approvalNotificationId(it)) }
+                    approvalIdFrom(event)?.let { clearApproval(it) }
                 }
 
                 EventKinds.APPROVAL_REQUESTED -> {
@@ -228,7 +353,7 @@ class RafiqNotifier(
                     if (approvalId in resolvedApprovalIds) continue
                     val notificationId = approvalNotificationId(approvalId)
                     if (approvalId in locallyResolvedIds) {
-                        cancel(notificationId)
+                        clearApproval(approvalId)
                         log.info(TAG, "notify_skip_resolved approval_id=" + approvalId)
                         continue
                     }
@@ -280,9 +405,14 @@ class RafiqNotifier(
                         )
                         continue
                     }
-                    val notificationId = eventNotificationId(event.seq)
-                    if (postServerNotice(text, notificationId)) {
-                        posted.add(notificationId)
+                    // An early stop sends the task and then a notice that says why: one alert, the
+                    // notice in the place of the task's, instead of two for the same stop.
+                    val earlier = noticeTaskId?.let { taskId ->
+                        activeAlerts().firstOrNull { it.kind == AlertKind.TASK && it.taskId == taskId && it.needsYou }
+                    }
+                    val notificationId = earlier?.notificationId ?: eventNotificationId(event.seq)
+                    if (postServerNotice(text, notificationId, noticeTaskId, needsYou = earlier != null)) {
+                        if (notificationId !in posted) posted.add(notificationId)
                     }
                 }
             }
@@ -291,7 +421,8 @@ class RafiqNotifier(
     }
 
     /** Replaces an approval notification after the user approved or denied it from the shade. */
-    fun postApprovalDecided(notificationId: Int, title: String, decision: Decision) {
+    fun postApprovalDecided(notificationId: Int, title: String, decision: Decision, approvalId: String? = null) {
+        approvalId?.let { reminders?.cancel(it) }
         val resultRes = if (decision == Decision.APPROVE) {
             R.string.notification_approval_approved
         } else {
@@ -304,6 +435,7 @@ class RafiqNotifier(
             .setSubText(appContext.getString(R.string.notification_approval_decided))
             .setStyle(NotificationCompat.BigTextStyle().bigText(result))
             .setContentIntent(openAppPendingIntent(DESTINATION_APPROVALS, notificationId))
+            .about(AlertKind.PASSING)
             .build()
         notify(notificationId, notification, "approval_decided")
     }
@@ -345,18 +477,21 @@ class RafiqNotifier(
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openAppPendingIntent(DESTINATION_APPROVALS, notificationId, approvalId))
             .addApprovalActions(approvalId, title, notificationId, confirm, hasHiddenPart)
+            .about(AlertKind.APPROVAL, approvalId = approvalId)
             .build()
         notify(notificationId, notification, kind)
     }
 
     /** The server says the approval is already decided or expired; drop the action buttons. */
-    fun postApprovalGone(notificationId: Int, title: String) {
+    fun postApprovalGone(notificationId: Int, title: String, approvalId: String? = null) {
+        approvalId?.let { reminders?.cancel(it) }
         val gone = appContext.getString(R.string.notification_approval_gone)
         val notification = baseBuilder(CHANNEL_APPROVALS)
             .setContentTitle(title)
             .setContentText(gone)
             .setStyle(NotificationCompat.BigTextStyle().bigText(gone))
             .setContentIntent(openAppPendingIntent(DESTINATION_APPROVALS, notificationId))
+            .about(AlertKind.PASSING)
             .build()
         notify(notificationId, notification, "approval_gone")
     }
@@ -435,33 +570,61 @@ class RafiqNotifier(
             .setSubText(appContext.getString(R.string.scheduled_tasks_title))
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(openAppPendingIntent(DESTINATION_TASKS, notificationId))
+            .about(AlertKind.SCHEDULED)
             .build()
         return notify(notificationId, notification, "scheduled_task_problem")
     }
 
     fun cancelAll() {
+        activeAlerts().mapNotNull { it.approvalId }.forEach { reminders?.cancel(it) }
         manager.cancelAll()
     }
 
-    private suspend fun postApprovalRequest(approval: Approval, notificationId: Int): Boolean {
+    private suspend fun postApprovalRequest(
+        approval: Approval,
+        notificationId: Int,
+        alert: ApprovalAlert = ApprovalAlert.NEW,
+    ): Boolean {
         val summary = approval.agent + " · " + approval.kind.name.lowercase()
+        // Shown on an unlocked phone only; publicVersion is what a locked one shows.
+        val command = approval.commandPreview()
+        val commandLine = command?.let {
+            BidiFormatter.getInstance().unicodeWrap(it.firstLine, TextDirectionHeuristicsCompat.LTR)
+        }
+        val reminder = if (alert == ApprovalAlert.REMINDER) {
+            val expiresAt = DateFormat.getTimeFormat(appContext).format(Date(epochMsOrNull(approval.expiresAt) ?: nowMs()))
+            appContext.getString(R.string.notification_approval_reminder, expiresAt)
+        } else {
+            null
+        }
+        val more = if (command?.hasMore == true) appContext.getString(R.string.notification_command_more) else null
+        val details = if (commandLine != null) listOfNotNull(commandLine, more, summary) else listOf(approval.title)
         val confirm = confirmBeforeApprove()
-        val notification = baseBuilder(CHANNEL_APPROVALS)
+        val builder = baseBuilder(CHANNEL_APPROVALS)
             .setContentTitle(approval.title)
-            .setContentText(summary)
+            .setContentText(reminder ?: commandLine ?: summary)
             .setSubText(appContext.getString(R.string.notification_approval_title))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(approval.title))
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText((listOfNotNull(reminder) + details).joinToString("\n")),
+            )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(openAppPendingIntent(DESTINATION_APPROVALS, notificationId, approval.id))
+            .setSilent(alert == ApprovalAlert.RESTORED)
+            .setOnlyAlertOnce(alert != ApprovalAlert.REMINDER)
+            .setContentIntent(
+                openAppPendingIntent(DESTINATION_APPROVALS, notificationId, approval.id, approval.taskId),
+            )
             .addApprovalActions(
                 approval.id,
                 approval.title,
                 notificationId,
                 confirm,
                 hasHiddenPart = approval.hiddenCharacterCount() != null,
+                taskId = approval.taskId,
             )
-            .build()
-        return notify(notificationId, notification, "approval_requested")
+            .about(AlertKind.APPROVAL, taskId = approval.taskId, approvalId = approval.id)
+        val posted = notify(notificationId, builder.build(), "approval_" + alert.logName)
+        if (posted && alert != ApprovalAlert.REMINDER) reminders?.schedule(approval)
+        return posted
     }
 
     private fun postTaskUpdate(task: Task, notificationId: Int): Boolean {
@@ -478,7 +641,8 @@ class RafiqNotifier(
             .setContentTitle(appContext.getString(titleRes))
             .setContentText(contentTitle)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
-            .setContentIntent(openAppPendingIntent(DESTINATION_TASKS, notificationId))
+            .setContentIntent(openAppPendingIntent(DESTINATION_TASKS, notificationId, taskId = task.id))
+            .about(AlertKind.TASK, taskId = task.id, needsYou = task.state == TaskState.NEEDS_YOU)
         if (task.agent.isNotBlank()) {
             builder.setSubText(task.agent)
         }
@@ -491,16 +655,19 @@ class RafiqNotifier(
             .setContentText(briefSummary(brief))
             .setStyle(NotificationCompat.BigTextStyle().bigText(brief))
             .setContentIntent(openAppPendingIntent(DESTINATION_CHAT, notificationId))
+            .about(AlertKind.BRIEF)
             .build()
         return notify(notificationId, notification, "brief_posted")
     }
 
-    private fun postServerNotice(text: String, notificationId: Int): Boolean {
+    private fun postServerNotice(text: String, notificationId: Int, taskId: String?, needsYou: Boolean): Boolean {
+        val titleRes = if (needsYou) R.string.notification_task_needs_you else R.string.app_name
         val notification = baseBuilder(CHANNEL_TASKS)
-            .setContentTitle(appContext.getString(R.string.app_name))
+            .setContentTitle(appContext.getString(titleRes))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setContentIntent(openAppPendingIntent(DESTINATION_TASKS, notificationId))
+            .setContentIntent(openAppPendingIntent(DESTINATION_TASKS, notificationId, taskId = taskId))
+            .about(if (taskId != null) AlertKind.TASK else AlertKind.PASSING, taskId = taskId, needsYou = needsYou)
             .build()
         return notify(notificationId, notification, "server_notice")
     }
@@ -512,15 +679,16 @@ class RafiqNotifier(
         notificationId: Int,
         confirmBeforeApprove: Boolean,
         hasHiddenPart: Boolean,
+        taskId: String? = null,
     ): NotificationCompat.Builder {
         val first = if (hasHiddenPart) {
             NotificationCompat.Action.Builder(
                 0,
                 appContext.getString(R.string.notification_action_open),
-                approvalOpenPendingIntent(approvalId, notificationId),
+                openAppPendingIntent(DESTINATION_APPROVALS, notificationId, approvalId, taskId),
             ).build()
         } else {
-            approvalAction(approvalId, title, Decision.APPROVE, notificationId, confirmBeforeApprove)
+            approvalAction(approvalId, title, Decision.APPROVE, notificationId, confirmBeforeApprove, taskId = taskId)
         }
         return addAction(first).addAction(
             approvalAction(
@@ -536,6 +704,7 @@ class RafiqNotifier(
         notificationId: Int,
         confirmBeforeApprove: Boolean,
         hasHiddenPart: Boolean = false,
+        taskId: String? = null,
     ): NotificationCompat.Action {
         val decisionKey = decisionKey(decision)
         val labelRes = if (decision == Decision.APPROVE) {
@@ -548,7 +717,7 @@ class RafiqNotifier(
             // Android 11/12: a notification's authentication-required action flag is not
             // available, so Approve opens the app's approval screen; the in-app coordinator
             // runs the same lock/confirm gate before sending the decision.
-            approvalOpenPendingIntent(approvalId, notificationId)
+            openAppPendingIntent(DESTINATION_APPROVALS, notificationId, approvalId, taskId)
         } else {
             val intent = Intent(appContext, ApprovalActionReceiver::class.java).apply {
                 action = ApprovalActionReceiver.ACTION_APPROVAL_DECISION
@@ -581,25 +750,11 @@ class RafiqNotifier(
         return builder.build()
     }
 
-    private fun approvalOpenPendingIntent(approvalId: String, requestCode: Int): PendingIntent {
-        val intent = Intent(appContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            data = Uri.parse("rafiq://open/" + DESTINATION_APPROVALS)
-            putExtra(EXTRA_OPEN_DESTINATION, DESTINATION_APPROVALS)
-            putExtra(EXTRA_APPROVAL_ID, approvalId)
-        }
-        return PendingIntent.getActivity(
-            appContext,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
     private fun openAppPendingIntent(
         destination: String,
         requestCode: Int,
         approvalId: String? = null,
+        taskId: String? = null,
     ): PendingIntent {
         val intent = Intent(appContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -607,6 +762,9 @@ class RafiqNotifier(
             putExtra(EXTRA_OPEN_DESTINATION, destination)
             if (approvalId != null) {
                 putExtra(EXTRA_APPROVAL_ID, approvalId)
+            }
+            if (taskId != null) {
+                putExtra(EXTRA_TASK_ID, taskId)
             }
         }
         return PendingIntent.getActivity(
@@ -616,6 +774,20 @@ class RafiqNotifier(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
+
+    private fun NotificationCompat.Builder.about(
+        kind: AlertKind,
+        taskId: String? = null,
+        approvalId: String? = null,
+        needsYou: Boolean = false,
+    ): NotificationCompat.Builder = addExtras(
+        Bundle().apply {
+            putString(ALERT_KIND, kind.name)
+            putString(ALERT_TASK_ID, taskId)
+            putString(ALERT_APPROVAL_ID, approvalId)
+            putBoolean(ALERT_NEEDS_YOU, needsYou)
+        },
+    )
 
     private fun baseBuilder(channelId: String): NotificationCompat.Builder =
         NotificationCompat.Builder(appContext, channelId)
@@ -862,6 +1034,12 @@ class RafiqNotifier(
 
         const val EXTRA_OPEN_DESTINATION = "app.rafiq.extra.OPEN_DESTINATION"
         const val EXTRA_APPROVAL_ID = "approval_id"
+        const val EXTRA_TASK_ID = "task_id"
+
+        private const val ALERT_KIND = "app.rafiq.alert.KIND"
+        private const val ALERT_TASK_ID = "app.rafiq.alert.TASK_ID"
+        private const val ALERT_APPROVAL_ID = "app.rafiq.alert.APPROVAL_ID"
+        private const val ALERT_NEEDS_YOU = "app.rafiq.alert.NEEDS_YOU"
         const val DESTINATION_APPROVALS = "approvals"
         const val DESTINATION_TASKS = "tasks"
         const val DESTINATION_CHAT = "chat"
@@ -876,6 +1054,12 @@ class RafiqNotifier(
 
         /** -2 is the permanent connection notification ([RafiqConnectionService.NOTIFICATION_ID]). */
         const val SIGNED_OUT_ID = -3
+
+        /** One alert for everything that happened more than a day before the phone heard of it. */
+        const val OLD_UPDATES_ID = -4
+
+        private const val OLD_NEWS_MS = 24 * 60 * 60 * 1_000L
+        private const val MIN_REMINDER_LEFT_MS = 60_000L
 
         private val NOTIFY_TASK_STATES = setOf(
             TaskState.NEEDS_YOU,

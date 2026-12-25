@@ -97,6 +97,8 @@ fun TaskDetailScreen(
     modifier: Modifier = Modifier,
     focusReplyRequest: Boolean = false,
     onFocusReplyHandled: () -> Unit = {},
+    focusApprovalId: String? = null,
+    onFocusApprovalHandled: () -> Unit = {},
     onOpenTask: (String) -> Unit = {},
     onOpenFile: (String, String) -> Unit = { _, _ -> },
 ) {
@@ -144,9 +146,23 @@ fun TaskDetailScreen(
         }
     }
 
+    val approvalIndex = if (focusApprovalId == null) {
+        -1
+    } else {
+        uiState.timeline.indexOfFirst { it is TimelineItem.ApprovalCard && it.approvalId == focusApprovalId }
+    }
+    LaunchedEffect(focusApprovalId, approvalIndex) {
+        if (approvalIndex >= 0) {
+            viewModel.selectTab(TaskDetailTab.TIMELINE)
+            listState.scrollToItem(approvalIndex)
+            onFocusApprovalHandled()
+        }
+    }
+
     LaunchedEffect(uiState.timeline.size) {
         val count = uiState.timeline.size
-        if (count > 0 && (previousItemCount == 0 || (count > previousItemCount && isAtBottom))) {
+        // Opened from an approval's alert: its card comes into view instead of the end.
+        if (approvalIndex < 0 && count > 0 && (previousItemCount == 0 || (count > previousItemCount && isAtBottom))) {
             listState.animateScrollToItem(count - 1)
         }
         previousItemCount = count

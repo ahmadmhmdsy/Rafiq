@@ -8,22 +8,23 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.rafiq.data.push.RafiqNotifier
+import app.rafiq.data.push.AlertTarget
 import app.rafiq.ui.RafiqApp
 
 class MainActivity : AppCompatActivity() {
-    private var openDestination by mutableStateOf<String?>(null)
+    private var openTarget by mutableStateOf<AlertTarget?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        openDestination = intent?.getStringExtra(RafiqNotifier.EXTRA_OPEN_DESTINATION)
+        // A rebuilt screen (turned phone, new language) still holds the tap that was handled before.
+        if (savedInstanceState == null) openTarget = AlertTarget.from(intent)
         val appContainer = (application as RafiqApplication).container
         setContent {
             RafiqApp(
                 container = appContainer,
-                openDestination = openDestination,
-                onOpenDestinationHandled = { openDestination = null },
+                openTarget = openTarget,
+                onOpenTargetHandled = { openTarget = null },
             )
         }
     }
@@ -38,8 +39,6 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra(RafiqNotifier.EXTRA_OPEN_DESTINATION)?.let { destination ->
-            openDestination = destination
-        }
+        AlertTarget.from(intent)?.let { openTarget = it }
     }
 }
