@@ -54,7 +54,7 @@ class PushFetchWorker(
             attempt = runAttemptCount,
             log = log,
             catchUp = { container.pushCatchUp.handle(it) },
-            onMissed = { container.rafiqNotifier.postMissedAlert(it.kind) },
+            onMissed = { container.rafiqNotifier.postMissedAlert(it.kind, it.approvalId) },
         )
     }
 
@@ -64,22 +64,32 @@ class PushFetchWorker(
         internal const val MAX_ATTEMPTS = 2
 
         /**
-         * Runs one catch-up attempt. When it is out of attempts, or fails in a way a retry will
-         * not fix, [onMissed] tells the user something is waiting instead of dropping the push.
+         * Runs one catch-up attempt; one that ran out of time is retried like a failed one. When it
+         * is out of attempts, or fails in a way a retry will not fix, [onMissed] tells the user
+         * something is waiting instead of dropping the push.
          */
         internal suspend fun run(
             payload: PushPayload,
             attempt: Int,
             log: RafiqLog,
-            catchUp: suspend (PushPayload) -> Unit,
+            catchUp: suspend (PushPayload) -> PushCatchUpResult,
             onMissed: (PushPayload) -> Unit,
         ): Result {
             val ref = " seq=" + payload.seq + " kind=" + payload.kind +
                 " approval_id=" + (payload.approvalId ?: "-")
             return try {
-                catchUp(payload)
-                log.info(TAG, "push_fetch_worker_outcome" + ref + " result=success")
-                Result.success()
+                if (catchUp(payload).finished) {
+                    log.info(TAG, "push_fetch_worker_outcome" + ref + " result=success")
+                    Result.success()
+                } else {
+                    val result = retryOrGiveUp(payload, attempt, onMissed)
+                    log.info(
+                        TAG,
+                        "push_fetch_worker_outcome" + ref + " result_code=unfinished" +
+                            " result=" + if (attempt < MAX_ATTEMPTS) "retry" else "give_up",
+                    )
+                    result
+                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: ApiException) {

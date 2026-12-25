@@ -13,6 +13,8 @@ The app and the server share one version number.
 ### Fixed
 - The app's assistant no longer gets stuck when you type while a confirmation waits, press Stop, or close
   the app in the middle of an action. With several confirmations it goes on once you have decided them all.
+- An approval alert no longer gets lost when tasks are busy. The app reads the server's log to the end,
+  tries again if it runs out of time, and asks for the approval itself first.
 - A very long command now keeps its end and says how many characters are hidden. The app warns you and
   asks again before you approve it, and its alert has no Approve button.
 
