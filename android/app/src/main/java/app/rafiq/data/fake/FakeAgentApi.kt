@@ -169,10 +169,28 @@ class FakeAgentApi(
     override suspend fun sendToTask(taskId: String, text: String) {
         withContext(dispatcher) {
             checkAuthorized("sendToTask")
-            backend.mutex.withLock {
-                if (backend.tasks.none { it.id == taskId }) {
-                    throw ApiException("not_found", "Task $taskId not found", 404)
+            // Like the server: a message puts any task but a cancelled one back to work.
+            val resumed = backend.mutex.withLock {
+                val index = backend.tasks.indexOfFirst { it.id == taskId }
+                if (index < 0) throw ApiException("not_found", "Task $taskId not found", 404)
+                val task = backend.tasks[index]
+                when (task.state) {
+                    TaskState.WORKING -> null
+                    TaskState.CANCELLED ->
+                        throw ApiException("conflict", "This task was cancelled.", 409)
+                    else -> task.copy(
+                        state = TaskState.WORKING,
+                        needsYouReason = null,
+                        updatedAt = Instant.now().toString(),
+                    ).also { backend.tasks[index] = it }
                 }
+            }
+            if (resumed != null) {
+                backend.emitEvent(
+                    kind = EventKinds.TASK_UPDATED,
+                    taskId = resumed.id,
+                    data = RafiqJson.encodeToJsonElement(resumed).jsonObject,
+                )
             }
             backend.emitEvent(
                 kind = EventKinds.TASK_OUTPUT,

@@ -11,12 +11,16 @@ import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import app.rafiq.R
 import app.rafiq.core.contracts.ApprovalKind
 import app.rafiq.core.contracts.ApprovalState
 import app.rafiq.core.contracts.Task
 import app.rafiq.core.contracts.TaskState
+import app.rafiq.domain.TaskStopReason
+import app.rafiq.domain.stopReason
 import app.rafiq.ui.theme.AppThemeTokens
 import app.rafiq.ui.theme.TaskStateStyle
 import app.rafiq.ui.theme.taskStateStyle
@@ -38,6 +42,19 @@ fun Task.displayLabelRes(): Int =
 
 fun Task.displayStateStyle(tokens: AppThemeTokens): TaskStateStyle =
     if (isQueued()) TaskStateStyle(color = tokens.mutedText) else tokens.taskStateStyle(state)
+
+/** The reason a stopped or failed task shows, in the app's language; null for other states. */
+@Composable
+fun Task.stopReasonText(): String? = when (val reason = stopReason()) {
+    null -> null
+    is TaskStopReason.Other -> reason.text
+    is TaskStopReason.Known ->
+        if (reason.detail == null) {
+            stringResource(reason.textRes)
+        } else {
+            stringResource(reason.textRes, reason.detail)
+        }
+}
 
 enum class NeedsYouKind {
     APPROVAL_WAITING,

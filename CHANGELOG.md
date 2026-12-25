@@ -12,6 +12,7 @@ The app and the server share one version number.
   name that the provider may have retired.
 - The OpenCode Go preset uses the address for Go. The old one was for pay as you go. If you already use
   this preset, tap it once in AI Provider settings and save.
+- Stopped and failed tasks are now in "Needs you" and in its count. Cancel a task to take it off the list.
 
 ### Fixed
 - The app's assistant no longer gets stuck when you type while a confirmation waits, press Stop, or close
@@ -27,6 +28,9 @@ The app and the server share one version number.
 - A scheduled task that can't reach your server is tried again for an hour, and then you get an alert. After
   a dropped connection, Rafiq first checks whether the task already started.
 - The app's logs are left out of phone backups and transfers.
+- A stopped or failed task has a way on: Continue, Reply, View changes and Cancel.
+- The task page, the task card and the alert say why a task stopped or failed. The common reasons are in
+  English and Arabic.
 
 ## 0.9.0 (2026-12-23)
 
