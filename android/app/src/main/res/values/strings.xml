@@ -201,7 +201,7 @@
     <string name="settings_pair_again">Pair again</string>
     <string name="settings_forget_server">Forget this server</string>
     <string name="settings_forget_dialog_title">Forget this server?</string>
-    <string name="settings_forget_dialog_body">This revokes this phone on the server and clears cached tasks, approvals, chat history, and the pairing token from this phone. You will need to pair again to reconnect.</string>
+    <string name="settings_forget_dialog_body">This revokes this phone on the server and clears cached tasks, scheduled tasks, approvals, chat and assistant history, logs, alerts, the AI provider key, and the pairing token from this phone. You will need to pair again to reconnect.</string>
     <string name="settings_forget_confirm">Forget server</string>
     <string name="settings_forget_dismiss">Cancel</string>
 
@@ -523,6 +523,12 @@
     <string name="scheduled_tasks_title">Scheduled tasks</string>
     <string name="scheduled_runs_on_phone">Runs on this phone</string>
     <string name="scheduled_tasks_empty">No tasks scheduled locally yet.</string>
+    <string name="scheduled_problem_retrying">Could not reach your server. Rafiq will try again.</string>
+    <string name="scheduled_problem_unreachable">Not started. Rafiq could not reach your server for an hour.</string>
+    <string name="scheduled_problem_unsure">This task may or may not have started, because the connection dropped. Check your tasks before you start it again.</string>
+    <string name="scheduled_problem_found">The connection dropped while this was starting. A task with this name was already on your server, so Rafiq did not start it again.</string>
+    <string name="scheduled_problem_other_server">Not started. It was not scheduled for the server this phone is paired with now.</string>
+    <string name="scheduled_problem_refused">Not started. Your server did not accept this task.</string>
 
     <!-- Stay connected -->
     <string name="notification_channel_connection">Connection</string>

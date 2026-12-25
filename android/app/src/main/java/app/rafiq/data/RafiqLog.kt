@@ -6,10 +6,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * In-memory diagnostics log mirrored to logcat and a rotating file on disk.
@@ -37,6 +41,9 @@ class RafiqLog(
     } else {
         null
     }
+
+    /** Set by [deleteAll], so a file load that is still queued can't bring old lines back. */
+    private var existingLinesDropped = false
 
     private val _lines = MutableStateFlow<List<String>>(emptyList())
     val lines: StateFlow<List<String>> = _lines.asStateFlow()
@@ -90,6 +97,30 @@ class RafiqLog(
         synchronized(lock) {
             buffer.clear()
             _lines.value = emptyList()
+        }
+    }
+
+    /** Clears the log in memory and deletes both log files. Returns once the files are gone. */
+    suspend fun deleteAll() {
+        synchronized(lock) {
+            existingLinesDropped = true
+            buffer.clear()
+            _lines.value = emptyList()
+        }
+        val executor = writer ?: return
+        val context = appContext ?: return
+        withContext(Dispatchers.IO) {
+            // On the writer thread, so lines queued before this call can't recreate the file.
+            executor.submit(
+                Callable {
+                    val file = logFile(context)
+                    for (target in listOf(file, File(file.parentFile, BACKUP_FILE_NAME))) {
+                        if (target.exists() && !target.delete()) {
+                            throw IOException("Could not delete a log file")
+                        }
+                    }
+                },
+            ).get()
         }
     }
 
@@ -149,6 +180,7 @@ class RafiqLog(
                 .takeLast(capacity.coerceAtLeast(1))
             if (lines.isEmpty()) return
             synchronized(lock) {
+                if (existingLinesDropped) return
                 // The writer runs the load before any queued write, but entries can still be
                 // logged in memory while the file is being read; keep those newer lines.
                 val merged = (lines + buffer.toList()).takeLast(capacity.coerceAtLeast(1))

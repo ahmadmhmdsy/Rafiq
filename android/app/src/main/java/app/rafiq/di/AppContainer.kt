@@ -44,7 +44,7 @@ import app.rafiq.data.repository.ApprovalsRepository
 import app.rafiq.data.repository.ChatRepository
 import app.rafiq.data.repository.TaskEventsRepository
 import app.rafiq.data.repository.TasksRepository
-import app.rafiq.data.schedule.TaskScheduler
+import app.rafiq.data.schedule.ScheduledTaskRunner
 import app.rafiq.data.schedule.WorkManagerTaskScheduler
 import app.rafiq.domain.PairingLinkParser
 import app.rafiq.domain.SessionMonitor
@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 
 class AppContainer(context: Context) {
@@ -67,8 +68,9 @@ class AppContainer(context: Context) {
 
     val networkMonitor: NetworkMonitor by lazy { AndroidNetworkMonitor(appContext, rafiqLog) }
 
+    private val storedSession = KeystoreSessionStore(appContext)
     val sessionMonitor = SessionMonitor(
-        delegate = KeystoreSessionStore(appContext),
+        delegate = storedSession,
     )
     val sessionStore: SessionStore = sessionMonitor
 
@@ -186,6 +188,10 @@ class AppContainer(context: Context) {
             .addMigrations(
                 RafiqDatabase.MIGRATION_1_2,
                 RafiqDatabase.MIGRATION_2_3,
+                // Runs once, on Room's own background thread.
+                RafiqDatabase.migration3To4 {
+                    runCatching { runBlocking { storedSession.load() } }.getOrNull()?.serverId
+                },
             )
             .build()
     }
@@ -287,10 +293,25 @@ class AppContainer(context: Context) {
         )
     }
 
-    val taskScheduler: TaskScheduler by lazy {
+    val taskScheduler: WorkManagerTaskScheduler by lazy {
         WorkManagerTaskScheduler(
             context = appContext,
             dao = database.scheduledTaskDao(),
+            currentServerId = { sessionStore.load()?.serverId },
+        )
+    }
+
+    val scheduledTaskRunner: ScheduledTaskRunner by lazy {
+        ScheduledTaskRunner(
+            dao = database.scheduledTaskDao(),
+            currentServerId = { sessionStore.load()?.serverId },
+            agentApi = agentApi,
+            text = { appContext.getString(it) },
+            alert = { scheduled, message ->
+                rafiqNotifier.postScheduledTaskProblem(scheduled.id, scheduled.title, message)
+            },
+            onStarted = { syncRepository.refresh() },
+            log = rafiqLog,
         )
     }
 

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Rafiq backup rules: keep session/pairing state, push endpoints, settings and cached
-     server data out of cloud backups. A paired phone re-pairs instead of restoring tokens. -->
+     server data and logs out of cloud backups. A paired phone re-pairs instead of restoring tokens. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="." />
     <exclude domain="file" path="datastore" />
     <exclude domain="database" path="." />
+    <exclude domain="file" path="logs" />
 </full-backup-content>

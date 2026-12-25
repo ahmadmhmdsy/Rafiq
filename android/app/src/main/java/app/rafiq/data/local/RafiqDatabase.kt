@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AssistantMessageEntity::class,
         ScheduledTaskEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(RafiqRoomConverters::class)
@@ -84,6 +84,21 @@ abstract class RafiqDatabase : RoomDatabase() {
                     "CREATE INDEX IF NOT EXISTS `index_scheduled_tasks_status_runAtEpochMs` " +
                         "ON `scheduled_tasks` (`status`, `runAtEpochMs`)",
                 )
+            }
+        }
+
+        /**
+         * Ties each scheduled task to a server. Tasks saved by older versions don't say which
+         * server they were for, so they get the one paired at the moment of the update. If there
+         * is none they stay without a server: they won't run, and the user is told when they are due.
+         */
+        fun migration3To4(pairedServerId: () -> String?): Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE scheduled_tasks ADD COLUMN serverId TEXT")
+                db.execSQL("ALTER TABLE scheduled_tasks ADD COLUMN firstAttemptAtEpochMs INTEGER")
+                db.execSQL("ALTER TABLE scheduled_tasks ADD COLUMN uncertainSinceEpochMs INTEGER")
+                val serverId = pairedServerId() ?: return
+                db.execSQL("UPDATE scheduled_tasks SET serverId = ?", arrayOf<Any>(serverId))
             }
         }
     }
