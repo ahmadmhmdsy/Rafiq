@@ -16,7 +16,7 @@ import kotlin.coroutines.resume
 sealed interface DeviceAuthResult {
     data object Authenticated : DeviceAuthResult
     data object Cancelled : DeviceAuthResult
-    data class Error(val message: String) : DeviceAuthResult
+    data class Error(val error: UiError) : DeviceAuthResult
 }
 
 interface DeviceLockAuthenticator {
@@ -40,7 +40,7 @@ class BiometricDeviceLockAuthenticator(
         subtitle: String,
     ): DeviceAuthResult {
         if (activity == null) {
-            return DeviceAuthResult.Error("Unable to open device lock prompt")
+            return DeviceAuthResult.Error(UiError(R.string.error_device_lock))
         }
 
         if (!isDeviceSecure(activity)) return DeviceAuthResult.Authenticated
@@ -56,7 +56,7 @@ class BiometricDeviceLockAuthenticator(
         val biometricManager = BiometricManager.from(activity)
         val canAuthenticate = biometricManager.canAuthenticate(authenticators)
         if (canAuthenticate != BiometricManager.BIOMETRIC_SUCCESS) {
-            return DeviceAuthResult.Error(activity.getString(R.string.approval_auth_unavailable))
+            return DeviceAuthResult.Error(UiError(R.string.approval_auth_unavailable))
         }
 
         return suspendCancellableCoroutine { continuation ->
@@ -86,15 +86,16 @@ class BiometricDeviceLockAuthenticator(
                             BiometricPrompt.ERROR_HW_NOT_PRESENT,
                             BiometricPrompt.ERROR_HW_UNAVAILABLE,
                             -> continuation.resume(
-                                DeviceAuthResult.Error(
-                                    activity.getString(R.string.approval_auth_unavailable),
-                                ),
+                                DeviceAuthResult.Error(UiError(R.string.approval_auth_unavailable)),
                             )
 
                             else -> continuation.resume(
                                 DeviceAuthResult.Error(
-                                    errString.toString().ifBlank {
-                                        activity.getString(R.string.approval_auth_unavailable)
+                                    if (errString.isBlank()) {
+                                        UiError(R.string.approval_auth_unavailable)
+                                    } else {
+                                        // Android's own words, already in the phone's language.
+                                        UiError(messageRes = null, detail = errString.toString())
                                     },
                                 ),
                             )

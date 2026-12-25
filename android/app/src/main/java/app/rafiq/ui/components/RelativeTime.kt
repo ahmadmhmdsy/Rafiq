@@ -1,6 +1,7 @@
 package app.rafiq.ui.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.rafiq.R
 import java.time.Duration
@@ -36,8 +37,8 @@ fun relativeTimeLabel(
     val days = hours / 24L
     return when {
         minutes < 1L -> stringResource(R.string.relative_time_just_now)
-        minutes < 60L -> stringResource(R.string.relative_time_minutes_ago, minutes.toInt())
-        hours < 24L -> stringResource(R.string.relative_time_hours_ago, hours.toInt())
-        else -> stringResource(R.string.relative_time_days_ago, days.toInt())
+        minutes < 60L -> pluralStringResource(R.plurals.relative_time_minutes_ago, minutes.toInt(), minutes.toInt())
+        hours < 24L -> pluralStringResource(R.plurals.relative_time_hours_ago, hours.toInt(), hours.toInt())
+        else -> pluralStringResource(R.plurals.relative_time_days_ago, days.toInt(), days.toInt())
     }
 }

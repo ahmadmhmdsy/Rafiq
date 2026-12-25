@@ -47,9 +47,6 @@
     <string name="new_task_close_cd">Close</string>
 
     <string name="relative_time_just_now">Just now</string>
-    <string name="relative_time_minutes_ago">%1$dm ago</string>
-    <string name="relative_time_hours_ago">%1$dh ago</string>
-    <string name="relative_time_days_ago">%1$dd ago</string>
 
     <string name="task_state_working">Working</string>
     <string name="task_state_needs_you">Needs you</string>
@@ -107,8 +104,6 @@
     <string name="task_diff_truncated">Diff too big, showing the first 512 KB</string>
     <string name="task_diff_error">Could not load task diff.</string>
     <string name="task_diff_retry">Retry</string>
-    <string name="task_diff_summary_one_file">1 file changed</string>
-    <string name="task_diff_summary_files">%1$d files changed</string>
     <string name="task_diff_status_added">added</string>
     <string name="task_diff_status_modified">modified</string>
     <string name="task_diff_status_deleted">deleted</string>
@@ -128,8 +123,6 @@
     <string name="approvals_empty_subtitle">Risky actions requested by coding agents will appear here for review.</string>
     <string name="approvals_section_pending">Pending</string>
     <string name="approvals_section_history">History</string>
-    <string name="approvals_new_pill">%1$d new</string>
-    <string name="approvals_new_pill_cd">Scroll to %1$d new approvals</string>
     <string name="approvals_badge_overflow">99+</string>
 
     <string name="approval_kind_read">read</string>
@@ -150,7 +143,6 @@
     <string name="approval_hidden_question">Approve without seeing all of it?</string>
     <string name="approval_hidden_back">Go back</string>
     <string name="approval_hidden_approve">Approve anyway</string>
-    <string name="approval_expires_in_min">Denied automatically in %1$d min</string>
     <string name="approval_expires_in_lt_min">Denied automatically in &lt; 1 min</string>
     <string name="approval_expired_message">Expired, the agent was told no</string>
     <string name="approval_decided_by">By %1$s</string>
@@ -398,6 +390,7 @@
     <string name="about_github_title">GitHub repository</string>
     <string name="about_github_url">https://github.com/rafiq-app/rafiq-android</string>
     <string name="about_open_link_error">Could not open link on this device.</string>
+    <string name="about_font_license_heading">Font license</string>
     <string name="about_libraries_heading">Open-source libraries</string>
 
     <!-- Friendly error fallback -->
@@ -410,8 +403,6 @@
 
     <!-- Restyle & motion polish -->
     <string name="conn_status_back_online">Back online · Live sync active</string>
-    <string name="tasks_summary_needs_you">%1$d need you</string>
-    <string name="tasks_summary_working">%1$d working</string>
     <string name="tasks_elapsed_minutes_seconds">%1$d:%2$02d</string>
     <string name="chat_jump_to_latest">Latest</string>
     <string name="pairing_step_run">Run rafiq pair on your computer</string>
@@ -428,8 +419,6 @@
     <string name="settings_theme_swatch_dynamic">Dynamic</string>
 
     <!-- Sub-agents & File Viewer -->
-    <string name="tasks_sub_agents_one">1 sub-agent</string>
-    <string name="tasks_sub_agents_many">%1$d sub-agents</string>
     <string name="tasks_sub_agents_needs_you">%1$d waiting</string>
     <string name="tasks_sub_agents_expand_cd">Expand sub-agents for %1$s</string>
     <string name="tasks_sub_agents_collapse_cd">Collapse sub-agents for %1$s</string>

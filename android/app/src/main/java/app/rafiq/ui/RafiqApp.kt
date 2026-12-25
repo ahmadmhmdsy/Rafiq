@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -316,7 +317,9 @@ fun RafiqApp(
                         modifier = Modifier
                             .fillMaxSize()
                             .rafiqAtmosphereWash(tokens.atmosphereGlow)
-                            .padding(innerPadding),
+                            .padding(innerPadding)
+                            // The screens inside must not add the same bars and keyboard again.
+                            .consumeWindowInsets(innerPadding),
                     ) {
                         if (isUnauthorized && !isOnPairing) {
                             UnauthorizedBanner(

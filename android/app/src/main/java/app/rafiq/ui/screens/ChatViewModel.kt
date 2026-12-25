@@ -3,6 +3,7 @@ package app.rafiq.ui.screens
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import app.rafiq.R
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.ChatMessage
 import app.rafiq.core.contracts.Task
@@ -10,6 +11,8 @@ import app.rafiq.data.SyncRepository
 import app.rafiq.data.repository.ChatRepository
 import app.rafiq.data.repository.ChatTimelineItem
 import app.rafiq.data.repository.TasksRepository
+import app.rafiq.ui.components.UiError
+import app.rafiq.ui.components.toUiError
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,7 +51,7 @@ private data class ChatControlState(
     val inFlightIds: Set<String> = emptySet(),
     val isLoadingHistory: Boolean = false,
     val hasMoreHistory: Boolean = true,
-    val historyError: String? = null,
+    val historyError: UiError? = null,
 )
 
 data class ChatUiState(
@@ -56,7 +59,7 @@ data class ChatUiState(
     val draft: String = "",
     val isLoadingHistory: Boolean = false,
     val hasMoreHistory: Boolean = true,
-    val historyError: String? = null,
+    val historyError: UiError? = null,
 )
 
 class ChatViewModel(
@@ -138,7 +141,7 @@ class ChatViewModel(
                 }.onFailure { err ->
                     controls.value = controls.value.copy(
                         isLoadingHistory = false,
-                        historyError = err.message ?: "Failed to load chat history",
+                        historyError = err.toUiError(R.string.error_chat_history),
                     )
                 }
             }
@@ -176,7 +179,7 @@ class ChatViewModel(
                 attemptedBeforeIds.remove(oldestServerId)
                 controls.value = controls.value.copy(
                     isLoadingHistory = false,
-                    historyError = err.message ?: "Failed to load older messages",
+                    historyError = err.toUiError(R.string.error_chat_older),
                 )
             }
         }

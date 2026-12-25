@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="error_start_task">تعذّر بدء المهمة.</string>
+    <string name="error_send_reply">تعذّر إرسال الرد.</string>
+    <string name="error_cancel_task">تعذّر إلغاء المهمة.</string>
+    <string name="error_mark_done">تعذّر تحديد المهمة كمكتملة.</string>
+    <string name="error_chat_history">تعذّر تحميل المحادثة.</string>
+    <string name="error_chat_older">تعذّر تحميل الرسائل الأقدم.</string>
+    <string name="error_send_decision">تعذّر إرسال قرارك.</string>
+    <string name="error_device_lock">تعذّر فتح شاشة قفل الجهاز.</string>
+    <string name="assistant_error_not_configured">أعدّ مزوّد الذكاء الاصطناعي من الإعدادات أولاً.</string>
+    <string name="assistant_error_max_steps">بلغ المساعد الحد الأقصى من الخطوات لهذه الرسالة.</string>
+    <string name="assistant_error_unknown">واجه المساعد مشكلة.</string>
+    <string name="ai_error_invalid_model">أدخل معرّف النموذج.</string>
+    <string name="ai_error_invalid_response">أرسل مزوّد الذكاء الاصطناعي رداً لم يتمكن رفيق من قراءته.</string>
+    <string name="error_refresh_approvals">تعذّر تحديث الموافقات.</string>
+</resources>

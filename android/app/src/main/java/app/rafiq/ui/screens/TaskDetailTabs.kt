@@ -58,6 +58,7 @@ import app.rafiq.domain.TaskFileUtils
 import app.rafiq.ui.components.BidiDirectionBlock
 import app.rafiq.ui.components.BreathingStatusDot
 import app.rafiq.ui.components.LtrMonoText
+import app.rafiq.ui.components.UiError
 import app.rafiq.ui.components.displayLabelRes
 import app.rafiq.ui.components.displayStateStyle
 import app.rafiq.ui.components.isActivelyRunning
@@ -475,7 +476,7 @@ fun TaskFilesSection(
     filteredArtifacts: List<TaskArtifact>,
     selectedFilter: TaskFilesFilter,
     isLoading: Boolean,
-    errorMessage: String?,
+    errorMessage: UiError?,
     now: Instant,
     onSelectFilter: (TaskFilesFilter) -> Unit,
     onRetry: () -> Unit,

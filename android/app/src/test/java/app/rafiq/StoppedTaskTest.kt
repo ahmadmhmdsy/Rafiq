@@ -187,7 +187,7 @@ class StoppedTaskTest {
         compose.onNodeWithTag("task_detail_continue_button").performClick()
         ShadowLooper.idleMainLooper()
         compose.waitForIdle()
-        compose.onNodeWithText("No network").assertIsDisplayed()
+        compose.onNodeWithText("Could not send the reply.\nNo network").assertIsDisplayed()
         compose.onNodeWithTag("task_detail_continue_button").assertIsDisplayed()
         assertEquals("", detailViewModel.uiState.value.replyDraft)
     }

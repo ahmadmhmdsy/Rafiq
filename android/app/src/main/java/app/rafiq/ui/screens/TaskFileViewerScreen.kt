@@ -93,6 +93,7 @@ import app.rafiq.ui.components.LtrBlock
 import app.rafiq.ui.components.LtrMonoText
 import app.rafiq.ui.components.MarkdownText
 import app.rafiq.ui.components.rafiqShimmer
+import app.rafiq.ui.components.text
 import app.rafiq.ui.diff.DiffSyntaxHighlighter
 import app.rafiq.ui.theme.LocalReducedMotion
 import app.rafiq.ui.theme.RafiqDimens
@@ -261,7 +262,7 @@ fun TaskFileViewerScreen(
                         message = if (state.invalidPath) {
                             stringResource(R.string.file_viewer_invalid_path)
                         } else {
-                            state.message ?: stringResource(R.string.file_viewer_error)
+                            state.error?.text() ?: stringResource(R.string.file_viewer_error)
                         },
                         canRetry = !state.invalidPath,
                         onRetry = viewModel::retry,

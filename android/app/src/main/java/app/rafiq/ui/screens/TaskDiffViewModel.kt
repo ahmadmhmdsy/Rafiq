@@ -3,11 +3,14 @@ package app.rafiq.ui.screens
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import app.rafiq.R
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.DiffFile
 import app.rafiq.core.contracts.TaskState
 import app.rafiq.data.repository.TasksRepository
 import app.rafiq.data.SyncRepository
+import app.rafiq.ui.components.UiError
+import app.rafiq.ui.components.toUiError
 import app.rafiq.ui.diff.DiffLine
 import app.rafiq.ui.diff.ParsedPatch
 import app.rafiq.ui.diff.UnifiedDiffParser
@@ -91,13 +94,13 @@ sealed interface DiffListRow {
 
 data class TaskDiffUiState(
     val isLoading: Boolean = true,
-    val errorMessage: String? = null,
+    val errorMessage: UiError? = null,
     val truncated: Boolean = false,
     val files: List<ParsedDiffFile> = emptyList(),
     val expandedByFileKey: Map<String, Boolean> = emptyMap(),
     val rows: List<DiffListRow> = emptyList(),
     val isMarkingDone: Boolean = false,
-    val actionError: String? = null,
+    val actionError: UiError? = null,
 ) {
     val allFilesExpanded: Boolean
         get() = files.isNotEmpty() && files.all { expandedByFileKey[it.fileKey] == true }
@@ -181,7 +184,7 @@ class TaskDiffViewModel(
             }.onFailure { error ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    errorMessage = error.message ?: "Failed to load diff",
+                    errorMessage = error.toUiError(R.string.task_diff_error),
                 )
             }
         }
@@ -230,7 +233,7 @@ class TaskDiffViewModel(
             }.onFailure { error ->
                 _uiState.value = _uiState.value.copy(
                     isMarkingDone = false,
-                    actionError = error.message ?: "Failed to mark task done",
+                    actionError = error.toUiError(R.string.error_mark_done),
                 )
             }
         }

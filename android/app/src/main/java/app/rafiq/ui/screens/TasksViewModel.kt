@@ -3,6 +3,7 @@ package app.rafiq.ui.screens
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import app.rafiq.R
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.AgentInfo
 import app.rafiq.core.contracts.NewTaskRequest
@@ -14,9 +15,11 @@ import app.rafiq.data.SyncRepository
 import app.rafiq.data.repository.ApprovalsRepository
 import app.rafiq.data.repository.TasksRepository
 import app.rafiq.domain.isStoppedOrFailed
+import app.rafiq.ui.components.UiError
 import app.rafiq.ui.components.isActivelyRunning
 import app.rafiq.ui.components.isQueued
 import app.rafiq.ui.components.isWithinLastDays
+import app.rafiq.ui.components.toUiError
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,9 +39,9 @@ data class NewTaskSheetState(
     val selectedAgentId: String? = null,
     val selectedRepoId: String? = null,
     val isLoadingOptions: Boolean = false,
-    val optionsError: String? = null,
+    val optionsError: UiError? = null,
     val isSubmitting: Boolean = false,
-    val submitError: String? = null,
+    val submitError: UiError? = null,
     val titleTouched: Boolean = false,
     val promptTouched: Boolean = false,
 ) {
@@ -98,7 +101,7 @@ data class TasksUiState(
     val showOlderDone: Boolean = false,
     val cancelledExpanded: Boolean = false,
     val isRefreshing: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: UiError? = null,
     val isOfflineRefresh: Boolean = false,
     val newTaskSheet: NewTaskSheetState = NewTaskSheetState(),
 ) {
@@ -128,7 +131,7 @@ private data class TasksUiControls(
     val cancelledExpanded: Boolean = false,
     val expandedParentIds: Set<String> = emptySet(),
     val isRefreshing: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: UiError? = null,
     val isOfflineRefresh: Boolean = false,
 )
 
@@ -235,7 +238,7 @@ class TasksViewModel(
                 syncRepository.refresh(failWhenOffline)
             }.onFailure { error ->
                 controls.value = controls.value.copy(
-                    errorMessage = error.message,
+                    errorMessage = error.toUiError(R.string.tasks_refresh_error),
                     isOfflineRefresh = error is OfflineException,
                 )
             }
@@ -304,7 +307,7 @@ class TasksViewModel(
             }.onFailure { error ->
                 newTaskSheet.value = newTaskSheet.value.copy(
                     isLoadingOptions = false,
-                    optionsError = error.message ?: "Failed to load options",
+                    optionsError = error.toUiError(R.string.new_task_load_error),
                 )
             }
         }
@@ -376,7 +379,7 @@ class TasksViewModel(
             }.onFailure { error ->
                 newTaskSheet.value = newTaskSheet.value.copy(
                     isSubmitting = false,
-                    submitError = error.message ?: "Failed to start task",
+                    submitError = error.toUiError(R.string.error_start_task),
                 )
             }
         }

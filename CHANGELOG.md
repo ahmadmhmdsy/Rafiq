@@ -39,6 +39,13 @@ The app and the server share one version number.
 - On a tablet, Reply on the Changes page puts the cursor in the task's reply field.
 - The task page, the task card and the alert say why a task stopped or failed. The common reasons are in
   English and Arabic.
+- Arabic text has its own font now, IBM Plex Sans Arabic, so it looks the same on every phone. Before, the
+  app's font had no Arabic letters and each phone used its own.
+- Counted texts use the right Arabic form, such as "ملفان" and "11 ملفاً". Errors start with a sentence in the
+  app's language, with the server's own words under it.
+- Task pages and other inner screens no longer leave a second gap for the status bar, and the message fields
+  sit right on the keyboard.
+- Colored code text, such as the added and removed line counts, shows its colors.
 
 ## 0.9.0 (2026-12-23)
 

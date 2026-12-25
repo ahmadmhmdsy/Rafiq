@@ -4,10 +4,13 @@ import android.graphics.BitmapFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import app.rafiq.R
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.ApiException
 import app.rafiq.core.contracts.ArtifactKind
 import app.rafiq.domain.TaskFileUtils
+import app.rafiq.ui.components.UiError
+import app.rafiq.ui.components.toUiError
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +29,7 @@ sealed interface FileViewerContentState {
     data object Loading : FileViewerContentState
 
     data class Error(
-        val message: String? = null,
+        val error: UiError? = null,
         val invalidPath: Boolean = false,
     ) : FileViewerContentState
 
@@ -157,10 +160,10 @@ class TaskFileViewerViewModel(
                         mimeType = inferredMime,
                     )
                 } else {
-                    FileViewerContentState.Error(message = e.message)
+                    FileViewerContentState.Error(error = e.toUiError(R.string.file_viewer_error))
                 }
             } catch (e: Exception) {
-                FileViewerContentState.Error(message = e.message)
+                FileViewerContentState.Error(error = e.toUiError(R.string.file_viewer_error))
             }
             _uiState.value = _uiState.value.copy(content = nextState)
         }

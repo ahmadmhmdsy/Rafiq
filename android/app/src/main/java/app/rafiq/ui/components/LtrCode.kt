@@ -3,6 +3,7 @@ package app.rafiq.ui.components
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,7 +35,7 @@ fun LtrMonoText(
         Text(
             text = text,
             modifier = modifier,
-            color = tokens.text,
+            color = style.color.takeOrElse { tokens.text },
             style = style,
             maxLines = maxLines,
             overflow = overflow,

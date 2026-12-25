@@ -353,7 +353,7 @@ fun AssistantChatBody(
                                                         }
 
                                                         is DeviceAuthResult.Error -> {
-                                                            authErrorMessage = res.message
+                                                            authErrorMessage = res.error.text(context)
                                                         }
 
                                                         DeviceAuthResult.Cancelled -> Unit
@@ -406,18 +406,9 @@ fun AssistantChatBody(
             }
         }
 
-        val bannerError = authErrorMessage ?: uiState.errorMessage
+        val bannerError = authErrorMessage
+            ?: uiState.errorCode?.let { providerErrorText(it, uiState.errorMessage) }
         if (bannerError != null) {
-            val localizedError = when (uiState.errorCode) {
-                "unauthorized" -> stringResource(R.string.ai_error_unauthorized)
-                "forbidden" -> stringResource(R.string.ai_error_forbidden)
-                "rate_limited" -> stringResource(R.string.ai_error_rate_limited)
-                "cleartext_blocked" -> stringResource(R.string.ai_error_cleartext)
-                "invalid_url" -> stringResource(R.string.ai_error_invalid_url)
-                "network_error" -> stringResource(R.string.ai_error_unreachable)
-                "unknown_model" -> stringResource(R.string.ai_error_unknown_model)
-                else -> bannerError
-            }
             Surface(
                 color = tokens.dangerContainer,
                 modifier = Modifier
@@ -438,7 +429,7 @@ fun AssistantChatBody(
                         modifier = Modifier.size(RafiqDimens.IconMedium),
                     )
                     Text(
-                        text = localizedError,
+                        text = bannerError,
                         style = MaterialTheme.typography.bodySmall,
                         color = tokens.onDangerContainer,
                         modifier = Modifier.weight(1f),

@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -92,6 +93,7 @@ import app.rafiq.ui.components.rafiqPressScale
 import app.rafiq.ui.components.rafiqTopSheen
 import app.rafiq.ui.components.relativeTimeLabel
 import app.rafiq.ui.components.stopReasonText
+import app.rafiq.ui.components.text
 import app.rafiq.ui.theme.LocalReducedMotion
 import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqMotionTokens
@@ -219,7 +221,7 @@ fun TasksScreen(
                                             text = if (uiState.isOfflineRefresh) {
                                             stringResource(R.string.refresh_offline)
                                         } else {
-                                            uiState.errorMessage ?: stringResource(R.string.tasks_refresh_error)
+                                            uiState.errorMessage?.text().orEmpty()
                                         },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = tokens.danger,
@@ -526,7 +528,7 @@ private fun TasksSummaryStrip(
                         active = false,
                     )
                     Text(
-                        text = stringResource(R.string.tasks_summary_needs_you, needsYouCount),
+                        text = pluralStringResource(R.plurals.tasks_summary_needs_you, needsYouCount, needsYouCount),
                         style = MaterialTheme.typography.labelMedium,
                         color = tokens.onWarningContainer,
                     )
@@ -551,7 +553,7 @@ private fun TasksSummaryStrip(
                         active = true,
                     )
                     Text(
-                        text = stringResource(R.string.tasks_summary_working, workingCount),
+                        text = pluralStringResource(R.plurals.tasks_summary_working, workingCount, workingCount),
                         style = MaterialTheme.typography.labelMedium,
                         color = tokens.onPrimaryContainer,
                     )
@@ -905,11 +907,11 @@ private fun TaskTreeGroup(
         )
 
         if (node.children.isNotEmpty()) {
-            val countLabel = if (node.children.size == 1) {
-                stringResource(R.string.tasks_sub_agents_one)
-            } else {
-                stringResource(R.string.tasks_sub_agents_many, node.children.size)
-            }
+            val countLabel = pluralStringResource(
+                R.plurals.tasks_sub_agents_count,
+                node.children.size,
+                node.children.size,
+            )
             val showChildUrgency = !isExpanded && node.needsYouChildCount > 0 && parent.state != TaskState.NEEDS_YOU
             val toggleCd = if (isExpanded) {
                 stringResource(R.string.tasks_sub_agents_collapse_cd, parent.title)

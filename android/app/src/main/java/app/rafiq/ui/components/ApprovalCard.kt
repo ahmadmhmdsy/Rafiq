@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -374,7 +375,7 @@ fun ApprovalCard(
                             stringResource(R.string.approval_expires_in_lt_min)
                         } else {
                             val minutes = (secondsRemaining / 60L).toInt().coerceAtLeast(1)
-                            stringResource(R.string.approval_expires_in_min, minutes)
+                            pluralStringResource(R.plurals.approval_expires_in_min, minutes, minutes)
                         }
                         val isUrgent = secondsRemaining <= RafiqMotionTokens.URGENT_APPROVAL_SECONDS
                         Row(

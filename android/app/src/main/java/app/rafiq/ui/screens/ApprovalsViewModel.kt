@@ -3,6 +3,7 @@ package app.rafiq.ui.screens
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import app.rafiq.R
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.Approval
 import app.rafiq.core.contracts.Decision
@@ -14,6 +15,8 @@ import app.rafiq.domain.SettingsRepository
 import app.rafiq.ui.components.ApprovalDecisionCoordinator
 import app.rafiq.ui.components.ApprovalOutcome
 import app.rafiq.ui.components.DeviceAuthResult
+import app.rafiq.ui.components.UiError
+import app.rafiq.ui.components.toUiError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,10 +32,10 @@ data class ApprovalsUiState(
     val history: List<Approval> = emptyList(),
     val taskTitlesById: Map<String, String> = emptyMap(),
     val inFlightIds: Set<String> = emptySet(),
-    val errorsById: Map<String, String> = emptyMap(),
+    val errorsById: Map<String, UiError> = emptyMap(),
     val confirmBeforeApprove: Boolean = true,
     val isRefreshing: Boolean = false,
-    val refreshError: String? = null,
+    val refreshError: UiError? = null,
     val isOfflineRefresh: Boolean = false,
 ) {
     val isEmpty: Boolean
@@ -41,7 +44,7 @@ data class ApprovalsUiState(
 
 private data class ApprovalsRefreshControls(
     val isRefreshing: Boolean = false,
-    val refreshError: String? = null,
+    val refreshError: UiError? = null,
     val isOfflineRefresh: Boolean = false,
 )
 
@@ -123,7 +126,7 @@ class ApprovalsViewModel(
                 syncRepository.refresh(failWhenOffline)
             }.onFailure { error ->
                 controls.value = controls.value.copy(
-                    refreshError = error.message,
+                    refreshError = error.toUiError(R.string.error_refresh_approvals),
                     isOfflineRefresh = error is OfflineException,
                 )
             }

@@ -74,10 +74,12 @@ import app.rafiq.core.contracts.Decision
 import app.rafiq.core.contracts.TaskState
 import app.rafiq.domain.isStoppedOrFailed
 import app.rafiq.ui.components.LocalDeviceLockAuthenticator
+import app.rafiq.ui.components.UiError
 import app.rafiq.ui.components.findFragmentActivity
 import app.rafiq.ui.components.isQueued
 import app.rafiq.ui.components.performConfirmHaptic
 import app.rafiq.ui.components.stopReasonText
+import app.rafiq.ui.components.text
 import app.rafiq.ui.theme.RafiqTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -415,7 +417,7 @@ private fun TaskDetailActionBar(
     replyDraft: String,
     isSendingReply: Boolean,
     isRunningAction: Boolean,
-    actionError: String?,
+    actionError: UiError?,
     forceShowReplyField: Boolean,
     replyFocusRequester: FocusRequester,
     onCancelClick: () -> Unit,
@@ -458,7 +460,7 @@ private fun TaskDetailActionBar(
             ) {
                 if (actionError != null) {
                     Text(
-                        text = actionError,
+                        text = actionError.text(),
                         style = MaterialTheme.typography.bodySmall,
                         color = tokens.danger,
                     )

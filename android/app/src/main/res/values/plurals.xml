@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Counted texts. Arabic has six forms, so a counted noun never goes in strings.xml. -->
+<resources>
+    <plurals name="relative_time_minutes_ago">
+        <item quantity="one">%1$dm ago</item>
+        <item quantity="other">%1$dm ago</item>
+    </plurals>
+    <plurals name="relative_time_hours_ago">
+        <item quantity="one">%1$dh ago</item>
+        <item quantity="other">%1$dh ago</item>
+    </plurals>
+    <plurals name="relative_time_days_ago">
+        <item quantity="one">%1$dd ago</item>
+        <item quantity="other">%1$dd ago</item>
+    </plurals>
+    <plurals name="tasks_summary_needs_you">
+        <item quantity="one">%1$d needs you</item>
+        <item quantity="other">%1$d need you</item>
+    </plurals>
+    <plurals name="tasks_summary_working">
+        <item quantity="one">%1$d working</item>
+        <item quantity="other">%1$d working</item>
+    </plurals>
+    <plurals name="tasks_sub_agents_count">
+        <item quantity="one">%1$d sub-agent</item>
+        <item quantity="other">%1$d sub-agents</item>
+    </plurals>
+    <plurals name="task_diff_summary_files">
+        <item quantity="one">%1$d file changed</item>
+        <item quantity="other">%1$d files changed</item>
+    </plurals>
+    <plurals name="approvals_new_pill">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
+    <plurals name="approvals_new_pill_cd">
+        <item quantity="one">Scroll to %1$d new approval</item>
+        <item quantity="other">Scroll to %1$d new approvals</item>
+    </plurals>
+    <plurals name="approval_expires_in_min">
+        <item quantity="one">Denied automatically in %1$d min</item>
+        <item quantity="other">Denied automatically in %1$d min</item>
+    </plurals>
+</resources>

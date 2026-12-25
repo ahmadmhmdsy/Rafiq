@@ -1,5 +1,6 @@
 package app.rafiq.ui.components
 
+import app.rafiq.R
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.ApiException
 import app.rafiq.core.contracts.Approval
@@ -18,7 +19,7 @@ sealed interface ApprovalOutcome {
     data class ConflictResolved(val approval: Approval) : ApprovalOutcome
     data class Expired(val approval: Approval) : ApprovalOutcome
     data object CancelledAuth : ApprovalOutcome
-    data class Failed(val message: String) : ApprovalOutcome
+    data class Failed(val error: UiError) : ApprovalOutcome
 }
 
 class ApprovalDecisionCoordinator(
@@ -29,8 +30,8 @@ class ApprovalDecisionCoordinator(
     private val _inFlightIds = MutableStateFlow<Set<String>>(emptySet())
     val inFlightIds: StateFlow<Set<String>> = _inFlightIds.asStateFlow()
 
-    private val _errorsById = MutableStateFlow<Map<String, String>>(emptyMap())
-    val errorsById: StateFlow<Map<String, String>> = _errorsById.asStateFlow()
+    private val _errorsById = MutableStateFlow<Map<String, UiError>>(emptyMap())
+    val errorsById: StateFlow<Map<String, UiError>> = _errorsById.asStateFlow()
 
     suspend fun submitDecision(
         approval: Approval,
@@ -59,8 +60,8 @@ class ApprovalDecisionCoordinator(
                     DeviceAuthResult.Authenticated -> Unit
                     DeviceAuthResult.Cancelled -> return ApprovalOutcome.CancelledAuth
                     is DeviceAuthResult.Error -> {
-                        _errorsById.update { it + (approval.id to auth.message) }
-                        return ApprovalOutcome.Failed(auth.message)
+                        _errorsById.update { it + (approval.id to auth.error) }
+                        return ApprovalOutcome.Failed(auth.error)
                     }
                 }
             }
@@ -79,9 +80,9 @@ class ApprovalDecisionCoordinator(
         } catch (apiError: ApiException) {
             return handleApiException(approval, apiError)
         } catch (t: Throwable) {
-            val message = t.message?.takeIf { it.isNotBlank() } ?: "Decision failed"
-            _errorsById.update { it + (approval.id to message) }
-            return ApprovalOutcome.Failed(message)
+            val error = t.toUiError(R.string.error_send_decision)
+            _errorsById.update { it + (approval.id to error) }
+            return ApprovalOutcome.Failed(error)
         } finally {
             _inFlightIds.update { it - approval.id }
         }
@@ -121,15 +122,19 @@ class ApprovalDecisionCoordinator(
                 } else if (serverApproval.state != ApprovalState.PENDING) {
                     ApprovalOutcome.ConflictResolved(serverApproval)
                 } else {
-                    _errorsById.update { it + (approval.id to apiError.message) }
-                    ApprovalOutcome.Failed(apiError.message)
+                    val error = apiError.toUiError(R.string.error_send_decision)
+                    _errorsById.update { it + (approval.id to error) }
+                    ApprovalOutcome.Failed(error)
                 }
             }
         }
 
-        val message = apiError.message.ifBlank { "Request failed (${apiError.httpStatus})" }
-        _errorsById.update { it + (approval.id to message) }
-        return ApprovalOutcome.Failed(message)
+        val error = UiError(
+            messageRes = R.string.error_send_decision,
+            detail = apiError.message.ifBlank { "HTTP ${apiError.httpStatus}" },
+        )
+        _errorsById.update { it + (approval.id to error) }
+        return ApprovalOutcome.Failed(error)
     }
 
     fun clearError(approvalId: String) {

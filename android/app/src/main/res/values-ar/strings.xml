@@ -47,9 +47,6 @@
     <string name="new_task_close_cd">إغلاق</string>
 
     <string name="relative_time_just_now">الآن</string>
-    <string name="relative_time_minutes_ago">منذ %1$d د</string>
-    <string name="relative_time_hours_ago">منذ %1$d س</string>
-    <string name="relative_time_days_ago">منذ %1$d ي</string>
 
     <string name="task_state_working">قيد العمل</string>
     <string name="task_state_needs_you">بانتظارك</string>
@@ -107,8 +104,6 @@
     <string name="task_diff_truncated">الفرق كبير جداً، يتم عرض أول 512 كيلوبايت</string>
     <string name="task_diff_error">تعذّر تحميل فروقات المهمة.</string>
     <string name="task_diff_retry">إعادة المحاولة</string>
-    <string name="task_diff_summary_one_file">ملف واحد متغيّر</string>
-    <string name="task_diff_summary_files">%1$d ملفات متغيّرة</string>
     <string name="task_diff_status_added">مضاف</string>
     <string name="task_diff_status_modified">معدّل</string>
     <string name="task_diff_status_deleted">محذوف</string>
@@ -128,8 +123,6 @@
     <string name="approvals_empty_subtitle">ستظهر هنا الإجراءات الحسّاسة التي تطلبها الوكلاء لمراجعتها.</string>
     <string name="approvals_section_pending">معلّقة</string>
     <string name="approvals_section_history">السجل</string>
-    <string name="approvals_new_pill">%1$d جديدة</string>
-    <string name="approvals_new_pill_cd">انتقال إلى %1$d موافقات جديدة</string>
     <string name="approvals_badge_overflow">+99</string>
 
     <string name="approval_kind_read">قراءة</string>
@@ -150,7 +143,6 @@
     <string name="approval_hidden_question">هل توافق دون أن ترى الأمر كاملاً؟</string>
     <string name="approval_hidden_back">رجوع</string>
     <string name="approval_hidden_approve">الموافقة رغم ذلك</string>
-    <string name="approval_expires_in_min">يُرفض تلقائياً خلال %1$d د</string>
     <string name="approval_expires_in_lt_min">يُرفض تلقائياً خلال أقل من دقيقة</string>
     <string name="approval_expired_message">انتهت المهلة، وتم إبلاغ الوكيل بالرفض</string>
     <string name="approval_decided_by">بواسطة %1$s</string>
@@ -398,6 +390,7 @@
     <string name="about_github_title">مستودع GitHub</string>
     <string name="about_github_url">https://github.com/rafiq-app/rafiq-android</string>
     <string name="about_open_link_error">تعذّر فتح الرابط على هذا الجهاز.</string>
+    <string name="about_font_license_heading">رخصة الخط</string>
     <string name="about_libraries_heading">مكتبات المصدر المفتوح</string>
 
     <!-- Friendly error fallback -->
@@ -410,8 +403,6 @@
 
     <!-- Restyle & motion polish -->
     <string name="conn_status_back_online">عاد الاتصال · المزامنة نشطة</string>
-    <string name="tasks_summary_needs_you">%1$d تنتظرك</string>
-    <string name="tasks_summary_working">%1$d تعمل</string>
     <string name="tasks_elapsed_minutes_seconds">%1$d:%2$02d</string>
     <string name="chat_jump_to_latest">الأحدث</string>
     <string name="pairing_step_run">شغّل rafiq pair على حاسوبك</string>
@@ -428,8 +419,6 @@
     <string name="settings_theme_swatch_dynamic">ديناميكي</string>
 
     <!-- Sub-agents & File Viewer -->
-    <string name="tasks_sub_agents_one">وكيل فرعي واحد</string>
-    <string name="tasks_sub_agents_many">%1$d وكلاء فرعيين</string>
     <string name="tasks_sub_agents_needs_you">%1$d بانتظارك</string>
     <string name="tasks_sub_agents_expand_cd">توسيع الوكلاء الفرعيين للمهمة %1$s</string>
     <string name="tasks_sub_agents_collapse_cd">طي الوكلاء الفرعيين للمهمة %1$s</string>

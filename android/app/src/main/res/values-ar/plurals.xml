@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Counted texts, in all six Arabic forms: 0, 1, 2, 3 to 10, 11 to 99, 100. -->
+<resources>
+    <plurals name="relative_time_minutes_ago">
+        <item quantity="zero">الآن</item>
+        <item quantity="one">منذ دقيقة</item>
+        <item quantity="two">منذ دقيقتين</item>
+        <item quantity="few">منذ %1$d دقائق</item>
+        <item quantity="many">منذ %1$d دقيقة</item>
+        <item quantity="other">منذ %1$d دقيقة</item>
+    </plurals>
+    <plurals name="relative_time_hours_ago">
+        <item quantity="zero">الآن</item>
+        <item quantity="one">منذ ساعة</item>
+        <item quantity="two">منذ ساعتين</item>
+        <item quantity="few">منذ %1$d ساعات</item>
+        <item quantity="many">منذ %1$d ساعة</item>
+        <item quantity="other">منذ %1$d ساعة</item>
+    </plurals>
+    <plurals name="relative_time_days_ago">
+        <item quantity="zero">اليوم</item>
+        <item quantity="one">منذ يوم</item>
+        <item quantity="two">منذ يومين</item>
+        <item quantity="few">منذ %1$d أيام</item>
+        <item quantity="many">منذ %1$d يوماً</item>
+        <item quantity="other">منذ %1$d يوم</item>
+    </plurals>
+    <plurals name="tasks_summary_needs_you">
+        <item quantity="zero">لا شيء بانتظارك</item>
+        <item quantity="one">مهمة تنتظرك</item>
+        <item quantity="two">مهمتان تنتظرانك</item>
+        <item quantity="few">%1$d مهام تنتظرك</item>
+        <item quantity="many">%1$d مهمة تنتظرك</item>
+        <item quantity="other">%1$d مهمة تنتظرك</item>
+    </plurals>
+    <plurals name="tasks_summary_working">
+        <item quantity="zero">لا مهام تعمل</item>
+        <item quantity="one">مهمة تعمل</item>
+        <item quantity="two">مهمتان تعملان</item>
+        <item quantity="few">%1$d مهام تعمل</item>
+        <item quantity="many">%1$d مهمة تعمل</item>
+        <item quantity="other">%1$d مهمة تعمل</item>
+    </plurals>
+    <plurals name="tasks_sub_agents_count">
+        <item quantity="zero">لا وكلاء فرعيين</item>
+        <item quantity="one">وكيل فرعي واحد</item>
+        <item quantity="two">وكيلان فرعيان</item>
+        <item quantity="few">%1$d وكلاء فرعيين</item>
+        <item quantity="many">%1$d وكيلاً فرعياً</item>
+        <item quantity="other">%1$d وكيل فرعي</item>
+    </plurals>
+    <plurals name="task_diff_summary_files">
+        <item quantity="zero">لم يتغيّر أي ملف</item>
+        <item quantity="one">تغيّر ملف واحد</item>
+        <item quantity="two">تغيّر ملفان</item>
+        <item quantity="few">تغيّرت %1$d ملفات</item>
+        <item quantity="many">تغيّر %1$d ملفاً</item>
+        <item quantity="other">تغيّر %1$d ملف</item>
+    </plurals>
+    <plurals name="approvals_new_pill">
+        <item quantity="zero">لا موافقات جديدة</item>
+        <item quantity="one">موافقة جديدة</item>
+        <item quantity="two">موافقتان جديدتان</item>
+        <item quantity="few">%1$d موافقات جديدة</item>
+        <item quantity="many">%1$d موافقة جديدة</item>
+        <item quantity="other">%1$d موافقة جديدة</item>
+    </plurals>
+    <plurals name="approvals_new_pill_cd">
+        <item quantity="zero">لا موافقات جديدة</item>
+        <item quantity="one">انتقال إلى موافقة جديدة</item>
+        <item quantity="two">انتقال إلى موافقتين جديدتين</item>
+        <item quantity="few">انتقال إلى %1$d موافقات جديدة</item>
+        <item quantity="many">انتقال إلى %1$d موافقة جديدة</item>
+        <item quantity="other">انتقال إلى %1$d موافقة جديدة</item>
+    </plurals>
+    <plurals name="approval_expires_in_min">
+        <item quantity="zero">يُرفض تلقائياً خلال أقل من دقيقة</item>
+        <item quantity="one">يُرفض تلقائياً خلال دقيقة</item>
+        <item quantity="two">يُرفض تلقائياً خلال دقيقتين</item>
+        <item quantity="few">يُرفض تلقائياً خلال %1$d دقائق</item>
+        <item quantity="many">يُرفض تلقائياً خلال %1$d دقيقة</item>
+        <item quantity="other">يُرفض تلقائياً خلال %1$d دقيقة</item>
+    </plurals>
+</resources>

@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -65,6 +66,7 @@ import app.rafiq.ui.components.LocalDeviceLockAuthenticator
 import app.rafiq.ui.components.findFragmentActivity
 import app.rafiq.ui.components.labelRes
 import app.rafiq.ui.components.rafiqTopSheen
+import app.rafiq.ui.components.text
 import app.rafiq.ui.theme.LocalReducedMotion
 import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqMotionTokens
@@ -220,7 +222,7 @@ fun ApprovalsScreen(
                                         text = if (uiState.isOfflineRefresh) {
                                             stringResource(R.string.refresh_offline)
                                         } else {
-                                            uiState.refreshError ?: stringResource(R.string.tasks_refresh_error)
+                                            uiState.refreshError?.text().orEmpty()
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = tokens.danger,
@@ -257,7 +259,7 @@ fun ApprovalsScreen(
                                 approval = approval,
                                 taskTitle = uiState.taskTitlesById[approval.taskId],
                                 isInFlight = approval.id in uiState.inFlightIds,
-                                errorMessage = uiState.errorsById[approval.id],
+                                errorMessage = uiState.errorsById[approval.id]?.text(),
                                 now = now,
                                 onDeny = { target -> handleDecision(target, Decision.DENY) },
                                 onApprove = { target -> handleDecision(target, Decision.APPROVE) },
@@ -310,7 +312,7 @@ fun ApprovalsScreen(
                 .padding(bottom = RafiqDimens.ScreenPaddingH),
         ) {
             val newCount = unseenNewIds.size
-            val pillCd = stringResource(R.string.approvals_new_pill_cd, newCount)
+            val pillCd = pluralStringResource(R.plurals.approvals_new_pill_cd, newCount, newCount)
             FilledTonalButton(
                 onClick = {
                     val firstNewId = unseenNewIds.firstOrNull() ?: return@FilledTonalButton
@@ -341,7 +343,7 @@ fun ApprovalsScreen(
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = stringResource(R.string.approvals_new_pill, newCount),
+                    text = pluralStringResource(R.plurals.approvals_new_pill, newCount, newCount),
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.padding(start = 6.dp),
                 )

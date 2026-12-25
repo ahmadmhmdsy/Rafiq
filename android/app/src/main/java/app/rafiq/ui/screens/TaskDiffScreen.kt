@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rafiq.R
 import app.rafiq.core.contracts.TaskState
 import app.rafiq.ui.components.LtrBlock
+import app.rafiq.ui.components.text
 import app.rafiq.ui.theme.RafiqTheme
 
 private enum class DiffScreenState { LOADING, ERROR, EMPTY, CONTENT }
@@ -189,7 +190,7 @@ fun TaskDiffScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = uiState.errorMessage ?: stringResource(R.string.task_diff_error),
+                                text = uiState.errorMessage?.text().orEmpty(),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = tokens.danger,
                                 textAlign = TextAlign.Center,

@@ -3,6 +3,7 @@ package app.rafiq.ui.screens
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import app.rafiq.R
 import app.rafiq.core.contracts.AgentApi
 import app.rafiq.core.contracts.Approval
 import app.rafiq.core.contracts.ApprovalState
@@ -21,6 +22,8 @@ import app.rafiq.domain.SettingsRepository
 import app.rafiq.ui.components.ApprovalDecisionCoordinator
 import app.rafiq.ui.components.ApprovalOutcome
 import app.rafiq.ui.components.DeviceAuthResult
+import app.rafiq.ui.components.UiError
+import app.rafiq.ui.components.toUiError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -59,17 +62,17 @@ data class TaskDetailUiState(
     val artifacts: List<TaskArtifact> = emptyList(),
     val filesFilter: TaskFilesFilter = TaskFilesFilter.ALL,
     val isLoadingArtifacts: Boolean = false,
-    val artifactsError: String? = null,
+    val artifactsError: UiError? = null,
     val timeline: List<TimelineItem> = emptyList(),
     val hasPendingApproval: Boolean = false,
     val inFlightApprovalIds: Set<String> = emptySet(),
-    val approvalErrorsById: Map<String, String> = emptyMap(),
+    val approvalErrorsById: Map<String, UiError> = emptyMap(),
     val confirmBeforeApprove: Boolean = true,
     val replyDraft: String = "",
     val isSendingReply: Boolean = false,
     val isRunningAction: Boolean = false,
     val showCancelConfirm: Boolean = false,
-    val actionError: String? = null,
+    val actionError: UiError? = null,
 ) {
     /** True once an agent has worked on this task. False while it is queued for the first time. */
     val hasRun: Boolean
@@ -106,13 +109,13 @@ private data class TaskDetailControls(
     val isSendingReply: Boolean = false,
     val isRunningAction: Boolean = false,
     val showCancelConfirm: Boolean = false,
-    val actionError: String? = null,
+    val actionError: UiError? = null,
 )
 
 private data class ArtifactsFetchState(
     val items: List<TaskArtifact> = emptyList(),
     val isLoading: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: UiError? = null,
     val hasLoaded: Boolean = false,
 )
 
@@ -298,7 +301,7 @@ class TaskDetailViewModel(
             }.onFailure { error ->
                 artifactsState.value = artifactsState.value.copy(
                     isLoading = false,
-                    errorMessage = error.message ?: "Failed to load files",
+                    errorMessage = error.toUiError(R.string.task_files_error),
                     hasLoaded = false,
                 )
             }
@@ -371,7 +374,7 @@ class TaskDetailViewModel(
                 pendingReplies.value = pendingReplies.value.filterNot { it.id == pendingId }
                 onNotSent()
                 controls.value = controls.value.copy(
-                    actionError = error.message ?: "Failed to send reply",
+                    actionError = error.toUiError(R.string.error_send_reply),
                 )
             }
             controls.value = controls.value.copy(isSendingReply = false)
@@ -399,7 +402,7 @@ class TaskDetailViewModel(
                 syncRepository.refresh()
             }.onFailure { error ->
                 controls.value = controls.value.copy(
-                    actionError = error.message ?: "Failed to cancel task",
+                    actionError = error.toUiError(R.string.error_cancel_task),
                 )
             }
             controls.value = controls.value.copy(isRunningAction = false)
@@ -415,7 +418,7 @@ class TaskDetailViewModel(
                 syncRepository.refresh()
             }.onFailure { error ->
                 controls.value = controls.value.copy(
-                    actionError = error.message ?: "Failed to mark task done",
+                    actionError = error.toUiError(R.string.error_mark_done),
                 )
             }
             controls.value = controls.value.copy(isRunningAction = false)
