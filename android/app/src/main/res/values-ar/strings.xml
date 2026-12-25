@@ -388,7 +388,7 @@
     <string name="about_license_body">مرخّص بموجب رخصة أباتشي، الإصدار 2.0 (\"الرخصة\")؛ لا يجوز استخدام هذا الملف إلا وفقاً لشروط الرخصة. يمكنك الحصول على نسخة من الرخصة عبر:\n\n    http://www.apache.org/licenses/LICENSE-2.0\n\nما لم يقتضِ القانون المعمول به أو يتم الاتفاق كتابياً على خلاف ذلك، يُوزّع البرنامج بموجب الرخصة \"كما هو\" دون أي ضمانات أو شروط من أي نوع، صريحة كانت أم ضمنية.</string>
     <string name="about_github_heading">الشيفرة المصدرية</string>
     <string name="about_github_title">مستودع GitHub</string>
-    <string name="about_github_url">https://github.com/rafiq-app/rafiq-android</string>
+    <string name="about_github_url">https://github.com/ahmadmhmdsy/Rafiq</string>
     <string name="about_open_link_error">تعذّر فتح الرابط على هذا الجهاز.</string>
     <string name="about_font_license_heading">رخصة الخط</string>
     <string name="about_libraries_heading">مكتبات المصدر المفتوح</string>

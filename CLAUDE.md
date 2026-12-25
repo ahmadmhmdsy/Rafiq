@@ -1,7 +1,9 @@
 # RafiqSham — rules for coding agents
 
 RafiqSham is a self-hosted personal agent coordinator: a Python 3.12 FastAPI server (`server/`) that
-drives coding agents (dsh, Claude Code) over ACP, and an Android app (`android/`, package `app.rafiq`).
+drives coding agents (dsh, Claude Code) over ACP, and an Android app (`android/`, app ID
+`app.rafiqsham`). The app was first called Rafiq: the code packages (`rafiq`, `app.rafiq`), `~/.rafiq`,
+`RAFIQ_*`, `rafiq.db`, the `rafiq://pair` link and the names the app stores keep that name. Don't rename them.
 
 ## Rules
 

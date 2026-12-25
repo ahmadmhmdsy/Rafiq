@@ -1,4 +1,4 @@
-"""`rafiq` command line."""
+"""`rafiqsham` command line. `rafiq`, its first name, still works."""
 
 from __future__ import annotations
 
@@ -117,7 +117,8 @@ def serve(
 @app.command()
 def setup(
     repo: list[Path] = REPO_OPTION,
-    autostart: bool = typer.Option(False, "--autostart", help="Also start RafiqSham when you log in (Windows)."),
+    autostart: bool = typer.Option(
+        False, "--autostart", help="Also start RafiqSham when you log in (Windows)."),
 ) -> None:
     """Write a first config.yaml from what is installed here. Never overwrites files or touches .env."""
     from rafiq import setup as steps

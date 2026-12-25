@@ -8,7 +8,7 @@ RafiqSham has two parts:
 
 - the **server** in `server/` (Python 3.12, FastAPI): drives coding agents over ACP, runs the
   coordinator chat, stores tasks, approvals and costs, and sends notifications;
-- the **Android app** in `android/` (package `app.rafiq`): tasks, approvals, chat, morning list,
+- the **Android app** in `android/` (app ID `app.rafiqsham`): tasks, approvals, chat, morning list,
   costs, camera QR pairing and push notifications.
 
 The server listens on `127.0.0.1:8787` only, next to your coding agents. Your phone reaches it over
@@ -305,7 +305,7 @@ nothing passes through another company.
 Developer check, debug builds only. This acts as if a push had arrived:
 
 ```powershell
-adb shell "am broadcast -a app.rafiq.debug.SIMULATE_PUSH -n app.rafiq/.debug.DebugPushReceiver --es payload '{\"v\":1,\"seq\":12,\"kind\":\"approval.requested\"}'"
+adb shell "am broadcast -a app.rafiq.debug.SIMULATE_PUSH -n app.rafiqsham/app.rafiq.debug.DebugPushReceiver --es payload '{\"v\":1,\"seq\":12,\"kind\":\"approval.requested\"}'"
 ```
 
 #### Push probe (developer check)
@@ -446,6 +446,14 @@ adjust Windows sleep settings if the PC sleeps before 08:00.
 - Revoke a lost phone with `uv run rafiqsham devices revoke <device_id>`.
 - Upgrading: stop the server/task, `git pull`, `cd server; uv sync`, start again. `rafiqsham serve`
   applies new migrations on start; run `uv run rafiqsham doctor` afterwards.
+- Coming from Rafiq 0.9.0, the app's first name:
+  - **On the PC** your data, settings and paired phones stay. The folder is still `~/.rafiq`, settings still
+    start with `RAFIQ_`, and the old `rafiq` command still works. Keep your folder and your Task Scheduler
+    entry (`Rafiq Server`) as they are; the new names in this guide are for new setups.
+  - **On the phone** RafiqSham installs as a new app beside Rafiq. Pair it with `uv run rafiqsham pair`, then
+    uninstall Rafiq so you don't get each alert twice, and remove the old entry with
+    `uv run rafiqsham devices revoke <device_id>`. App settings, the assistant's provider key and scheduled
+    tasks don't move over.
 - Agents run as your Windows user; RafiqSham bounds their actions through ACP approvals where the agent
   asks. Run only agents and repos you trust.
 
@@ -487,7 +495,7 @@ adjust Windows sleep settings if the PC sleeps before 08:00.
 
 - **الخادم** في المجلد `server/` (Python 3.12 وFastAPI): يشغّل وكلاء البرمجة عبر ACP، ويدير محادثة
   المنسّق، ويحفظ المهام والموافقات والتكاليف، ويرسل الإشعارات؛
-- **تطبيق أندرويد** في المجلد `android/` (الحزمة `app.rafiq`): المهام والموافقات والمحادثة والقائمة
+- **تطبيق أندرويد** في المجلد `android/` (معرّف التطبيق `app.rafiqsham`): المهام والموافقات والمحادثة والقائمة
   الصباحية والتكاليف والاقتران بمسح رمز QR والإشعارات.
 
 يستمع الخادم على `127.0.0.1:8787` فقط بجانب وكلاء البرمجة، ويصل إليه هاتفك عبر **Tailscale Serve**
@@ -980,6 +988,13 @@ start "" powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -
 - لإبطال هاتف مفقود: `uv run rafiqsham devices revoke <device_id>`.
 - للترقية: أوقف الخادم/المهمة، ثم `git pull`، ثم `cd server; uv sync`، ثم شغّل مجددًا. يطبّق
   `rafiqsham serve` الترحيلات الجديدة عند البدء، وبعدها شغّل `uv run rafiqsham doctor`.
+- للقادمين من Rafiq 0.9.0، وهو الاسم الأول للتطبيق:
+  - **على الحاسوب** تبقى بياناتك وإعداداتك وهواتفك المقترنة. المجلد ما زال `~/.rafiq`، والإعدادات ما زالت تبدأ
+    بـ `RAFIQ_`، والأمر القديم `rafiq` ما زال يعمل. أبقِ مجلدك ومهمة Task Scheduler (`Rafiq Server`) كما هما؛
+    الأسماء الجديدة في هذا الدليل للإعدادات الجديدة.
+  - **على الهاتف** يُثبَّت رفيق الشام تطبيقًا جديدًا بجانب Rafiq. اقرنه بالأمر `uv run rafiqsham pair`، ثم احذف
+    Rafiq كي لا يصلك كل تنبيه مرتين، وأزل الجهاز القديم بالأمر `uv run rafiqsham devices revoke <device_id>`.
+    لا تنتقل إعدادات التطبيق ولا مفتاح مزوّد المساعد ولا المهام المجدولة.
 - تعمل الوكلاء بحساب مستخدم Windows الخاص بك؛ يحدّ رفيق الشام أفعالها عبر موافقات ACP حين يطلب الوكيل
   الإذن. شغّل وكلاء ومستودعات تثق بها فقط.
 

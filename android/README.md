@@ -1,7 +1,7 @@
 # RafiqSham for Android
 
 Kotlin + Jetpack Compose client for [RafiqSham](../README.md), the self-hosted agent coordinator.
-Package `app.rafiq`. Min SDK 29, compile/target SDK 36.
+App ID `app.rafiqsham`; the code package is still `app.rafiq`. Min SDK 29, compile/target SDK 36.
 
 The app pairs with your RafiqSham server by QR code (or a pasted `rafiq://pair?...` link), keeps a local
 Room cache of tasks, approvals and chat in sync over REST catch-up plus the WebSocket stream, and lets you

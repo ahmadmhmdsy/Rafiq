@@ -5,6 +5,9 @@ The app and the server share one version number.
 ## Unreleased
 
 ### Changed
+- Rafiq is now called RafiqSham (رفيق الشام). On the phone it installs as a new app: pair it again, then
+  uninstall Rafiq. On the PC your data, settings and the `rafiq` command keep working. See the
+  [setup guide](docs/SETUP.md), "Coming from Rafiq 0.9.0".
 - An agent that has had nothing to do for 30 minutes after its last turn is stopped. The task and its
   changes stay; your next message starts the agent again without its earlier conversation. Set
   `agent_idle_min` in `config.yaml` to change the time, or to 0 to keep agents running.

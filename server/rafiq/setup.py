@@ -17,6 +17,7 @@ import yaml
 from rafiq.config import AgentConfig
 from rafiq.doctor import OK, Runner, check_repo
 
+# Keeps the first name: a second file beside an older rafiq.cmd would start the server twice.
 AUTOSTART_NAME = "rafiq.cmd"
 
 # Agents that need no paths of their own. Others are added by hand from config.example.yaml.

@@ -29,11 +29,16 @@ A first web search only; no trademark register was checked.
 - Several Android apps use Rafiq, including a
   [Hajj and Umrah companion](https://appgoblin.info/apps/com.rafiq.app) with package `com.rafiq.app`.
 
-The name is crowded, so a more distinctive one, or a second word, is safer. The package can't change after 1.0.
+- Another open-source Android app for coding agents, [tatawurAI/rafiq](https://github.com/tatawurAI/rafiq), is
+  close to ours in what it does.
+
+The name is crowded, so Ahmad chose **RafiqSham** (رفيق الشام) on 2026-12-25. A search that day found no app
+or project with that exact name. Trademark registers in Iraq and Syria, and Arabic spellings, were not checked.
+The app ID can't change after 1.0.
 
 ### Ahmad's steps, in order
 
-1. Choose the final name and package.
+1. Choose the final name and app ID: done on 2026-12-25, RafiqSham and `app.rafiqsham`.
 2. Decide whether the notes in `rafiq-step0/` and `docs/collab/` should stay public.
 3. Add the repository description, topics and social preview image (`docs/images/social-preview.png`).
 4. Create the signing key, keep two backups and add the three signing secrets (see `android/README.md`).
@@ -57,7 +62,8 @@ T13 asks for reconnect waits of up to 60 s; the contract says 30 s. The app foll
 | Testing order | Everything passes on the emulator first. Ahmad's phone with Tailscale is the last test | Ahmad, 2026-12-22 |
 | Alerts | Built into RafiqSham: Google push by default, Stay connected (T13) as the fallback, ntfy optional | Ahmad, 2026-12-22 |
 | Google's push service | Allowed. This replaces the v1 decision "No Google, no central server" for alerts only | Ahmad, 2026-12-22 |
-| Name and package `app.rafiq` | "RafiqSham" is still a working name; the package can't change after 1.0 without users reinstalling | **Needs Ahmad's approval before 1.0** |
+| Name | RafiqSham, Arabic رفيق الشام | Ahmad, 2026-12-25 |
+| App ID `app.rafiqsham` | Replaces `app.rafiq`. It can't change after 1.0 without users reinstalling | Ahmad, 2026-12-25 |
 
 ## Built-in alerts
 

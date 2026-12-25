@@ -1,5 +1,5 @@
 [project]
-name = "rafiq"
+name = "rafiqsham"
 version = "0.9.0"
 description = "Self-hosted personal agent coordinator: drives coding agents over ACP, approvals on your phone."
 license = "Apache-2.0"
@@ -32,7 +32,8 @@ Documentation = "https://github.com/ahmadmhmdsy/Rafiq/blob/main/docs/SETUP.md"
 Changelog = "https://github.com/ahmadmhmdsy/Rafiq/blob/main/CHANGELOG.md"
 
 [project.scripts]
-rafiq = "rafiq.cli:app"
+rafiqsham = "rafiq.cli:app"
+rafiq = "rafiq.cli:app"  # the first name; the contract and older setups use it
 
 [dependency-groups]
 dev = ["pytest", "pytest-asyncio", "ruff"]

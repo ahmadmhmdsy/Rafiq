@@ -25,7 +25,7 @@ Rules:
 - Secrets (API keys, bot token, VAPID private key) live in `~/.rafiq/.env`, never in the repo, logs, events or the app.
 - Windows first (asyncio Proactor loop, subprocesses, paths with spaces); Linux and macOS should also work.
 
-## Android (`android/`, package `app.rafiq`)
+## Android (`android/`, app ID `app.rafiqsham`, code package `app.rafiq`)
 
 - Single activity, Navigation Compose. Packages: `ui/`, `domain/`, `data/`, `core/contracts/`.
 - Manual DI through `AppContainer`. Debug builds can switch AgentApi + EventStream between Fake and Http.
