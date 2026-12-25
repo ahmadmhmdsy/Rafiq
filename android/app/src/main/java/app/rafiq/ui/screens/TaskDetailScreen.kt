@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -82,6 +83,9 @@ import app.rafiq.ui.components.text
 import app.rafiq.ui.theme.RafiqTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** The reply field may need a few frames to appear after its page comes back. */
+private const val REPLY_FOCUS_FRAMES = 30
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -120,7 +124,10 @@ fun TaskDetailScreen(
     LaunchedEffect(focusReplyRequest, task?.id) {
         if (focusReplyRequest && task != null) {
             forceShowReplyField = true
-            runCatching { replyFocusRequester.requestFocus() }
+            for (frame in 1..REPLY_FOCUS_FRAMES) {
+                withFrameNanos { }
+                if (runCatching { replyFocusRequester.requestFocus() }.isSuccess) break
+            }
             onFocusReplyHandled()
         }
     }
@@ -189,6 +196,7 @@ fun TaskDetailScreen(
                     stopReason = task.stopReasonText(),
                     // Without a branch the server never made the task's folder and refuses messages.
                     hasBranch = !task.branch.isNullOrBlank(),
+                    canViewChanges = !task.branch.isNullOrBlank() && (!task.isQueued() || uiState.hasRun),
                     replyDraft = uiState.replyDraft,
                     isSendingReply = uiState.isSendingReply,
                     isRunningAction = uiState.isRunningAction,
@@ -405,6 +413,7 @@ private fun TaskDetailActionBar(
     state: TaskState,
     stopReason: String?,
     hasBranch: Boolean,
+    canViewChanges: Boolean,
     replyDraft: String,
     isSendingReply: Boolean,
     isRunningAction: Boolean,
@@ -421,12 +430,15 @@ private fun TaskDetailActionBar(
 ) {
     val tokens = RafiqTheme.tokens
     val view = LocalView.current
-    val showReplyField = forceShowReplyField ||
-        state == TaskState.NEEDS_YOU ||
-        state == TaskState.DONE ||
-        (state.isStoppedOrFailed() && hasBranch)
+    // The server refuses every message to a cancelled task.
+    val showReplyField = state != TaskState.CANCELLED && (
+        forceShowReplyField ||
+            state == TaskState.NEEDS_YOU ||
+            state == TaskState.DONE ||
+            (state.isStoppedOrFailed() && hasBranch)
+        )
 
-    if (state == TaskState.CANCELLED && actionError == null && !forceShowReplyField) {
+    if (state == TaskState.CANCELLED && actionError == null && !canViewChanges) {
         return
     }
 
@@ -456,11 +468,22 @@ private fun TaskDetailActionBar(
 
                 when (state) {
                     TaskState.WORKING -> {
-                        CancelTaskButton(
-                            onClick = onCancelClick,
-                            enabled = !isRunningAction,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        if (canViewChanges) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ViewChangesButton(onClick = onViewChangesClick, enabled = !isRunningAction)
+                                CancelTaskButton(onClick = onCancelClick, enabled = !isRunningAction)
+                            }
+                        } else {
+                            CancelTaskButton(
+                                onClick = onCancelClick,
+                                enabled = !isRunningAction,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
 
                     TaskState.NEEDS_YOU -> {
@@ -554,7 +577,11 @@ private fun TaskDetailActionBar(
                         }
                     }
 
-                    TaskState.DONE, TaskState.CANCELLED -> Unit
+                    TaskState.DONE, TaskState.CANCELLED -> {
+                        if (canViewChanges) {
+                            ViewChangesButton(onClick = onViewChangesClick, enabled = !isRunningAction)
+                        }
+                    }
                 }
 
                 if (showReplyField) {
