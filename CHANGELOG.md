@@ -34,6 +34,9 @@ The app and the server share one version number.
   a dropped connection, Rafiq first checks whether the task already started.
 - The app's logs are left out of phone backups and transfers.
 - A stopped or failed task has a way on: Continue, Reply, View changes and Cancel.
+- A task's changes stay open: View changes is there while a task works and after it is done or cancelled.
+  The Changes page offers only what fits the task, so no Reply for a cancelled one.
+- On a tablet, Reply on the Changes page puts the cursor in the task's reply field.
 - The task page, the task card and the alert say why a task stopped or failed. The common reasons are in
   English and Arabic.
 

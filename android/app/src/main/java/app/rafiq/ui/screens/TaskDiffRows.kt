@@ -634,11 +634,14 @@ internal fun DiffCodeLineRow(
 
 @Composable
 internal fun TaskDiffBottomBar(
+    canReply: Boolean,
+    canMarkDone: Boolean,
     isMarkingDone: Boolean,
     actionError: String?,
     onReply: () -> Unit,
     onMarkDone: () -> Unit,
 ) {
+    if (!canReply && !canMarkDone && actionError == null) return
     val tokens = RafiqTheme.tokens
     val view = LocalView.current
     Surface(
@@ -669,63 +672,67 @@ internal fun TaskDiffBottomBar(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(
-                        onClick = onReply,
-                        enabled = !isMarkingDone,
-                        border = BorderStroke(1.dp, tokens.borderStrong),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.primary),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("task_diff_reply_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Reply,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.task_detail_action_reply),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    Button(
-                        onClick = {
-                            view.performConfirmHaptic()
-                            onMarkDone()
-                        },
-                        enabled = !isMarkingDone,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = tokens.primary,
-                            contentColor = tokens.onPrimary,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("task_diff_mark_done_button"),
-                    ) {
-                        if (isMarkingDone) {
-                            CircularProgressIndicator(
-                                color = tokens.onPrimary,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        } else {
+                    if (canReply) {
+                        OutlinedButton(
+                            onClick = onReply,
+                            enabled = !isMarkingDone,
+                            border = BorderStroke(1.dp, tokens.borderStrong),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.primary),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("task_diff_reply_button"),
+                        ) {
                             Icon(
-                                imageVector = Icons.Outlined.Check,
+                                imageVector = Icons.AutoMirrored.Outlined.Reply,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.task_detail_action_reply),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.task_detail_action_mark_done),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    }
+
+                    if (canMarkDone) {
+                        Button(
+                            onClick = {
+                                view.performConfirmHaptic()
+                                onMarkDone()
+                            },
+                            enabled = !isMarkingDone,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = tokens.primary,
+                                contentColor = tokens.onPrimary,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("task_diff_mark_done_button"),
+                        ) {
+                            if (isMarkingDone) {
+                                CircularProgressIndicator(
+                                    color = tokens.onPrimary,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.task_detail_action_mark_done),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
