@@ -65,6 +65,10 @@ android {
     compose = true
     buildConfig = true
   }
+  sourceSets {
+    // ContractFixturesTest reads the server's own fixture files, so there is no copy to go stale.
+    getByName("test") { resources.directories.add(rootProject.file("../contracts/fixtures").path) }
+  }
   testOptions {
     unitTests {
       isIncludeAndroidResources = true

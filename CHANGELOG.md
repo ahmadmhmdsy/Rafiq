@@ -12,6 +12,8 @@ The app and the server share one version number.
 ### Fixed
 - A task that waits for your answer no longer stops other tasks from running.
 - A task shows its earlier summary again after it was "Queued".
+- A very long command now keeps its end and says how many characters are hidden. The app warns you and
+  asks again before you approve it, and its alert has no Approve button.
 
 ## 0.9.0 (2026-12-23)
 
