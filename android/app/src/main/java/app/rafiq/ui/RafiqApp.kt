@@ -90,9 +90,11 @@ import app.rafiq.ui.theme.RafiqMotionTokens
 import app.rafiq.ui.theme.RafiqTheme
 import app.rafiq.ui.theme.RafiqWindowSize
 import app.rafiq.ui.theme.rafiqWindowSizeFor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Set on the page under Changes: the task whose reply field gets the cursor. */
@@ -234,8 +236,11 @@ fun RafiqApp(
                     } != null
                 },
             )
-            navController.openAlertPlace(place)
-            onOpenTargetHandled()
+            // The database can answer on a thread of its own; screens change only on the main one.
+            withContext(Dispatchers.Main.immediate) {
+                navController.openAlertPlace(place)
+                onOpenTargetHandled()
+            }
         }
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentDestination = backStackEntry?.destination
