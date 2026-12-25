@@ -6,6 +6,7 @@ No repository has delete methods: tasks, approvals and events are never deleted 
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -40,6 +41,23 @@ from rafiq.db.records import ApprovalOption, DeviceAuth, PairingCode, TaskRuntim
 from rafiq.ids import iso, new_id, now_iso
 
 RAW_INPUT_MAX = 4000
+RAW_INPUT_HEAD = 2900
+RAW_INPUT_TAIL = 900
+_CUT_LINE_START = re.compile(r"\[(?=\s*rafiq\s+cut\b)", re.IGNORECASE)
+
+
+def cut_raw_input(text: str) -> str:
+    """Fit `text` into RAW_INPUT_MAX, keeping both ends and saying how much is missing between them.
+
+    The app looks for the cut line to warn the owner (HiddenInput.kt), so the agent's own text must
+    never hold one: a copy is relabelled first, also when nothing is cut. N counts the characters
+    left out after that relabelling.
+    """
+    text = _CUT_LINE_START.sub("[text from the agent: ", text)
+    if len(text) <= RAW_INPUT_MAX:
+        return text
+    hidden = len(text) - RAW_INPUT_HEAD - RAW_INPUT_TAIL
+    return f"{text[:RAW_INPUT_HEAD]}\n[Rafiq cut {hidden} characters here]\n{text[-RAW_INPUT_TAIL:]}"
 
 
 class _Repo:
@@ -260,7 +278,7 @@ class ApprovalRepo(_Repo):
         row = ApprovalRow(
             id=new_id("apr"), task_id=task_id, agent=agent, tool_call_id=tool_call_id, title=title,
             kind=_kind(kind).value,
-            raw_input=raw_input[:RAW_INPUT_MAX] if raw_input is not None else None,
+            raw_input=cut_raw_input(raw_input) if raw_input is not None else None,
             locations_json=json.dumps([loc.model_dump() for loc in (locations or [])], ensure_ascii=False),
             state=ApprovalState.PENDING.value,
             options_json=json.dumps([o.model_dump() for o in options], ensure_ascii=False),

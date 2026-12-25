@@ -558,6 +558,20 @@ class PushCatchUpTest {
         }
     }
 
+    @Test
+    fun `a cut command fetched directly offers Open and Deny but never Approve`() = runBlocking {
+        withRepository { _, _, _, catchUp ->
+            api.pendingApprovals = listOf(
+                pendingApproval("apr_late", "tsk_late")
+                    .copy(rawInput = "start\n[Rafiq cut 6200 characters here]\nend"),
+            )
+
+            catchUp.handle(latePush)
+
+            assertEquals(listOf("Open", "Deny"), notification("apr_late")!!.actions.map { it.title.toString() })
+        }
+    }
+
     private val latePush = PushPayload(
         v = 1, seq = 5_001, kind = EventKinds.APPROVAL_REQUESTED, taskId = "tsk_late", approvalId = "apr_late",
     )
