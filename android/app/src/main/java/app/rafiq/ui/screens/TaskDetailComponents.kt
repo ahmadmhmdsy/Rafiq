@@ -63,6 +63,7 @@ import app.rafiq.ui.components.BreathingStatusDot
 import app.rafiq.ui.components.LtrMonoText
 import app.rafiq.ui.components.MarkdownText
 import app.rafiq.ui.components.RotatingChevron
+import app.rafiq.ui.components.UiError
 import app.rafiq.ui.components.displayLabelRes
 import app.rafiq.ui.components.displayStateStyle
 import app.rafiq.ui.components.iconVector
@@ -71,6 +72,7 @@ import app.rafiq.ui.components.isQueued
 import app.rafiq.ui.components.labelRes
 import app.rafiq.ui.components.rafiqAccentStripe
 import app.rafiq.ui.components.rafiqTopSheen
+import app.rafiq.ui.components.text
 import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqTheme
 import app.rafiq.ui.theme.titleDecorationFor
@@ -204,7 +206,7 @@ fun TimelineItemRow(
     item: TimelineItem,
     taskTitle: String?,
     inFlightApprovalIds: Set<String>,
-    approvalErrorsById: Map<String, String>,
+    approvalErrorsById: Map<String, UiError>,
     now: Instant,
     onApprovalDecision: (Approval, Decision) -> Unit,
     onOpenApprovals: () -> Unit,
@@ -268,7 +270,7 @@ fun TimelineItemRow(
                         approval = item.approval,
                         taskTitle = taskTitle,
                         isInFlight = item.approval.id in inFlightApprovalIds,
-                        errorMessage = approvalErrorsById[item.approval.id],
+                        errorMessage = approvalErrorsById[item.approval.id]?.text(),
                         now = now,
                         onDeny = { approval -> onApprovalDecision(approval, Decision.DENY) },
                         onApprove = { approval -> onApprovalDecision(approval, Decision.APPROVE) },

@@ -9,11 +9,16 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.sp
 import app.rafiq.R
 
-// Static Regular (400) bundled TTFs: registering only FontWeight.Normal avoids
-// suppressing Compose's weight differentiation on Medium/SemiBold/Bold text.
+// IBM Plex Sans Arabic, unmodified: its license reserves the name "Plex" for the original files.
+// The license text is res/raw/ibm_plex_sans_arabic_license.txt, shown on the About screen.
 val RafiqSansFamily = FontFamily(
-    Font(R.font.noto_sans_arabic, FontWeight.Normal),
+    Font(R.font.ibm_plex_sans_arabic_regular, FontWeight.Normal),
+    Font(R.font.ibm_plex_sans_arabic_medium, FontWeight.Medium),
+    Font(R.font.ibm_plex_sans_arabic_semibold, FontWeight.SemiBold),
+    Font(R.font.ibm_plex_sans_arabic_bold, FontWeight.Bold),
 )
+
+// One static Regular file: Compose draws the heavier weights itself.
 
 val RafiqMonoFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Normal),

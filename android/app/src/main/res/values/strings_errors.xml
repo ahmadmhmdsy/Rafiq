@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="error_start_task">Could not start the task.</string>
+    <string name="error_send_reply">Could not send the reply.</string>
+    <string name="error_cancel_task">Could not cancel the task.</string>
+    <string name="error_mark_done">Could not mark the task as done.</string>
+    <string name="error_chat_history">Could not load the chat.</string>
+    <string name="error_chat_older">Could not load older messages.</string>
+    <string name="error_send_decision">Could not send your decision.</string>
+    <string name="error_device_lock">Could not open the device lock.</string>
+    <string name="assistant_error_not_configured">Set up an AI provider in Settings first.</string>
+    <string name="assistant_error_max_steps">The assistant reached its step limit for this message.</string>
+    <string name="assistant_error_unknown">The assistant ran into a problem.</string>
+    <string name="ai_error_invalid_model">Enter a model ID.</string>
+    <string name="ai_error_invalid_response">The AI provider sent an answer that Rafiq could not read.</string>
+    <string name="error_refresh_approvals">Could not refresh approvals.</string>
+</resources>

@@ -79,7 +79,9 @@ import app.rafiq.data.local.ScheduledTaskStatus
 import app.rafiq.domain.ai.AiProviderPreset
 import app.rafiq.domain.ai.ChatMode
 import app.rafiq.ui.components.LtrMonoText
+import app.rafiq.ui.components.UiError
 import app.rafiq.ui.components.rafiqTopSheen
+import app.rafiq.ui.components.text
 import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqTheme
 import java.time.Instant
@@ -507,7 +509,7 @@ fun AiProviderSettingsScreen(
 }
 
 @Composable
-private fun providerErrorText(code: String, message: String): String = when (code) {
+internal fun providerErrorText(code: String, message: String?): String = when (code) {
     "unauthorized" -> stringResource(R.string.ai_error_unauthorized)
     "forbidden" -> stringResource(R.string.ai_error_forbidden)
     "rate_limited" -> stringResource(R.string.ai_error_rate_limited)
@@ -515,7 +517,13 @@ private fun providerErrorText(code: String, message: String): String = when (cod
     "invalid_url" -> stringResource(R.string.ai_error_invalid_url)
     "network_error" -> stringResource(R.string.ai_error_unreachable)
     "unknown_model" -> stringResource(R.string.ai_error_unknown_model)
-    else -> message
+    "invalid_model" -> stringResource(R.string.ai_error_invalid_model)
+    "invalid_response" -> stringResource(R.string.ai_error_invalid_response)
+    "not_configured" -> stringResource(R.string.assistant_error_not_configured)
+    "max_turns" -> stringResource(R.string.assistant_error_max_steps)
+    "unknown" -> UiError(R.string.assistant_error_unknown, message?.takeIf(String::isNotBlank)).text()
+    // The provider's own words, or a general sentence when it sent none.
+    else -> message?.takeIf(String::isNotBlank) ?: stringResource(R.string.assistant_error_unknown)
 }
 
 @Composable

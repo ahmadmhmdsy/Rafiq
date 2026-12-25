@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -70,6 +71,7 @@ private val OpenSourceLibraries = listOf(
     OpenSourceLibrary(name = "OkHttp", license = "Apache-2.0"),
     OpenSourceLibrary(name = "UnifiedPush Android Connector", license = "Apache-2.0"),
     OpenSourceLibrary(name = "ZXing Core", license = "Apache-2.0"),
+    OpenSourceLibrary(name = "IBM Plex Sans Arabic", license = "OFL-1.1"),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,6 +87,10 @@ fun AboutScreen(
     val scope = rememberCoroutineScope()
     val githubUrl = stringResource(R.string.about_github_url)
     val openLinkError = stringResource(R.string.about_open_link_error)
+    val resources = LocalContext.current.resources
+    val fontLicense = remember(resources) {
+        resources.openRawResource(R.raw.ibm_plex_sans_arabic_license).bufferedReader().use { it.readText().trim() }
+    }
 
     Scaffold(
         modifier = modifier
@@ -299,6 +305,28 @@ fun AboutScreen(
                             }
                         }
                     }
+                }
+
+                Text(
+                    text = stringResource(R.string.about_font_license_heading),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = tokens.mutedText,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = tokens.surface,
+                    border = BorderStroke(1.dp, tokens.border),
+                    modifier = Modifier.testTag("about_font_license_card"),
+                ) {
+                    LtrMonoText(
+                        text = fontLicense,
+                        style = tokens.codeTextStyle.copy(color = tokens.mutedText),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))

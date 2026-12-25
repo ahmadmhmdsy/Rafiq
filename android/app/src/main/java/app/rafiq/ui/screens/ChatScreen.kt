@@ -80,6 +80,7 @@ import app.rafiq.ui.components.MarkdownText
 import app.rafiq.ui.components.rafiqAccentStripe
 import app.rafiq.ui.components.rafiqTopSheen
 import app.rafiq.domain.ai.ChatMode
+import app.rafiq.ui.components.text
 import app.rafiq.ui.theme.LocalReducedMotion
 import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqMotionTokens
@@ -264,7 +265,7 @@ fun ChatScreen(
                             ) {
                                 TextButton(onClick = viewModel::loadOlderHistory) {
                                     Text(
-                                        text = uiState.historyError ?: stringResource(R.string.new_task_retry),
+                                        text = uiState.historyError?.text().orEmpty(),
                                         color = tokens.danger,
                                     )
                                 }

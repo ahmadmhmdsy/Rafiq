@@ -163,7 +163,7 @@ class AssistantViewModel(
         val config = uiState.value.providerConfig
         if (config == null || !config.isConfigured) {
             controls.update {
-                it.copy(errorCode = "not_configured", errorMessage = "Configure an AI provider in Settings first.")
+                it.copy(errorCode = "not_configured", errorMessage = null)
             }
             return
         }
@@ -363,7 +363,7 @@ class AssistantViewModel(
                 it.copy(
                     isRunning = false,
                     errorCode = "max_turns",
-                    errorMessage = "Reached maximum tool steps for this turn.",
+                    errorMessage = null,
                 )
             }
         } catch (e: CancellationException) {
@@ -382,7 +382,7 @@ class AssistantViewModel(
                 it.copy(
                     isRunning = false,
                     errorCode = "unknown",
-                    errorMessage = e.message ?: "Assistant error",
+                    errorMessage = e.message,
                 )
             }
         }

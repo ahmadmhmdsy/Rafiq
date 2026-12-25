@@ -328,7 +328,7 @@ class ArabicScreensTest {
         val layout = mutableListOf<TextLayoutResult>()
         text.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layout)
         assertEquals("$tag wraps", 1, layout.single().lineCount)
-        assertFalse("$tag is cut", layout.single().hasVisualOverflow)
+        assertFalse("$tag is cut", layout.single().didOverflowWidth)
         assertTrue("$tag leaves the screen", text.boundsInRoot.left >= 0f && text.boundsInRoot.right <= view.width)
     }
 

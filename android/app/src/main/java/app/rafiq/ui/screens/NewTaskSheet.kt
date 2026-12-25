@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import app.rafiq.R
 import app.rafiq.ui.components.LtrMonoText
 import app.rafiq.ui.components.performConfirmHaptic
+import app.rafiq.ui.components.text
 import app.rafiq.ui.theme.RafiqTheme
 
 @Composable
@@ -324,7 +325,7 @@ internal fun NewTaskSheetContent(
 
         if (state.submitError != null) {
             Text(
-                text = state.submitError,
+                text = state.submitError.text(),
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.danger,
                 modifier = Modifier.testTag("new_task_submit_error"),

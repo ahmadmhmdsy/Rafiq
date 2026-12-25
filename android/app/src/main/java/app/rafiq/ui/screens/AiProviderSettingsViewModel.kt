@@ -169,7 +169,7 @@ class AiProviderSettingsViewModel(
                 onFailure = { err ->
                     ModelListStatus.Failure(
                         code = (err as? AiException)?.code ?: "network_error",
-                        message = err.message ?: "Could not load models",
+                        message = err.message.orEmpty(),
                     )
                 },
             )
@@ -197,7 +197,7 @@ class AiProviderSettingsViewModel(
                         onSuccess = { ProviderTestStatus.Success(it) },
                         onFailure = { err ->
                             val code = (err as? AiException)?.code ?: "network_error"
-                            ProviderTestStatus.Failure(code, err.message ?: "Connection failed")
+                            ProviderTestStatus.Failure(code, err.message.orEmpty())
                         },
                     ),
                 )

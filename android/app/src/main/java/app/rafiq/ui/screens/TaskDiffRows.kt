@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -61,8 +62,10 @@ import app.rafiq.R
 import app.rafiq.ui.components.LtrBlock
 import app.rafiq.ui.components.LtrMonoText
 import app.rafiq.ui.components.RotatingChevron
+import app.rafiq.ui.components.UiError
 import app.rafiq.ui.components.performConfirmHaptic
 import app.rafiq.ui.components.rafiqTopSheen
+import app.rafiq.ui.components.text
 import app.rafiq.ui.diff.DiffLineKind
 import app.rafiq.ui.diff.DiffSyntaxHighlighter
 import app.rafiq.ui.theme.RafiqDimens
@@ -91,11 +94,7 @@ internal fun DiffSummaryRow(
     totalDeletions: Int,
 ) {
     val tokens = RafiqTheme.tokens
-    val fileCountLabel = if (fileCount == 1) {
-        stringResource(R.string.task_diff_summary_one_file)
-    } else {
-        stringResource(R.string.task_diff_summary_files, fileCount)
-    }
+    val fileCountLabel = pluralStringResource(R.plurals.task_diff_summary_files, fileCount, fileCount)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -635,7 +634,7 @@ internal fun DiffCodeLineRow(
 @Composable
 internal fun TaskDiffBottomBar(
     isMarkingDone: Boolean,
-    actionError: String?,
+    actionError: UiError?,
     onReply: () -> Unit,
     onMarkDone: () -> Unit,
 ) {
@@ -659,7 +658,7 @@ internal fun TaskDiffBottomBar(
             ) {
                 if (actionError != null) {
                     Text(
-                        text = actionError,
+                        text = actionError.text(),
                         style = MaterialTheme.typography.bodySmall,
                         color = tokens.danger,
                     )
