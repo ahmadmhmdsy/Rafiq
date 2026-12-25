@@ -11,6 +11,7 @@ import app.rafiq.core.contracts.Decision
 import app.rafiq.core.contracts.Event
 import app.rafiq.core.contracts.Task
 import app.rafiq.core.contracts.TaskArtifact
+import app.rafiq.core.contracts.TaskState
 import app.rafiq.data.SyncRepository
 import app.rafiq.data.repository.ApprovalsRepository
 import app.rafiq.data.repository.TaskEventsRepository
@@ -70,6 +71,16 @@ data class TaskDetailUiState(
     val showCancelConfirm: Boolean = false,
     val actionError: String? = null,
 ) {
+    /** True once an agent has worked on this task. False while it is queued for the first time. */
+    val hasRun: Boolean
+        get() = timeline.any { item ->
+            when (item) {
+                is TimelineItem.PendingReply -> false
+                is TimelineItem.StatusMilestone -> item.state != null && item.state != TaskState.WORKING
+                else -> true
+            }
+        }
+
     val filteredArtifacts: List<TaskArtifact>
         get() = when (filesFilter) {
             TaskFilesFilter.ALL -> artifacts

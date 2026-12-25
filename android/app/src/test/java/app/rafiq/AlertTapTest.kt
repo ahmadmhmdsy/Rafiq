@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.rafiq.core.contracts.Approval
 import app.rafiq.core.contracts.ApprovalKind
@@ -27,6 +28,7 @@ import app.rafiq.data.push.RafiqNotifier
 import app.rafiq.data.push.findPlace
 import app.rafiq.domain.SessionMonitor
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
@@ -87,6 +89,10 @@ class AlertTapTest {
         app = ApplicationProvider.getApplicationContext<Application>() as RafiqApplication
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         manager = app.getSystemService(NotificationManager::class.java)
+        // Makes sure that this test's app, not an earlier test's, hears its screen open and close.
+        val owner = ProcessLifecycleOwner.get()
+        owner.javaClass.declaredMethods.first { it.name.startsWith("attach") && it.parameterCount == 1 }
+            .invoke(owner, app)
         // The real store needs the phone's own key store, which a test on a computer doesn't have.
         SessionMonitor::class.java.getDeclaredField("delegate").apply {
             isAccessible = true
@@ -214,7 +220,7 @@ class AlertTapTest {
         ShadowLooper.idleMainLooper()
     }
 
-    private fun event(seq: Long, kind: String, key: String, data: kotlinx.serialization.json.JsonElement) = Event(
+    private fun event(seq: Long, kind: String, key: String, data: JsonElement) = Event(
         seq = seq,
         id = "evt_$seq",
         ts = now.toString(),

@@ -24,6 +24,9 @@ The app and the server share one version number.
 - An approval alert shows the first line of the command on an unlocked phone. A locked one shows no details.
 - After a long absence, everything older than a day is one alert instead of many. An agent that stopped
   early gives one alert instead of two.
+- When the app's assistant suggests a decision, you now see the real approval with its command before you
+  decide. If it ended or changed meanwhile, or the server can't be reached, nothing is sent.
+- Long values on the assistant's confirm cards have "Show all" instead of being cut after four lines.
 - The app's assistant no longer gets stuck when you type while a confirmation waits, press Stop, or close
   the app in the middle of an action. With several confirmations it goes on once you have decided them all.
 - An approval alert no longer gets lost when tasks are busy. The app reads the server's log to the end,
@@ -40,6 +43,9 @@ The app and the server share one version number.
   a dropped connection, Rafiq first checks whether the task already started.
 - The app's logs are left out of phone backups and transfers.
 - A stopped or failed task has a way on: Continue, Reply, View changes and Cancel.
+- A task's changes stay open: View changes is there while a task works and after it is done or cancelled.
+  The Changes page offers only what fits the task, so no Reply for a cancelled one.
+- On a tablet, Reply on the Changes page puts the cursor in the task's reply field.
 - The task page, the task card and the alert say why a task stopped or failed. The common reasons are in
   English and Arabic.
 

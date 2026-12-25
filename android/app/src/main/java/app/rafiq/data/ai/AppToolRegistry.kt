@@ -1,6 +1,7 @@
 package app.rafiq.data.ai
 
 import app.rafiq.core.contracts.AgentApi
+import app.rafiq.core.contracts.Approval
 import app.rafiq.core.contracts.Decision
 import app.rafiq.core.contracts.NewTaskRequest
 import app.rafiq.core.contracts.TaskState
@@ -207,10 +208,36 @@ class AppToolRegistry(
 
     fun exists(toolName: String): Boolean = toolName in byName
 
-    suspend fun execute(
-        call: AiToolCall,
-        decisionOverride: Decision? = null,
-    ): String {
+    /** All approvals as the server has them now, the decided ones too. */
+    suspend fun approvals(): List<Approval> = agentApi.approvals(pendingOnly = false)
+
+    suspend fun taskTitle(taskId: String): String = agentApi.task(taskId).title
+
+    fun approvalIdOf(argumentsJson: String?): String? =
+        parseArgs(argumentsJson.orEmpty()).str("approval_id")
+
+    /** What the assistant suggests, or null when it didn't say approve or deny. */
+    fun proposedDecisionOf(argumentsJson: String?): Decision? =
+        when (parseArgs(argumentsJson.orEmpty()).str("decision")?.trim()?.lowercase()) {
+            "approve" -> Decision.APPROVE
+            "deny" -> Decision.DENY
+            else -> null
+        }
+
+    /** Sends a decision the user made on [approval]. The caller has shown it to them in full. */
+    suspend fun decideApproval(approval: Approval, decision: Decision): Approval {
+        val decided = agentApi.decide(
+            approvalId = approval.id,
+            decision = decision,
+            clientDecisionId = idGenerator(),
+        )
+        runCatching { syncRepository.refresh() }
+        return decided
+    }
+
+    fun outputOf(approval: Approval): String = clip(RafiqJson.encodeToString(approval))
+
+    suspend fun execute(call: AiToolCall): String {
         val args = parseArgs(call.argumentsJson)
         val rawResult = when (call.name) {
             "list_tasks" -> {
@@ -380,31 +407,21 @@ class AppToolRegistry(
                 }.toString()
             }
 
-            "decide_approval" -> {
-                val approvalId = args.requireStr("approval_id")
-                val decision = decisionOverride ?: when (args.requireStr("decision").lowercase()) {
-                    "approve" -> Decision.APPROVE
-                    "deny" -> Decision.DENY
-                    else -> throw IllegalArgumentException("decision must be approve or deny")
-                }
-                val updated = agentApi.decide(
-                    approvalId = approvalId,
-                    decision = decision,
-                    clientDecisionId = idGenerator(),
-                )
-                runCatching { syncRepository.refresh() }
-                RafiqJson.encodeToString(updated)
-            }
+            // The user must see the approval itself, so only [decideApproval] sends a decision.
+            "decide_approval" -> throw IllegalArgumentException("An approval is decided on its own card")
 
             else -> throw IllegalArgumentException("Unknown tool: ${call.name}")
         }
 
-        return if (rawResult.length > MAX_TOOL_OUTPUT_CHARS) {
-            rawResult.take(MAX_TOOL_OUTPUT_CHARS) + "\n... [truncated]"
-        } else {
-            rawResult
-        }
+        return clip(rawResult)
     }
+
+    private fun clip(output: String): String =
+        if (output.length > MAX_TOOL_OUTPUT_CHARS) {
+            output.take(MAX_TOOL_OUTPUT_CHARS) + "\n... [truncated]"
+        } else {
+            output
+        }
 
     private fun parseArgs(argumentsJson: String): JsonObject =
         runCatching { RafiqJson.parseToJsonElement(argumentsJson).jsonObject }
