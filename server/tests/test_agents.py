@@ -17,7 +17,7 @@ from structlog.testing import capture_logs
 from rafiq.agents import DenyAllGate, agent_env, choose_outcome
 from rafiq.agents import service as service_module
 from rafiq.agents.runner import AcpRunner, _Client
-from rafiq.agents.service import QUEUED, RESTARTED
+from rafiq.agents.service import QUEUED, RESTARTED, STOPPED_EARLY
 from rafiq.agents.worktrees import cap_diff, parse_diff
 from rafiq.app import create_app
 from rafiq.config import AgentConfig, Settings
@@ -490,6 +490,52 @@ def test_refusal_fails(make_client):
     c = make_client()
     task = wait_state(c, new_task(c, "refuse").json()["id"], "failed")
     assert task["summary"] == "I can't do that."
+
+
+@pytest.mark.parametrize("extra", ["", " edit"])
+@pytest.mark.parametrize("reason", ["max_tokens", "max_turn_requests"])
+def test_limit_shows_that_the_agent_stopped_early(make_client, reason, extra):
+    c = make_client()
+    task_id = new_task(c, reason + extra).json()["id"]
+    task = wait_state(c, task_id, "needs_you", "done")
+    assert (task["state"], task["needs_you_reason"]) == ("needs_you", "review")
+    assert STOPPED_EARLY == "The agent stopped early: it reached its limit."
+    assert task["summary"] == f"{STOPPED_EARLY}\n\nI got halfway."
+    # The report stays the agent's own words; the notice is what the app shows on the task's page.
+    assert [e["data"]["summary"] for e in events(c, task_id, "task.report")] == ["I got halfway."]
+    notices = [e["data"] for e in events(c, task_id, "server.notice")]
+    assert notices == [{"level": "warn", "text": f"T: {STOPPED_EARLY}"}]
+    diff = c.get(f"/v1/tasks/{task_id}/diff", headers=c.hdr).json()
+    assert [f["path"] for f in diff["files"]] == (["notes.md"] if extra else [])
+    assert runner_alive(c, task_id)
+
+
+@pytest.mark.parametrize("reason", ["max_tokens", "max_turn_requests"])
+def test_a_message_continues_the_session_that_stopped_early(make_client, reason):
+    c = make_client()
+    c.app.state.tasks.gate = ApproveGate()
+    task_id = new_task(c, reason).json()["id"]
+    wait_state(c, task_id, "needs_you", "done")
+    runner = c.app.state.tasks._runners[task_id]
+    session = runner.session_id
+    r = c.post(f"/v1/tasks/{task_id}/messages", headers=c.hdr, json={"text": "go on"})
+    assert r.status_code == 202
+    wait_for(lambda: c.get(f"/v1/tasks/{task_id}", headers=c.hdr).json()["summary"] == "I wrote notes.md.")
+    assert c.app.state.tasks._runners[task_id] is runner and runner.alive and runner.session_id == session
+    # While the agent works again, the task no longer says that it stopped.
+    updates = [e["data"]["task"] for e in events(c, task_id, "task.updated")]
+    after = updates[[u["state"] for u in updates].index("needs_you") + 1:]
+    assert [(u["state"], u["summary"]) for u in after] == [
+        ("working", "I got halfway."), ("needs_you", "I wrote notes.md."),
+    ]
+
+
+def test_stopped_early_without_or_with_a_very_long_answer(make_client):
+    c = make_client()
+    silent = wait_state(c, new_task(c, "max_tokens silent").json()["id"], "needs_you", "done")
+    assert silent["summary"] == STOPPED_EARLY
+    long = wait_state(c, new_task(c, "max_tokens long").json()["id"], "needs_you", "done")
+    assert long["summary"].startswith(f"{STOPPED_EARLY}\n\nxxx") and len(long["summary"]) == 4000
 
 
 def test_cancel_running_task(make_client):
