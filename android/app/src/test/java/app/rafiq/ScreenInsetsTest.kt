@@ -47,7 +47,11 @@ class ScreenInsetsTest {
             isAccessible = true
             set(app.container.sessionMonitor, PairedStore)
         }
-        runBlocking { app.container.settingsRepository.setUseFakeServer(true) }
+        runBlocking {
+            app.container.settingsRepository.setUseFakeServer(true)
+            // The settings outlive a test, the database doesn't: read the sample from its start.
+            app.container.settingsRepository.setLastSeq(0L)
+        }
         composeTestRule.setContent {
             view = LocalView.current
             RafiqApp(container = app.container)

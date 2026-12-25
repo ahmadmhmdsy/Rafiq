@@ -11,7 +11,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -56,6 +58,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -237,6 +240,7 @@ class ArabicScreensTest {
         }
         val viewModel = approvalsViewModel(failing)
         show { ApprovalsScreen(viewModel = viewModel) }
+        viewModel.refresh()
         await("approval_deny_appr_1")
         composeTestRule.onNodeWithTag("approval_deny_appr_1").performClick()
         awaitError("تعذّر إرسال قرارك.")
@@ -299,7 +303,8 @@ class ArabicScreensTest {
             }
         }
         await("task_card_task_2")
-        composeTestRule.onNodeWithTag("tasks_summary_strip").assertIsDisplayed()
+        assertFits("tasks_summary_needs_you_chip")
+        assertFits("tasks_summary_working_chip")
         takePicture("tasks-$language")
 
         screen.value = "approvals"
@@ -309,6 +314,22 @@ class ArabicScreensTest {
         screen.value = "changes"
         await("task_diff_reply_button")
         takePicture("changes-$language")
+    }
+
+    /** On one line, whole, and inside the screen. */
+    private fun assertFits(tag: String) {
+        composeTestRule.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed()
+        val text = composeTestRule
+            .onNode(
+                hasAnyAncestor(hasTestTag(tag)).and(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)),
+                useUnmergedTree = true,
+            )
+            .fetchSemanticsNode()
+        val layout = mutableListOf<TextLayoutResult>()
+        text.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layout)
+        assertEquals("$tag wraps", 1, layout.single().lineCount)
+        assertFalse("$tag is cut", layout.single().hasVisualOverflow)
+        assertTrue("$tag leaves the screen", text.boundsInRoot.left >= 0f && text.boundsInRoot.right <= view.width)
     }
 
     private fun takePicture(name: String) {
