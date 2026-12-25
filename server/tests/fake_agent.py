@@ -6,6 +6,8 @@ Prompts:
 - "hang": sleep until cancelled.
 - "env": reply with the JSON list of its environment variable names.
 - "refuse": end the turn with stop_reason refusal.
+- "max_tokens" / "max_turn_requests": end the turn with that stop_reason. With " edit" after it, write
+  notes.md first; with " silent", say nothing; with " long", say 4000 characters.
 - "cost": report cumulative session usage like the Claude adapter ($0.25 and 100/20 tokens per turn).
 - "many": send 40 small chunks quickly.
 - "die": exit with code 3 in the middle of the turn.
@@ -131,6 +133,13 @@ class FakeAgent:
         if text == "refuse":
             await self.say(sid, "I can't do that.")
             return PromptResponse(stop_reason="refusal")
+        reason, _, extra = text.partition(" ")
+        if reason in ("max_tokens", "max_turn_requests"):
+            if extra == "edit":
+                (self.cwd / "notes.md").write_text("half\n", encoding="utf-8")
+            if extra != "silent":
+                await self.say(sid, "x" * 4000 if extra == "long" else "I got halfway.")
+            return PromptResponse(stop_reason=reason)
         if text == "many":
             for i in range(40):
                 await self.say(sid, f"c{i} ")

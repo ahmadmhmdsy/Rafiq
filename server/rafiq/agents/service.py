@@ -26,7 +26,7 @@ import structlog
 from acp.schema import PermissionOption, ToolCallUpdate
 
 from rafiq.agents.registry import AgentRegistry, agent_env
-from rafiq.agents.runner import AcpRunner, Decision, DenyAllGate, PermissionGate, RunnerError
+from rafiq.agents.runner import SUMMARY_MAX, AcpRunner, Decision, DenyAllGate, PermissionGate, RunnerError
 from rafiq.agents.worktrees import GitError, WorktreeManager
 from rafiq.config import Settings
 from rafiq.contracts.models import NewTaskRequest, Task, TaskDiff, TaskState
@@ -40,6 +40,8 @@ log = structlog.get_logger("rafiq.agents.service")
 QUEUED = "Queued"
 RESTARTED = "Server restarted while the agent was working."
 REVIEW = "review"
+LIMIT_STOPS = {"max_tokens", "max_turn_requests"}
+STOPPED_EARLY = "The agent stopped early: it reached its limit."
 TERMINAL = {TaskState.DONE, TaskState.CANCELLED}
 CANCEL_WAIT_S = 10
 MODE_LOST_REASON = "Agent left the approval mode and could not be switched back"
@@ -48,6 +50,18 @@ MODE_LOST_REASON = "Agent left the approval mode and could not be switched back"
 def monotonic() -> float:
     """Wall-clock for turn timing, kept behind a seam so tests can control time."""
     return time.monotonic()
+
+
+def _stopped_early(summary: str) -> str:
+    """The summary of a turn that a limit ended: that fact first, then what the agent said."""
+    return f"{STOPPED_EARLY}\n\n{summary}".strip()[:SUMMARY_MAX]
+
+
+def _without_stopped_early(summary: str | None) -> str | None:
+    """The agent goes on: it no longer counts as stopped early."""
+    if summary is None or not summary.startswith(STOPPED_EARLY):
+        return summary
+    return summary.removeprefix(STOPPED_EARLY).strip() or None
 
 
 class _TurnSlot:
@@ -189,7 +203,8 @@ class TaskService:
             raise conflict("This task has no worktree.")
         self._ended.discard(task_id)
         if task.state != TaskState.WORKING:
-            await self._update(task_id, state=TaskState.WORKING, needs_you_reason=None)
+            await self._update(task_id, state=TaskState.WORKING, needs_you_reason=None,
+                               summary=_without_stopped_early(task.summary))
         self._schedule(task_id, text)
 
     async def cancel(self, task_id: str) -> Task:
@@ -476,7 +491,17 @@ class TaskService:
         elif stop_reason == "refusal":
             fields.update(state=TaskState.FAILED, needs_you_reason=None)
             await self._stop_runner(task_id)
-        else:  # end_turn, max_tokens, max_turn_requests
+        elif stop_reason in LIMIT_STOPS:
+            # Not finished, with or without changes. The agent stays, so a message continues its session.
+            fields.update(state=TaskState.NEEDS_YOU, needs_you_reason=REVIEW, summary=_stopped_early(summary))
+            async with self.db.session() as s:
+                task = await TaskRepo(s).update(task_id, **fields)
+                await self._emit_task("task.updated", task, s)
+                # The app shows a notice on the task's page, but not the summary of a task in review.
+                notice = {"level": "warn", "text": f"{task.title}: {STOPPED_EARLY}"}
+                await self.events.append("server.notice", notice, task_id=task_id, session=s)
+            return
+        else:  # end_turn
             rt = await self._runtime(task_id)
             changed = await self._has_changes(rt.worktree_path, rt.base_commit)
             if changed:

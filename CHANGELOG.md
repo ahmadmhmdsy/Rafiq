@@ -20,6 +20,8 @@ The app and the server share one version number.
 - An approval alert no longer gets lost when tasks are busy. The app reads the server's log to the end,
   tries again if it runs out of time, and asks for the approval itself first.
 - A task that waits for your answer no longer stops other tasks from running.
+- A task whose agent reached its limit no longer shows as done. It waits in "Needs you" and says that the
+  agent stopped early. Your next message continues it.
 - A task shows its earlier summary again after it was "Queued".
 - A very long command now keeps its end and says how many characters are hidden. The app warns you and
   asks again before you approve it, and its alert has no Approve button.
