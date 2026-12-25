@@ -9,7 +9,7 @@ import app.rafiq.core.contracts.TaskState
 /** Why a stopped (blocked) or failed task ended, ready to be shown in the app's language. */
 sealed interface TaskStopReason {
     /** One of the server's own fixed sentences, which the app has in both languages. */
-    data class Known(@StringRes val textRes: Int, val detail: String? = null) : TaskStopReason
+    data class Known(@param:StringRes val textRes: Int, val detail: String? = null) : TaskStopReason
 
     /** Anything else (git output, the agent's own words): shown exactly as the server sent it. */
     data class Other(val text: String) : TaskStopReason

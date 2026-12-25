@@ -186,7 +186,11 @@ class RafiqLogPersistenceTest {
 
     @Test
     fun `a blocked log directory never crashes logging`() {
-        logsDir.writeText("blocker")
+        // The app's own log starts in the background and may create the folder again after setUp.
+        waitUntil {
+            logsDir.deleteRecursively()
+            runCatching { logsDir.writeText("blocker") }.isSuccess
+        }
         try {
             val log = RafiqLog(context)
             log.info("Persist", "still-works")

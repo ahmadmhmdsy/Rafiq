@@ -426,6 +426,19 @@ class RafiqNotifier(
         notify(SIGNED_OUT_ID, notification, "signed_out")
     }
 
+    /** A scheduled task did not start, or may not have. [message] says which. */
+    fun postScheduledTaskProblem(scheduleId: String, title: String, message: String): Boolean {
+        val notificationId = scheduledTaskNotificationId(scheduleId)
+        val notification = baseBuilder(CHANNEL_TASKS)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setSubText(appContext.getString(R.string.scheduled_tasks_title))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setContentIntent(openAppPendingIntent(DESTINATION_TASKS, notificationId))
+            .build()
+        return notify(notificationId, notification, "scheduled_task_problem")
+    }
+
     fun cancelAll() {
         manager.cancelAll()
     }
@@ -885,6 +898,10 @@ class RafiqNotifier(
 
         fun approvalNotificationId(approvalId: String): Int =
             (approvalId.hashCode() and 0x3fffffff) or 0x40000000
+
+        /** Below the fixed negative ids above, so it never collides with any other alert. */
+        fun scheduledTaskNotificationId(scheduleId: String): Int =
+            -1000 - (scheduleId.hashCode() and 0x3fffffff)
 
         fun eventNotificationId(seq: Long): Int = (seq and 0x3fffffffL).toInt()
     }

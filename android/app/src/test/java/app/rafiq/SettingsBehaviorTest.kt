@@ -159,6 +159,8 @@ class SettingsBehaviorTest {
         pushController = push,
         aiProviderStore = aiStore,
         cancelNotifications = { events.add("notifications") },
+        clearScheduledTasks = { events.add("schedules") },
+        clearAssistantMessages = { events.add("assistant") },
         log = log,
     )
 
@@ -276,7 +278,7 @@ class SettingsBehaviorTest {
     }
 
     @Test
-    fun `forget server revokes first then clears notifications push cache session and ai`() {
+    fun `forget server revokes first then clears everything on the phone`() {
         seedCache()
         stub.revokeHandler = { id ->
             assertEquals("dev_this", id)
@@ -292,7 +294,7 @@ class SettingsBehaviorTest {
 
         assertEquals(listOf("dev_this"), stub.revokedIds)
         assertEquals(
-            listOf("revoke", "notifications", "push", "cache", "session", "ai"),
+            listOf("revoke", "schedules", "push", "cache", "session", "ai", "assistant", "notifications"),
             events,
         )
         assertCacheCleared()
@@ -322,7 +324,7 @@ class SettingsBehaviorTest {
             viewModel.forgetServer { forgotten += 1 }
             awaitState(viewModel) { forgotten == 1 && !it.isForgetting && it.session == null }
 
-            assertEquals(listOf("notifications", "push", "cache", "session", "ai"), events)
+            assertEquals(listOf("schedules", "push", "cache", "session", "ai", "assistant", "notifications"), events)
             assertTrue(
                 log.lastLines().any {
                     it.contains("forget_server_outcome remote=already_gone local=cleared")
@@ -394,7 +396,7 @@ class SettingsBehaviorTest {
         viewModel.forgetServerLocally { forgotten += 1 }
         awaitState(viewModel) { forgotten == 1 && !it.isForgetting && it.session == null }
 
-        assertEquals(listOf("notifications", "push", "cache", "session", "ai"), events)
+        assertEquals(listOf("schedules", "push", "cache", "session", "ai", "assistant", "notifications"), events)
         assertEquals(1, stub.revokedIds.size)
         assertCacheCleared()
         assertNull(sessionMonitor.session.value)
@@ -427,7 +429,7 @@ class SettingsBehaviorTest {
         gate.complete(Unit)
         awaitState(viewModel) { forgotten == 1 && !it.isForgetting }
 
-        assertEquals(listOf("revoke", "notifications", "push", "cache", "session", "ai"), events)
+        assertEquals(listOf("revoke", "schedules", "push", "cache", "session", "ai", "assistant", "notifications"), events)
         assertEquals(1, push.forgetCalls)
         assertEquals(1, aiStore.clearCalls)
         assertEquals(1, forgotten)
@@ -445,7 +447,7 @@ class SettingsBehaviorTest {
         viewModel.forgetServer { forgotten += 1 }
         awaitState(viewModel) { forgotten == 1 && !it.isForgetting && it.session == null }
 
-        assertEquals(listOf("revoke", "notifications", "push", "cache", "session", "ai"), events)
+        assertEquals(listOf("revoke", "schedules", "push", "cache", "session", "ai", "assistant", "notifications"), events)
         assertCacheCleared()
         assertNull(sessionMonitor.session.value)
         assertEquals(1, aiStore.clearCalls)
