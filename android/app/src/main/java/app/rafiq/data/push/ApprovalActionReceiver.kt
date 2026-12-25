@@ -24,6 +24,7 @@ class ApprovalActionReceiver : BroadcastReceiver() {
         val clientDecisionId = intent.getStringExtra(EXTRA_CLIENT_DECISION_ID) ?: return
         val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
         val title = intent.getStringExtra(EXTRA_TITLE) ?: approvalId
+        val hasHiddenPart = intent.getBooleanExtra(EXTRA_HAS_HIDDEN_PART, false)
         val app = context.applicationContext as? RafiqApplication ?: return
         val log = app.container.rafiqLog
         val decisionLabel = decision.name.lowercase()
@@ -41,6 +42,7 @@ class ApprovalActionReceiver : BroadcastReceiver() {
                     clientDecisionId = clientDecisionId,
                     notificationId = notificationId,
                     title = title,
+                    hasHiddenPart = hasHiddenPart,
                 )
                 log.info(
                     TAG,
@@ -70,6 +72,9 @@ class ApprovalActionReceiver : BroadcastReceiver() {
         const val EXTRA_CLIENT_DECISION_ID = "client_decision_id"
         const val EXTRA_NOTIFICATION_ID = "notification_id"
         const val EXTRA_TITLE = "title"
+
+        /** Lets a failed Deny repost the alert without gaining an Approve button. */
+        const val EXTRA_HAS_HIDDEN_PART = "has_hidden_part"
         const val DECISION_APPROVE = "approve"
         const val DECISION_DENY = "deny"
     }

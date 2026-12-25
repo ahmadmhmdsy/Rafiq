@@ -8,9 +8,12 @@ import android.os.Looper
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.ListenableWorker
 import app.rafiq.core.contracts.AgentApi
+import app.rafiq.core.contracts.Approval
 import app.rafiq.core.contracts.ApprovalKind
 import app.rafiq.core.contracts.ApprovalState
+import app.rafiq.core.contracts.Decision
 import app.rafiq.core.contracts.Event
 import app.rafiq.core.contracts.EventKinds
 import app.rafiq.core.contracts.PushMode
@@ -23,6 +26,7 @@ import app.rafiq.data.fake.FakeEventStream
 import app.rafiq.data.local.ApprovalEntity
 import app.rafiq.data.local.RafiqDatabase
 import app.rafiq.data.push.PushCatchUp
+import app.rafiq.data.push.PushFetchWorker
 import app.rafiq.data.push.RafiqNotifier
 import app.rafiq.domain.AppLanguage
 import app.rafiq.domain.AppSettings
@@ -31,10 +35,12 @@ import app.rafiq.domain.ThemePreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -50,6 +56,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -80,13 +87,13 @@ class PushCatchUpTest {
         api.events = listOf(approvalRequestedEvent(1042, "apr_1", "tsk_1"))
         val catchUp = PushCatchUp(api, notifier, RafiqLog())
 
-        val posted = catchUp.handle(
+        val result = catchUp.handle(
             PushPayload(v = 1, seq = 1042, kind = EventKinds.APPROVAL_REQUESTED, taskId = "tsk_1", approvalId = "apr_1"),
         )
 
         assertEquals(listOf(1041L to PushCatchUp.PUSH_FETCH_LIMIT), api.eventsSinceCalls)
-        assertEquals(50, PushCatchUp.PUSH_FETCH_LIMIT)
-        assertEquals(listOf(RafiqNotifier.approvalNotificationId("apr_1")), posted)
+        assertEquals(500, PushCatchUp.PUSH_FETCH_LIMIT)
+        assertEquals(listOf(RafiqNotifier.approvalNotificationId("apr_1")), result.posted)
         assertNotNull(
             shadowOf(notificationManager).getNotification(RafiqNotifier.approvalNotificationId("apr_1")),
         )
@@ -98,7 +105,7 @@ class PushCatchUpTest {
 
         catchUp.handle(PushPayload(v = 1, seq = 0, kind = EventKinds.BRIEF_POSTED))
 
-        assertEquals(listOf(0L to 50), api.eventsSinceCalls)
+        assertEquals(listOf(0L to 500), api.eventsSinceCalls)
     }
 
     @Test
@@ -124,12 +131,12 @@ class PushCatchUpTest {
     @Test
     fun `handle returns empty when the server has no events for the wake`() = runBlocking {
         val catchUp = PushCatchUp(api, notifier, RafiqLog())
-        assertTrue(catchUp.handle(PushPayload(v = 1, seq = 7, kind = EventKinds.TASK_UPDATED)).isEmpty())
+        assertTrue(catchUp.handle(PushPayload(v = 1, seq = 7, kind = EventKinds.TASK_UPDATED)).posted.isEmpty())
         assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
     }
 
     @Test
-    fun `handle with sync repository resumes from persisted seq, pages to the push seq and skips when caught up`() = runBlocking {
+    fun `handle with sync repository resumes from persisted seq, reads to the push seq and skips when caught up`() = runBlocking {
         val database = Room.inMemoryDatabaseBuilder(context, RafiqDatabase::class.java)
             .allowMainThreadQueries()
             .build()
@@ -159,16 +166,13 @@ class PushCatchUpTest {
             }
             val catchUp = PushCatchUp(api, notifier, RafiqLog(), syncRepository)
 
-            val posted = catchUp.handle(
+            val result = catchUp.handle(
                 PushPayload(v = 1, seq = 120, kind = EventKinds.TASK_UPDATED, taskId = "tsk_120"),
             )
 
-            assertEquals(
-                listOf(10L to 50, 60L to 50, 110L to 50),
-                api.eventsSinceCalls,
-            )
+            assertEquals(listOf(10L to 500), api.eventsSinceCalls)
             // With a repository, notifications are posted only from onEventsApplied.
-            assertTrue(posted.isEmpty())
+            assertTrue(result.posted.isEmpty())
             assertNotNull(
                 shadowOf(notificationManager).getNotification(RafiqNotifier.eventNotificationId(120L)),
             )
@@ -180,8 +184,8 @@ class PushCatchUpTest {
             val second = catchUp.handle(
                 PushPayload(v = 1, seq = 120, kind = EventKinds.TASK_UPDATED, taskId = "tsk_120"),
             )
-            assertTrue(second.isEmpty())
-            assertEquals(3, api.eventsSinceCalls.size)
+            assertTrue(second.posted.isEmpty())
+            assertEquals(1, api.eventsSinceCalls.size)
         } finally {
             syncRepository.stop()
             database.close()
@@ -259,7 +263,7 @@ class PushCatchUpTest {
                 listOf(first.await(), second.await())
             }
 
-            assertTrue(results.all { it.isEmpty() })
+            assertTrue(results.all { it.posted.isEmpty() })
             assertEquals(1, api.eventsSinceCalls.size)
             assertEquals(1, notifyBatches)
             assertEquals(1, shadowOf(notificationManager).allNotifications.size)
@@ -292,13 +296,14 @@ class PushCatchUpTest {
         setProcessForeground(true)
         try {
             api.events = listOf(approvalRequestedEvent(50, "apr_fg", "tsk_fg"))
+            api.pendingApprovals = listOf(pendingApproval("apr_fg", "tsk_fg"))
             val catchUp = PushCatchUp(api, foregroundNotifier, log, syncRepository)
 
-            val posted = catchUp.handle(
+            val result = catchUp.handle(
                 PushPayload(v = 1, seq = 50, kind = EventKinds.APPROVAL_REQUESTED, taskId = "tsk_fg", approvalId = "apr_fg"),
             )
 
-            assertTrue(posted.isEmpty())
+            assertTrue(result.posted.isEmpty())
             assertNull(
                 shadowOf(notificationManager).getNotification(
                     RafiqNotifier.approvalNotificationId("apr_fg"),
@@ -339,11 +344,11 @@ class PushCatchUpTest {
             assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
 
             api.events = listOf(approvalRequestedEvent(20, "apr_stale", "tsk_stale"))
-            val posted = catchUp.handle(
+            val result = catchUp.handle(
                 PushPayload(v = 1, seq = 20, kind = EventKinds.APPROVAL_REQUESTED, taskId = "tsk_stale", approvalId = "apr_stale"),
             )
 
-            assertTrue(posted.isEmpty())
+            assertTrue(result.posted.isEmpty())
             assertNull(
                 shadowOf(notificationManager).getNotification(
                     RafiqNotifier.approvalNotificationId("apr_stale"),
@@ -418,6 +423,220 @@ class PushCatchUpTest {
             database.close()
         }
     }
+
+    @Test
+    fun `an approval behind 5000 events is alerted exactly once`() = runBlocking {
+        withRepository { alerts, settings, _, catchUp ->
+            api.events = busyLog(5_000) + approvalRequestedEvent(5_001, "apr_late", "tsk_late")
+            api.pendingApprovals = listOf(pendingApproval("apr_late", "tsk_late"))
+            var shownBeforeReadingTheLog = false
+            api.onEventsSince = {
+                if (api.eventsSinceCalls.size == 1) {
+                    shownBeforeReadingTheLog = notification("apr_late") != null
+                }
+            }
+
+            val result = catchUp.handle(latePush)
+
+            assertTrue(result.finished)
+            assertEquals(5_001L, settings.getLastSeq())
+            assertEquals(listOf(RafiqNotifier.approvalNotificationId("apr_late")), alerts)
+            assertTrue("The log must not delay the alert", shownBeforeReadingTheLog)
+        }
+    }
+
+    @Test
+    fun `an approval behind 5000 events is alerted from the log when it cannot be fetched directly`() = runBlocking {
+        withRepository { alerts, settings, _, catchUp ->
+            api.events = busyLog(5_000) + approvalRequestedEvent(5_001, "apr_late", "tsk_late")
+            api.approvalsError = IOException("down")
+
+            assertTrue(catchUp.handle(latePush).finished)
+
+            assertEquals(5_001L, settings.getLastSeq())
+            assertEquals(listOf(RafiqNotifier.approvalNotificationId("apr_late")), alerts)
+        }
+    }
+
+    @Test
+    fun `running out of time keeps the missed alert and the retry continues from there`() = runTest {
+        withRepository { alerts, settings, countingNotifier, catchUp ->
+            api.events = busyLog(5_000) + approvalRequestedEvent(5_001, "apr_late", "tsk_late")
+            api.approvalsError = IOException("down")
+            api.pageDelayMs = 6_000L // Three pages fit in the 20 seconds.
+            countingNotifier.postMissedAlert(EventKinds.TASK_UPDATED)
+            alerts.clear()
+            suspend fun work(attempt: Int) = PushFetchWorker.run(
+                payload = latePush,
+                attempt = attempt,
+                log = RafiqLog(),
+                catchUp = { catchUp.handle(it) },
+                onMissed = { countingNotifier.postMissedAlert(it.kind, it.approvalId) },
+            )
+
+            assertEquals(ListenableWorker.Result.retry(), work(attempt = 0))
+            assertEquals(1_500L, settings.getLastSeq())
+            assertNotNull(missedAlert())
+            assertTrue(alerts.isEmpty())
+
+            api.pageDelayMs = 0L
+            api.eventsSinceCalls.clear()
+            assertEquals(ListenableWorker.Result.success(), work(attempt = 1))
+            assertEquals(1_500L, api.eventsSinceCalls.first().first)
+            assertEquals(5_001L, settings.getLastSeq())
+            assertNull(missedAlert())
+            assertEquals(listOf(RafiqNotifier.approvalNotificationId("apr_late")), alerts)
+        }
+    }
+
+    @Test
+    fun `out of time and out of retries alerts once, with the approval itself when it was fetched`() = runTest {
+        withRepository { alerts, _, countingNotifier, catchUp ->
+            api.events = busyLog(5_000) + approvalRequestedEvent(5_001, "apr_late", "tsk_late")
+            api.pageDelayMs = 21_000L
+            suspend fun giveUp() = PushFetchWorker.run(
+                payload = latePush,
+                attempt = PushFetchWorker.MAX_ATTEMPTS,
+                log = RafiqLog(),
+                catchUp = { catchUp.handle(it) },
+                onMissed = { countingNotifier.postMissedAlert(it.kind, it.approvalId) },
+            )
+
+            api.approvalsError = IOException("down")
+            assertEquals(ListenableWorker.Result.success(), giveUp())
+            assertEquals(listOf(RafiqNotifier.MISSED_ALERT_ID), alerts)
+
+            alerts.clear()
+            api.approvalsError = null
+            api.pendingApprovals = listOf(pendingApproval("apr_late", "tsk_late"))
+            assertEquals(ListenableWorker.Result.success(), giveUp())
+            assertEquals(listOf(RafiqNotifier.approvalNotificationId("apr_late")), alerts)
+        }
+    }
+
+    @Test
+    fun `reading the log does not bring back an approval decided from its alert`() = runBlocking {
+        withRepository { _, _, countingNotifier, catchUp ->
+            api.events = busyLog(3) + approvalRequestedEvent(4, "apr_late", "tsk_late")
+            api.pendingApprovals = listOf(pendingApproval("apr_late", "tsk_late"))
+            api.onEventsSince = {
+                countingNotifier.postApprovalDecided(
+                    RafiqNotifier.approvalNotificationId("apr_late"), "Edit README.md", Decision.DENY,
+                )
+            }
+
+            catchUp.handle(latePush.copy(seq = 4))
+
+            assertTrue(notification("apr_late")!!.actions.isNullOrEmpty())
+        }
+    }
+
+    @Test
+    fun `a restored server that also lists the approval alerts once`() = runBlocking {
+        withRepository(initialLastSeq = 20L) { alerts, _, _, catchUp ->
+            api.events = busyLog(10) + approvalRequestedEvent(11, "apr_late", "tsk_late")
+            api.pendingApprovals = listOf(pendingApproval("apr_late", "tsk_late"))
+
+            assertTrue(catchUp.handle(latePush.copy(seq = 11)).finished)
+
+            assertEquals(listOf(RafiqNotifier.approvalNotificationId("apr_late")), alerts)
+        }
+    }
+
+    @Test
+    fun `a log that ends before the pushed seq is not retried`() = runBlocking {
+        withRepository { alerts, settings, countingNotifier, catchUp ->
+            api.events = busyLog(3)
+            countingNotifier.postMissedAlert(EventKinds.TASK_UPDATED)
+            alerts.clear()
+
+            assertTrue(catchUp.handle(latePush).finished)
+
+            assertEquals(3L, settings.getLastSeq())
+            assertNull(missedAlert())
+            assertTrue(alerts.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a cut command fetched directly offers Open and Deny but never Approve`() = runBlocking {
+        withRepository { _, _, _, catchUp ->
+            api.pendingApprovals = listOf(
+                pendingApproval("apr_late", "tsk_late")
+                    .copy(rawInput = "start\n[Rafiq cut 6200 characters here]\nend"),
+            )
+
+            catchUp.handle(latePush)
+
+            assertEquals(listOf("Open", "Deny"), notification("apr_late")!!.actions.map { it.title.toString() })
+        }
+    }
+
+    private val latePush = PushPayload(
+        v = 1, seq = 5_001, kind = EventKinds.APPROVAL_REQUESTED, taskId = "tsk_late", approvalId = "apr_late",
+    )
+
+    private fun notification(approvalId: String) =
+        shadowOf(notificationManager).getNotification(RafiqNotifier.approvalNotificationId(approvalId))
+
+    private fun missedAlert() = shadowOf(notificationManager).getNotification(RafiqNotifier.MISSED_ALERT_ID)
+
+    /** Runs [block] with a catch-up on a real repository and the ids of every alert it posts. */
+    private suspend fun withRepository(
+        initialLastSeq: Long = 0L,
+        block: suspend (MutableList<Int>, InMemorySettings, RafiqNotifier, PushCatchUp) -> Unit,
+    ) {
+        val database = Room.inMemoryDatabaseBuilder(context, RafiqDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val alerts = mutableListOf<Int>()
+        val countingNotifier = RafiqNotifier(
+            context = context,
+            postNotification = { id, notification ->
+                alerts += id
+                notificationManager.notify(id, notification)
+            },
+        )
+        countingNotifier.ensureChannels()
+        val settings = InMemorySettings(initialLastSeq)
+        val syncRepository = SyncRepository(
+            database = database,
+            settingsRepository = settings,
+            agentApi = api,
+            eventStream = FakeEventStream(FakeBackendState(), Dispatchers.Unconfined, RafiqLog()),
+            ioDispatcher = Dispatchers.Unconfined,
+            onEventsApplied = { events -> countingNotifier.notifyForBackgroundEvents(events) },
+        )
+        try {
+            block(alerts, settings, countingNotifier, PushCatchUp(api, countingNotifier, RafiqLog(), syncRepository))
+        } finally {
+            syncRepository.stop()
+            database.close()
+        }
+    }
+
+    /** Events 1..[count] of task output, which never alert. */
+    private fun busyLog(count: Int): List<Event> = (1L..count).map { seq ->
+        Event(
+            seq = seq,
+            id = "evt_$seq",
+            ts = "2026-12-19T10:00:02Z",
+            kind = "custom.noop",
+            taskId = "tsk_busy",
+            data = buildJsonObject { put("n", seq) },
+        )
+    }
+
+    private fun pendingApproval(id: String, taskId: String) = Approval(
+        id = id,
+        taskId = taskId,
+        agent = "claude-code",
+        title = "Edit README.md",
+        kind = ApprovalKind.EDIT,
+        state = ApprovalState.PENDING,
+        createdAt = "2026-12-19T10:00:00Z",
+        expiresAt = "2026-12-19T10:30:00Z",
+    )
 
     private fun approvalRequestedEvent(seq: Long, approvalId: String, taskId: String): Event =
         approvalEvent(seq, approvalId, taskId, EventKinds.APPROVAL_REQUESTED, "pending")
@@ -498,10 +717,21 @@ class PushCatchUpTest {
 
     private class CatchUpStub(private val delegate: AgentApi) : AgentApi by delegate {
         var events: List<Event> = emptyList()
+        var pendingApprovals: List<Approval> = emptyList()
+        var approvalsError: Exception? = null
+        var pageDelayMs = 0L
+        var onEventsSince: () -> Unit = {}
         val eventsSinceCalls = mutableListOf<Pair<Long, Int>>()
+
+        override suspend fun approvals(pendingOnly: Boolean): List<Approval> {
+            approvalsError?.let { throw it }
+            return pendingApprovals
+        }
 
         override suspend fun eventsSince(seq: Long, limit: Int): List<Event> {
             eventsSinceCalls.add(seq to limit)
+            onEventsSince()
+            delay(pageDelayMs)
             return events.filter { it.seq > seq }.sortedBy { it.seq }.take(limit)
         }
     }

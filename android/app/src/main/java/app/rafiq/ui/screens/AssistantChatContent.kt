@@ -402,6 +402,7 @@ fun AssistantChatBody(
                 "cleartext_blocked" -> stringResource(R.string.ai_error_cleartext)
                 "invalid_url" -> stringResource(R.string.ai_error_invalid_url)
                 "network_error" -> stringResource(R.string.ai_error_unreachable)
+                "unknown_model" -> stringResource(R.string.ai_error_unknown_model)
                 else -> bannerError
             }
             Surface(
@@ -563,6 +564,7 @@ private fun AssistantToolStatusChip(row: AssistantMessageEntity) {
         AssistantToolStatus.RUNNING -> R.string.task_detail_tool_running to tokens.primary
         AssistantToolStatus.FAILED -> R.string.task_detail_tool_failed to tokens.danger
         AssistantToolStatus.CANCELLED -> R.string.assistant_action_cancelled to tokens.mutedText
+        AssistantToolStatus.INTERRUPTED -> R.string.assistant_tool_stopped to tokens.mutedText
         else -> R.string.task_detail_tool_done to tokens.primary
     }
 
@@ -642,6 +644,7 @@ private fun AssistantConfirmationCard(
         row.toolStatus == AssistantToolStatus.FAILED -> tokens.danger
         row.toolStatus == AssistantToolStatus.CONFIRMED -> tokens.primary
         row.toolStatus == AssistantToolStatus.CANCELLED -> tokens.mutedText
+        row.toolStatus == AssistantToolStatus.INTERRUPTED -> tokens.warning
         isApproval -> tokens.warning
         isDestructive -> tokens.danger
         else -> tokens.primary
@@ -767,6 +770,7 @@ private fun AssistantConfirmationCard(
                     AssistantToolStatus.RUNNING -> R.string.task_detail_tool_running
                     AssistantToolStatus.CONFIRMED -> R.string.assistant_action_confirmed
                     AssistantToolStatus.CANCELLED -> R.string.assistant_action_cancelled
+                    AssistantToolStatus.INTERRUPTED -> R.string.assistant_action_interrupted
                     AssistantToolStatus.FAILED -> R.string.task_detail_tool_failed
                     else -> R.string.task_detail_tool_done
                 }

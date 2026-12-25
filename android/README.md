@@ -87,9 +87,10 @@ choice is kept. On a phone without Google services, an installed distributor is 
 the server's VAPID public key, registers with the distributor, sends the endpoint and Web Push keys
 to the server (`PUT /v1/devices/me/push`) and posts a local notification whenever the server pushes
 an ids-only payload (`{"v":1,"seq":…,"kind":…,"task_id":…,"approval_id":…}`). The app wakes,
+fetches the approval the push names (`GET /v1/approvals?state=pending`) and alerts at once, then
 resumes from its persisted `lastSeq`, pages `GET /v1/events?since=…` until the pushed seq is
 covered, applies the events and notifies from them; a wake for an already-applied seq fetches
-nothing. `server.notice` events (for example a push endpoint that the server dropped) are shown
+nothing. If 20 seconds are not enough, it applies what it read and WorkManager tries again. `server.notice` events (for example a push endpoint that the server dropped) are shown
 as a tasks-channel notification and a snackbar in the app.
 
 On Android 13+ the first push setup asks for the notification permission. Channels:
@@ -101,7 +102,7 @@ locked-device Approve still reaches the handler it opens the app rather than sen
 Deny remains one tap. Telegram and None modes only update the device's mode on the server; Telegram
 alerts come from the server's own bot.
 
-Push catch-up runs fetch → apply → notify under one process-wide mutex so concurrent wakes cannot
+Reading the log (fetch → apply → notify) runs under one process-wide mutex so concurrent wakes cannot
 double-post, and an approval already resolved locally is never re-posted from a stale event.
 Diagnostics and Developer Tools show the last 300 log lines; the same redacted lines are mirrored
 to logcat under `Rafiq/<tag>` and to `filesDir/logs/rafiq.log` (rotated at 1 MB, one backup).

@@ -146,6 +146,10 @@
     <string name="approval_show_less">عرض أقل</string>
     <string name="approval_deny">رفض</string>
     <string name="approval_approve">موافقة</string>
+    <string name="approval_hidden_part">جزء من هذا الأمر مخفي (عدد الأحرف: %1$d)</string>
+    <string name="approval_hidden_question">هل توافق دون أن ترى الأمر كاملاً؟</string>
+    <string name="approval_hidden_back">رجوع</string>
+    <string name="approval_hidden_approve">الموافقة رغم ذلك</string>
     <string name="approval_expires_in_min">يُرفض تلقائياً خلال %1$d د</string>
     <string name="approval_expires_in_lt_min">يُرفض تلقائياً خلال أقل من دقيقة</string>
     <string name="approval_expired_message">انتهت المهلة، وتم إبلاغ الوكيل بالرفض</string>
@@ -272,6 +276,7 @@
     <string name="notification_approval_needs_unlock">لم تتم الموافقة بعد. افتح قفل هاتفك ثم اضغط «موافقة» مجدداً.</string>
     <string name="notification_approval_gone">لم تعد هذه الموافقة معلّقة.</string>
     <string name="notification_action_approve">موافقة</string>
+    <string name="notification_action_open">فتح</string>
     <string name="notification_action_deny">رفض</string>
     <string name="notification_task_needs_you">مهمة تحتاجك</string>
     <string name="notification_task_blocked">مهمة متعطلة</string>
@@ -479,6 +484,12 @@
     <string name="ai_preset_custom">مخصّص</string>
     <string name="ai_provider_base_url_label">رابط API الأساسي</string>
     <string name="ai_provider_model_label">معرّف النموذج</string>
+    <string name="ai_provider_model_placeholder">اختر نموذجاً أو اكتب معرّفه</string>
+    <string name="ai_provider_choose_model_button">اختيار نموذج</string>
+    <string name="ai_provider_choose_model_title">اختيار نموذج</string>
+    <string name="ai_provider_models_search">البحث في النماذج</string>
+    <string name="ai_provider_models_empty">لم يُعثر على نماذج.</string>
+    <string name="ai_provider_models_failed">تعذّر تحميل قائمة النماذج. %1$s يمكنك كتابة معرّف النموذج بنفسك.</string>
     <string name="ai_provider_api_key_label">مفتاح API</string>
     <string name="ai_provider_api_key_optional_label">مفتاح API (اختياري)</string>
     <string name="ai_provider_toggle_key_cd">إظهار أو إخفاء مفتاح API</string>
@@ -498,6 +509,7 @@
     <string name="ai_error_cleartext">يُشترط استخدام HTTPS في نسخ الإصدار.</string>
     <string name="ai_error_invalid_url">أدخل رابط http(s) صحيحاً.</string>
     <string name="ai_error_unreachable">تعذّر الوصول إلى مزوّد الذكاء الاصطناعي.</string>
+    <string name="ai_error_unknown_model">لا يتيح مزوّدك هذا النموذج لمفتاحك، لذا اختر نموذجاً آخر من إعدادات مزوّد الذكاء الاصطناعي.</string>
 
     <string name="chat_mode_coordinator">المنسّق</string>
     <string name="chat_mode_assistant">المساعد</string>
@@ -515,6 +527,8 @@
     <string name="assistant_action_confirm">تأكيد</string>
     <string name="assistant_action_confirmed">تم التأكيد</string>
     <string name="assistant_action_cancelled">أُلغي</string>
+    <string name="assistant_action_interrupted">انقطع التنفيذ. ربما اكتمل الإجراء، فتحقّق قبل أن تطلبه مجدداً.</string>
+    <string name="assistant_tool_stopped">أُوقف</string>
 
     <string name="scheduled_tasks_title">المهام المجدولة</string>
     <string name="scheduled_runs_on_phone">تعمل من هذا الهاتف</string>

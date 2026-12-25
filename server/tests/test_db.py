@@ -154,7 +154,8 @@ async def test_repos_return_contract_models_not_orm(db):
         opts = await ApprovalRepo(s).options(approval.id)
     assert isinstance(got_task, Task) and got_task.cost_usd == 0.25
     assert isinstance(got_apr, Approval) and got_apr.kind is ApprovalKind.EDIT
-    assert len(got_apr.raw_input) == 4000 and len(got_apr.locations) == 2
+    assert len(got_apr.raw_input) <= 4000 and "[Rafiq cut 1200 characters here]" in got_apr.raw_input
+    assert len(got_apr.locations) == 2
     assert [o.kind for o in opts] == ["allow_once", "reject_once"]
     assert isinstance(msg, ChatMessage)
 

@@ -18,6 +18,8 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.TimerOff
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import app.rafiq.R
 import app.rafiq.core.contracts.Approval
 import app.rafiq.core.contracts.ApprovalState
+import app.rafiq.domain.hiddenCharacterCount
 import app.rafiq.ui.theme.LocalReducedMotion
 import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqMotionTokens
@@ -104,6 +107,7 @@ fun ApprovalCard(
         else -> tokens.borderStrong
     }
     val reducedMotion = LocalReducedMotion.current
+    val hiddenCharacters = remember(approval) { approval.hiddenCharacterCount() }
 
     Surface(
         modifier = cardModifier.testTag("approval_card_${approval.id}"),
@@ -310,6 +314,13 @@ fun ApprovalCard(
                 }
             }
 
+            if (hiddenCharacters != null) {
+                HiddenPartNote(
+                    hiddenCharacters = hiddenCharacters,
+                    modifier = Modifier.testTag("approval_hidden_note_${approval.id}"),
+                )
+            }
+
             // Countdown or final status
             when {
                 approval.state == ApprovalState.EXPIRED || isExpiredByClock -> {
@@ -344,6 +355,20 @@ fun ApprovalCard(
                 }
 
                 approval.state == ApprovalState.PENDING -> {
+                    var askAboutHiddenPart by rememberSaveable(approval.id) { mutableStateOf(false) }
+                    if (askAboutHiddenPart && hiddenCharacters != null && !isInFlight) {
+                        HiddenPartQuestion(
+                            approvalId = approval.id,
+                            hiddenCharacters = hiddenCharacters,
+                            onApprove = {
+                                askAboutHiddenPart = false
+                                haptics.confirm()
+                                onApprove(approval)
+                            },
+                            onGoBack = { askAboutHiddenPart = false },
+                        )
+                    }
+
                     if (secondsRemaining != null && secondsRemaining > 0L) {
                         val countdownText = if (secondsRemaining < 60L) {
                             stringResource(R.string.approval_expires_in_lt_min)
@@ -414,8 +439,12 @@ fun ApprovalCard(
 
                         Button(
                             onClick = {
-                                haptics.confirm()
-                                onApprove(approval)
+                                if (hiddenCharacters != null) {
+                                    askAboutHiddenPart = true
+                                } else {
+                                    haptics.confirm()
+                                    onApprove(approval)
+                                }
                             },
                             enabled = !isInFlight,
                             colors = ButtonDefaults.buttonColors(
@@ -503,6 +532,77 @@ fun ApprovalCard(
             }
         }
     }
+}
+
+@Composable
+private fun HiddenPartNote(hiddenCharacters: Int, modifier: Modifier = Modifier) {
+    val tokens = RafiqTheme.tokens
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = tokens.warningContainer,
+        border = BorderStroke(1.dp, tokens.warning.copy(alpha = 0.5f)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.WarningAmber,
+                contentDescription = null,
+                tint = tokens.warning,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.approval_hidden_part, hiddenCharacters),
+                style = MaterialTheme.typography.labelLarge,
+                color = tokens.warning,
+            )
+        }
+    }
+}
+
+/** Asked after Approve when part of the input is hidden. Going back is the prominent choice. */
+@Composable
+private fun HiddenPartQuestion(
+    approvalId: String,
+    hiddenCharacters: Int,
+    onApprove: () -> Unit,
+    onGoBack: () -> Unit,
+) {
+    val tokens = RafiqTheme.tokens
+    AlertDialog(
+        onDismissRequest = onGoBack,
+        containerColor = tokens.surface,
+        titleContentColor = tokens.text,
+        textContentColor = tokens.mutedText,
+        title = { Text(text = stringResource(R.string.approval_hidden_question)) },
+        text = { Text(text = stringResource(R.string.approval_hidden_part, hiddenCharacters)) },
+        confirmButton = {
+            Button(
+                onClick = onGoBack,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = tokens.primary,
+                    contentColor = tokens.onPrimary,
+                ),
+                modifier = Modifier.testTag("approval_hidden_back_$approvalId"),
+            ) {
+                Text(text = stringResource(R.string.approval_hidden_back))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onApprove,
+                colors = ButtonDefaults.textButtonColors(contentColor = tokens.danger),
+                modifier = Modifier.testTag("approval_hidden_approve_$approvalId"),
+            ) {
+                Text(text = stringResource(R.string.approval_hidden_approve))
+            }
+        },
+    )
 }
 
 private const val RAW_INPUT_COLLAPSED_LINES = 12

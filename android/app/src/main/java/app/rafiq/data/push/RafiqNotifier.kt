@@ -28,7 +28,9 @@ import app.rafiq.data.local.RafiqJson
 import app.rafiq.data.net.ConnectionStatus
 import app.rafiq.data.net.RafiqConnectionService
 import app.rafiq.domain.SettingsRepository
+import app.rafiq.domain.hiddenCharacterCount
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -37,10 +39,20 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * Present in the coroutine context while an unfinished push catch-up applies its events: the
+ * "could not load" alert must then stay, because the pushed event has not been read yet.
+ */
+internal object KeepMissedAlert : CoroutineContext.Element, CoroutineContext.Key<KeepMissedAlert> {
+    override val key: CoroutineContext.Key<*> get() = this
+}
 
 /**
  * Turns synced server events into local Android notifications:
- *  - approval.requested -> high-priority notification with Approve / Deny actions
+ *  - approval.requested -> high-priority notification with Approve / Deny actions, or Open / Deny
+ *    when the server had to hide part of the input
  *  - task.updated (needs_you / blocked / failed / done) -> task alert, unless an approval for that
  *    task is already being shown in the same batch; the server.notice mirroring a just-posted
  *    blocked task alert is suppressed (the event and in-app notice remain)
@@ -64,6 +76,9 @@ class RafiqNotifier(
     private val appContext: Context = context.applicationContext
     private val manager = NotificationManagerCompat.from(appContext)
     private val locallyResolvedApprovalIds = ConcurrentHashMap.newKeySet<String>()
+
+    /** Approvals shown from [notifyForPendingApproval]; their log event must not show them again. */
+    private val directlyShownApprovalIds = ConcurrentHashMap.newKeySet<String>()
     private val recentBlockedTasks = ConcurrentHashMap<String, RecentBlockedTask>()
 
     private data class RecentBlockedTask(
@@ -128,7 +143,7 @@ class RafiqNotifier(
      */
     suspend fun notifyForBackgroundEvents(events: List<Event>): List<Int> {
         // Events arrived, so the real alerts replace the "could not load" placeholder.
-        if (events.isNotEmpty()) cancelMissedAlert()
+        if (events.isNotEmpty() && currentCoroutineContext()[KeepMissedAlert] == null) cancelMissedAlert()
         if (isAppInForeground()) {
             val approvalIds = events.mapNotNull { approvalIdFrom(it) }.distinct().joinToString(",")
             log.info(
@@ -139,6 +154,27 @@ class RafiqNotifier(
             return emptyList()
         }
         return notifyForEvents(events)
+    }
+
+    /**
+     * Posts the alert for a pending approval that was fetched directly instead of read from the
+     * event log. Returns the notification id, or null when nothing new was shown.
+     */
+    suspend fun notifyForPendingApproval(approval: Approval): Int? {
+        val skip = when {
+            approval.state != ApprovalState.PENDING || isApprovalLocallyResolved(approval.id) -> "resolved"
+            approval.id in directlyShownApprovalIds -> "already_shown"
+            isAppInForeground() -> "foreground"
+            else -> null
+        }
+        if (skip != null) {
+            log.info(TAG, "notify_direct_skip reason=" + skip + " approval_id=" + approval.id)
+            return null
+        }
+        val notificationId = approvalNotificationId(approval.id)
+        if (!postApprovalRequest(approval, notificationId)) return null
+        directlyShownApprovalIds.add(approval.id)
+        return notificationId
     }
 
     /** Posts notifications for the relevant events in [events] and returns the posted ids. */
@@ -197,6 +233,11 @@ class RafiqNotifier(
                         continue
                     }
                     if (approval == null || approval.state != ApprovalState.PENDING) continue
+                    if (approvalId in directlyShownApprovalIds) {
+                        // It may have been decided or swiped away since; showing it again would undo that.
+                        log.info(TAG, "notify_skip_already_shown approval_id=" + approvalId)
+                        continue
+                    }
                     if (postApprovalRequest(approval, notificationId)) {
                         posted.add(notificationId)
                     }
@@ -268,10 +309,19 @@ class RafiqNotifier(
     }
 
     /** Keeps the actions so the user can retry when the decision could not reach the server. */
-    suspend fun postApprovalDecisionFailed(notificationId: Int, approvalId: String, title: String) =
-        postApprovalStillPending(
-            notificationId, approvalId, title, R.string.notification_approval_failed, "approval_decision_failed",
-        )
+    suspend fun postApprovalDecisionFailed(
+        notificationId: Int,
+        approvalId: String,
+        title: String,
+        hasHiddenPart: Boolean = false,
+    ) = postApprovalStillPending(
+        notificationId,
+        approvalId,
+        title,
+        R.string.notification_approval_failed,
+        "approval_decision_failed",
+        hasHiddenPart,
+    )
 
     /** Approve was tapped but the device stayed locked, so nothing was sent; keep the buttons. */
     suspend fun postApprovalNeedsUnlock(notificationId: Int, approvalId: String, title: String) =
@@ -285,6 +335,7 @@ class RafiqNotifier(
         title: String,
         textRes: Int,
         kind: String,
+        hasHiddenPart: Boolean = false,
     ) {
         val text = appContext.getString(textRes)
         val confirm = confirmBeforeApprove()
@@ -293,8 +344,7 @@ class RafiqNotifier(
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openAppPendingIntent(DESTINATION_APPROVALS, notificationId, approvalId))
-            .addAction(approvalAction(approvalId, title, Decision.APPROVE, notificationId, confirm))
-            .addAction(approvalAction(approvalId, title, Decision.DENY, notificationId, confirm))
+            .addApprovalActions(approvalId, title, notificationId, confirm, hasHiddenPart)
             .build()
         notify(notificationId, notification, kind)
     }
@@ -314,8 +364,10 @@ class RafiqNotifier(
     /**
      * A push arrived but its details could not be loaded (server unreachable). Says only that
      * Rafiq needs the user: the push payload carries no title, so nothing more is known here.
+     * Skipped when the pushed approval already has its own alert.
      */
-    fun postMissedAlert(pushKind: String): Boolean {
+    fun postMissedAlert(pushKind: String, approvalId: String? = null): Boolean {
+        if (approvalId != null && approvalId in directlyShownApprovalIds) return false
         if (isAppInForeground()) return false
         val isApproval = pushKind == EventKinds.APPROVAL_REQUESTED
         val body = appContext.getString(R.string.notification_missed_body)
@@ -388,11 +440,12 @@ class RafiqNotifier(
             .setStyle(NotificationCompat.BigTextStyle().bigText(approval.title))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(openAppPendingIntent(DESTINATION_APPROVALS, notificationId, approval.id))
-            .addAction(
-                approvalAction(approval.id, approval.title, Decision.APPROVE, notificationId, confirm),
-            )
-            .addAction(
-                approvalAction(approval.id, approval.title, Decision.DENY, notificationId, confirm),
+            .addApprovalActions(
+                approval.id,
+                approval.title,
+                notificationId,
+                confirm,
+                hasHiddenPart = approval.hiddenCharacterCount() != null,
             )
             .build()
         return notify(notificationId, notification, "approval_requested")
@@ -439,12 +492,37 @@ class RafiqNotifier(
         return notify(notificationId, notification, "server_notice")
     }
 
+    /** Approve is left out when part of the input is hidden: that needs the card in the app. */
+    private fun NotificationCompat.Builder.addApprovalActions(
+        approvalId: String,
+        title: String,
+        notificationId: Int,
+        confirmBeforeApprove: Boolean,
+        hasHiddenPart: Boolean,
+    ): NotificationCompat.Builder {
+        val first = if (hasHiddenPart) {
+            NotificationCompat.Action.Builder(
+                0,
+                appContext.getString(R.string.notification_action_open),
+                approvalOpenPendingIntent(approvalId, notificationId),
+            ).build()
+        } else {
+            approvalAction(approvalId, title, Decision.APPROVE, notificationId, confirmBeforeApprove)
+        }
+        return addAction(first).addAction(
+            approvalAction(
+                approvalId, title, Decision.DENY, notificationId, confirmBeforeApprove, hasHiddenPart,
+            ),
+        )
+    }
+
     private fun approvalAction(
         approvalId: String,
         title: String,
         decision: Decision,
         notificationId: Int,
         confirmBeforeApprove: Boolean,
+        hasHiddenPart: Boolean = false,
     ): NotificationCompat.Action {
         val decisionKey = decisionKey(decision)
         val labelRes = if (decision == Decision.APPROVE) {
@@ -470,6 +548,7 @@ class RafiqNotifier(
                 )
                 putExtra(ApprovalActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
                 putExtra(ApprovalActionReceiver.EXTRA_TITLE, title)
+                putExtra(ApprovalActionReceiver.EXTRA_HAS_HIDDEN_PART, hasHiddenPart)
             }
             PendingIntent.getBroadcast(
                 appContext,
