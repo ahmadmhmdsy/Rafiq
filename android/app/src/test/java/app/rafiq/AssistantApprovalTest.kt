@@ -248,8 +248,7 @@ class AssistantApprovalTest {
         waitForTag("approval_approve_apr_1")
 
         now = shownAt.plus(21, ChronoUnit.MINUTES)
-        // Either the countdown or the press notices it first. Neither may send anything.
-        runCatching { tap("approval_approve_apr_1") }
+        tap("approval_approve_apr_1")
 
         waitForTag("approval_status_apr_1")
         assertNoButtons()

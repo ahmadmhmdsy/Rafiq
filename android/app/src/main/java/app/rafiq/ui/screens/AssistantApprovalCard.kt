@@ -94,10 +94,14 @@ internal fun AssistantApprovalCard(
         }
     }
     // A press can find that the time is over between two ticks.
-    LaunchedEffect(card) { now = nowProvider() }
+    LaunchedEffect(card, isBusy) { now = nowProvider() }
 
     val approval = card.approval
     val canBeDecided = approval?.canBeDecided(now) == true
+    val press: (Approval, Decision) -> Unit = { shown, decision ->
+        now = nowProvider()
+        if (shown.canBeDecided(now)) onDecide(shown, decision)
+    }
 
     Column(
         modifier = Modifier
@@ -131,8 +135,8 @@ internal fun AssistantApprovalCard(
                     else -> null
                 },
                 now = now,
-                onDeny = { onDecide(it, Decision.DENY) },
-                onApprove = { onDecide(it, Decision.APPROVE) },
+                onDeny = { press(it, Decision.DENY) },
+                onApprove = { press(it, Decision.APPROVE) },
             )
             if (isWaiting && canBeDecided && confirmBeforeApprove) {
                 Text(
