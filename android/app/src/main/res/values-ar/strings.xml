@@ -514,6 +514,14 @@
     <string name="assistant_confirm_action_title">تأكيد الإجراء</string>
     <string name="assistant_confirm_approval_title">قرار موافقة مطلوب</string>
     <string name="assistant_approval_lock_note">يتطلب تأكيد قفل الهاتف للموافقة.</string>
+    <string name="assistant_suggests_approve">يقترح المساعد: الموافقة</string>
+    <string name="assistant_suggests_deny">يقترح المساعد: الرفض</string>
+    <string name="assistant_approval_loading">جارٍ تحميل طلب الموافقة…</string>
+    <string name="assistant_approval_missing">لا يوجد طلب موافقة كهذا على خادمك. ربما أخطأ المساعد في تحديده، فلا يوجد ما توافق عليه.</string>
+    <string name="assistant_approval_not_loaded">تعذّر تحميل طلب الموافقة. يمكنك اتخاذ القرار بعد أن يظهر هنا.</string>
+    <string name="assistant_approval_changed">تغيّر هذا الطلب بعد عرضه، لذلك لم يُرسل شيء. اقرأه مجدداً قبل أن تقرر.</string>
+    <string name="assistant_approval_not_checked">تعذّر التحقق من هذا الطلب مع خادمك، لذلك لم يُرسل شيء. حاول مجدداً.</string>
+    <string name="assistant_approval_close">إغلاق</string>
     <string name="assistant_action_confirm">تأكيد</string>
     <string name="assistant_action_confirmed">تم التأكيد</string>
     <string name="assistant_action_cancelled">أُلغي</string>

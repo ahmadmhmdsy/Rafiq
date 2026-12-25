@@ -514,6 +514,14 @@
     <string name="assistant_confirm_action_title">Confirm action</string>
     <string name="assistant_confirm_approval_title">Approval decision required</string>
     <string name="assistant_approval_lock_note">Device lock confirmation is required to approve.</string>
+    <string name="assistant_suggests_approve">The assistant suggests: Approve</string>
+    <string name="assistant_suggests_deny">The assistant suggests: Deny</string>
+    <string name="assistant_approval_loading">Loading the approval…</string>
+    <string name="assistant_approval_missing">There is no such approval on your server. The assistant may have the wrong one, so there is nothing to approve.</string>
+    <string name="assistant_approval_not_loaded">Could not load this approval. You can decide once it is shown here.</string>
+    <string name="assistant_approval_changed">This request changed after it was shown, so nothing was sent. Read it again before you decide.</string>
+    <string name="assistant_approval_not_checked">Could not check this with your server, so nothing was sent. Try again.</string>
+    <string name="assistant_approval_close">Close</string>
     <string name="assistant_action_confirm">Confirm</string>
     <string name="assistant_action_confirmed">Confirmed</string>
     <string name="assistant_action_cancelled">Cancelled</string>

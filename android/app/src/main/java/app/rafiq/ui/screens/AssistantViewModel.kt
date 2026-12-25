@@ -3,6 +3,8 @@ package app.rafiq.ui.screens
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import app.rafiq.core.contracts.Approval
+import app.rafiq.core.contracts.ApprovalState
 import app.rafiq.core.contracts.Decision
 import app.rafiq.data.ai.AppToolRegistry
 import app.rafiq.data.ai.AssistantHistory
@@ -38,6 +40,30 @@ import kotlinx.serialization.json.jsonObject
 import java.time.Instant
 import java.util.UUID
 
+enum class AssistantApprovalStatus {
+    LOADING,
+    READY,
+
+    /** The approval was different when the user pressed a button, so nothing was sent. */
+    CHANGED,
+
+    /** The server didn't answer when the user pressed a button, so nothing was sent. */
+    NOT_CHECKED,
+
+    NOT_LOADED,
+
+    /** The server has no approval with the id that the assistant gave. */
+    MISSING,
+}
+
+/** The real approval behind a card where the assistant proposes a decision. */
+data class AssistantApproval(
+    val status: AssistantApprovalStatus = AssistantApprovalStatus.LOADING,
+    val approval: Approval? = null,
+    val taskTitle: String? = null,
+    val proposed: Decision? = null,
+)
+
 data class AssistantUiState(
     val messages: List<AssistantMessageEntity> = emptyList(),
     val providerConfig: AiProviderConfig? = null,
@@ -48,6 +74,7 @@ data class AssistantUiState(
     val errorMessage: String? = null,
     val confirmBeforeApprove: Boolean = true,
     val awaitingActionId: String? = null,
+    val approvalCards: Map<String, AssistantApproval> = emptyMap(),
 ) {
     val isProviderConfigured: Boolean
         get() = providerConfig?.isConfigured == true
@@ -60,6 +87,8 @@ private data class AssistantControls(
     val errorCode: String? = null,
     val errorMessage: String? = null,
     val awaitingActionId: String? = null,
+    /** By message id. */
+    val approvalCards: Map<String, AssistantApproval> = emptyMap(),
 )
 
 class AssistantViewModel(
@@ -78,6 +107,13 @@ class AssistantViewModel(
     /** After the app was closed in the middle of a tool, nothing else would ever finish that tool. */
     private val startup: Job = viewModelScope.launch {
         AssistantHistory.abandoned(dao.getAll()).forEach { dao.upsert(AssistantHistory.close(it)) }
+    }
+
+    init {
+        viewModelScope.launch {
+            startup.join()
+            loadApprovalCards()
+        }
     }
 
     val uiState: StateFlow<AssistantUiState> = combine(
@@ -101,6 +137,7 @@ class AssistantViewModel(
             errorMessage = ctrl.errorMessage,
             confirmBeforeApprove = settings.confirmBeforeApprove,
             awaitingActionId = ctrl.awaitingActionId,
+            approvalCards = ctrl.approvalCards,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -125,7 +162,13 @@ class AssistantViewModel(
         launchRun {
             dao.clear()
             controls.update {
-                it.copy(isRunning = false, errorCode = null, errorMessage = null, awaitingActionId = null)
+                it.copy(
+                    isRunning = false,
+                    errorCode = null,
+                    errorMessage = null,
+                    awaitingActionId = null,
+                    approvalCards = emptyMap(),
+                )
             }
         }
     }
@@ -190,10 +233,124 @@ class AssistantViewModel(
         launchRun { continueWhenAllDecided(config) }
     }
 
-    fun confirmToolAction(
-        messageId: String,
-        decisionOverride: Decision? = null,
-    ) {
+    fun currentNow(): Instant = nowProvider()
+
+    /** Tries again for the cards whose approval couldn't be loaded. */
+    fun retryLoadingApprovals() {
+        viewModelScope.launch { loadApprovalCards() }
+    }
+
+    private suspend fun loadApprovalCards() {
+        val rows = dao.getAll().filter { row ->
+            isApprovalCard(row) &&
+                row.toolStatus == AssistantToolStatus.AWAITING_CONFIRMATION &&
+                controls.value.approvalCards[row.id].let {
+                    it == null || it.status == AssistantApprovalStatus.NOT_LOADED
+                }
+        }
+        if (rows.isEmpty()) return
+        rows.forEach { row ->
+            setApprovalCard(
+                row.id,
+                AssistantApproval(proposed = toolRegistry.proposedDecisionOf(row.toolArgsJson)),
+            )
+        }
+        val approvals = try {
+            toolRegistry.approvals()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            rows.forEach { row -> updateApprovalCard(row.id) { it.copy(status = AssistantApprovalStatus.NOT_LOADED) } }
+            return
+        }
+        val found = rows.mapNotNull { row ->
+            val id = toolRegistry.approvalIdOf(row.toolArgsJson)
+            val approval = approvals.firstOrNull { it.id == id }
+            updateApprovalCard(row.id) {
+                it.copy(
+                    status = if (approval == null) AssistantApprovalStatus.MISSING else AssistantApprovalStatus.READY,
+                    approval = approval,
+                )
+            }
+            approval?.let { row.id to it.taskId }
+        }
+        // The card works without the task's title, so it doesn't wait for it.
+        found.forEach { (messageId, taskId) ->
+            val title = try {
+                toolRegistry.taskTitle(taskId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@forEach
+            }
+            updateApprovalCard(messageId) { it.copy(taskTitle = title) }
+        }
+    }
+
+    private fun isApprovalCard(row: AssistantMessageEntity): Boolean =
+        row.toolRisk == AiToolRisk.CONFIRM_APPROVAL.name
+
+    private fun setApprovalCard(messageId: String, card: AssistantApproval) {
+        controls.update { it.copy(approvalCards = it.approvalCards + (messageId to card)) }
+    }
+
+    private fun updateApprovalCard(messageId: String, change: (AssistantApproval) -> AssistantApproval) {
+        controls.update { state ->
+            val card = state.approvalCards[messageId] ?: return@update state
+            state.copy(approvalCards = state.approvalCards + (messageId to change(card)))
+        }
+    }
+
+    /** Sends the user's decision on [seen], the approval as their card showed it when they pressed. */
+    fun decideApproval(messageId: String, seen: Approval, decision: Decision) {
+        if (controls.value.isRunning) return
+        val config = uiState.value.providerConfig ?: return
+        controls.update { it.copy(isRunning = true, errorCode = null, errorMessage = null, awaitingActionId = null) }
+        launchRun {
+            val row = waitingCard(messageId) ?: return@launchRun
+            if (toolRegistry.approvalIdOf(row.toolArgsJson) != seen.id || !isStillAsShown(row.id, seen)) {
+                controls.update { it.copy(isRunning = false) }
+                return@launchRun
+            }
+            dao.upsert(row.copy(toolStatus = AssistantToolStatus.RUNNING))
+            try {
+                val decided = toolRegistry.decideApproval(seen, decision)
+                updateApprovalCard(row.id) { it.copy(status = AssistantApprovalStatus.READY, approval = decided) }
+                dao.upsert(
+                    row.copy(text = toolRegistry.outputOf(decided), toolStatus = AssistantToolStatus.CONFIRMED),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val errPayload = """{"error":"${(e.message ?: "Action failed").replace("\"", "'")}"}"""
+                dao.upsert(row.copy(text = errPayload, toolStatus = AssistantToolStatus.FAILED))
+                // Someone else can have decided it a moment earlier, and then the card shows that.
+                isStillAsShown(row.id, seen)
+            }
+            continueWhenAllDecided(config)
+        }
+    }
+
+    /** Asks the server again. When the approval ended or changed, the card shows that instead. */
+    private suspend fun isStillAsShown(messageId: String, seen: Approval): Boolean {
+        val current = try {
+            toolRegistry.approvals().firstOrNull { it.id == seen.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            updateApprovalCard(messageId) { it.copy(status = AssistantApprovalStatus.NOT_CHECKED) }
+            return false
+        }
+        val status = when {
+            current == null -> AssistantApprovalStatus.MISSING
+            current.canBeDecided(nowProvider()) && current != seen -> AssistantApprovalStatus.CHANGED
+            else -> AssistantApprovalStatus.READY
+        }
+        updateApprovalCard(messageId) { it.copy(status = status, approval = current) }
+        return current == seen && seen.canBeDecided(nowProvider())
+    }
+
+    fun confirmToolAction(messageId: String) {
         if (controls.value.isRunning) return
         val config = uiState.value.providerConfig ?: return
         controls.update { it.copy(isRunning = true, errorCode = null, errorMessage = null, awaitingActionId = null) }
@@ -207,7 +364,7 @@ class AssistantViewModel(
                 argumentsJson = row.toolArgsJson ?: "{}",
             )
             try {
-                val res = toolRegistry.execute(call, decisionOverride = decisionOverride)
+                val res = toolRegistry.execute(call)
                 dao.upsert(row.copy(text = res, toolStatus = AssistantToolStatus.CONFIRMED))
             } catch (e: CancellationException) {
                 throw e
@@ -227,11 +384,29 @@ class AssistantViewModel(
             val row = waitingCard(messageId) ?: return@launchRun
             dao.upsert(
                 row.copy(
-                    text = """{"cancelled_by_user":true}""",
+                    text = whyApprovalEnded(row) ?: """{"cancelled_by_user":true}""",
                     toolStatus = AssistantToolStatus.CANCELLED,
                 ),
             )
             continueWhenAllDecided(config)
+        }
+    }
+
+    /** What the model is told when the user closes a card that had nothing left to decide. */
+    private fun whyApprovalEnded(row: AssistantMessageEntity): String? {
+        val card = controls.value.approvalCards[row.id] ?: return null
+        val approval = card.approval
+        return when {
+            card.status == AssistantApprovalStatus.MISSING ->
+                """{"error":"There is no approval with this id. Nothing was sent."}"""
+
+            approval == null || approval.canBeDecided(nowProvider()) -> null
+
+            else -> {
+                // The phone can see that the time is over before the server has marked it.
+                val state = if (approval.state == ApprovalState.PENDING) ApprovalState.EXPIRED else approval.state
+                """{"error":"This approval was already ${state.name.lowercase()}. Nothing was sent."}"""
+            }
         }
     }
 
@@ -355,6 +530,8 @@ class AssistantViewModel(
                         )
                     }
                     controls.update { it.copy(isRunning = false) }
+                    // Not part of this run, so that deciding another card doesn't cut it off.
+                    viewModelScope.launch { loadApprovalCards() }
                     return
                 }
             }

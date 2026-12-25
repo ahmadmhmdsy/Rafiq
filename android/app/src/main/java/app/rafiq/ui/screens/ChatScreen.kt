@@ -206,6 +206,9 @@ fun ChatScreen(
                 onStarterClick = assistantViewModel::sendStarterPrompt,
                 onConfirmAction = assistantViewModel::confirmToolAction,
                 onCancelAction = assistantViewModel::cancelToolAction,
+                onDecideApproval = assistantViewModel::decideApproval,
+                onRetryApprovals = assistantViewModel::retryLoadingApprovals,
+                nowProvider = assistantViewModel::currentNow,
                 modifier = Modifier.weight(1f),
             )
             return@Column

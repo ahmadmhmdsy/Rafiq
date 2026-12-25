@@ -11,6 +11,9 @@ The app and the server share one version number.
   this preset, tap it once in AI Provider settings and save.
 
 ### Fixed
+- When the app's assistant suggests a decision, you now see the real approval with its command before you
+  decide. If it ended or changed meanwhile, or the server can't be reached, nothing is sent.
+- Long values on the assistant's confirm cards have "Show all" instead of being cut after four lines.
 - The app's assistant no longer gets stuck when you type while a confirmation waits, press Stop, or close
   the app in the middle of an action. With several confirmations it goes on once you have decided them all.
 - An approval alert no longer gets lost when tasks are busy. The app reads the server's log to the end,
