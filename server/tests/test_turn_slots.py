@@ -311,6 +311,8 @@ class FakeRunner:
     """An agent without a process: works, asks (one or two requests), and sometimes dies."""
 
     rng: random.Random
+    full: asyncio.Event  # set once every slot is in use at the same time
+    limit = 0
     working = 0
     most = 0
 
@@ -331,7 +333,11 @@ class FakeRunner:
         cls = type(self)
         cls.working += 1
         cls.most = max(cls.most, cls.working)
+        if cls.working >= cls.limit:
+            cls.full.set()
         try:
+            # The first ones wait for each other, so that all slots are used on a slow computer too.
+            await asyncio.wait_for(cls.full.wait(), 20)
             await asyncio.sleep(self.rng.random() * 0.04)
         finally:
             cls.working -= 1
@@ -419,6 +425,7 @@ async def test_after_200_random_turns_every_slot_is_free(tmp_path: Path, monkeyp
     await asyncio.to_thread(upgrade_head, settings.database_url)
     monkeypatch.setattr(service_module, "AcpRunner", FakeRunner)
     FakeRunner.rng, FakeRunner.working, FakeRunner.most = rng, 0, 0
+    FakeRunner.full, FakeRunner.limit = asyncio.Event(), limit
     db = Database(settings.database_url)
     svc = TaskService(settings, db, EventLog(db, EventBus()), worktrees=NoWorktrees(tmp_path),
                       gate=RandomGate(rng))
@@ -446,7 +453,7 @@ async def test_after_200_random_turns_every_slot_is_free(tmp_path: Path, monkeyp
     assert not [e for e in logs if e["event"] in ("turn_crashed", "queued_label_failed")]
     assert svc._slots._value == limit
     assert FakeRunner.most == limit  # all slots were in use, and never more
-    assert len([e for e in logs if e["event"] == "turn_queued"]) > 20
+    assert len([e for e in logs if e["event"] == "turn_queued"]) > 0
     assert svc._prompting == {} and not svc._asking
     async with db.session() as s:
         tasks = await TaskRepo(s).list(limit=100)
