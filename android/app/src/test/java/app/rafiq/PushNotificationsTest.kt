@@ -192,6 +192,62 @@ class PushNotificationsTest {
     }
 
     @Test
+    fun `an approval with a hidden part offers Open and Deny but never Approve`() = runBlocking {
+        val id = RafiqNotifier.approvalNotificationId("apr_cut")
+        notifier.notifyEvents(
+            listOf(
+                event(
+                    seq = 1043,
+                    kind = EventKinds.APPROVAL_REQUESTED,
+                    data = approvalData(
+                        id = "apr_cut",
+                        taskId = "tsk_1",
+                        rawInput = "echo aaa\n[Rafiq cut 6200 characters here]\nrm -rf /important",
+                    ),
+                    taskId = "tsk_1",
+                ),
+            ),
+        )
+        assertOpenAndDeny(shadowOf(notificationManager).getNotification(id))
+
+        // A Deny that could not be sent reposts the alert; Approve must not come back with it.
+        val denyIntent = shadowOf(shadowOf(notificationManager).getNotification(id).actions[1].actionIntent).savedIntent
+        val handler = ApprovalActionHandler(
+            context = context,
+            sessionStore = sessionStore(Session("http://127.0.0.1:7432", "srv_1", "box", "dev_1", "tok_secret")),
+            decide = { _, _, _ -> throw ApiException("server_error", "boom", 500) },
+            notifier = notifier,
+            log = RafiqLog(),
+        )
+        handler.handle(
+            approvalId = "apr_cut",
+            decision = Decision.DENY,
+            clientDecisionId = "cid_deny",
+            notificationId = id,
+            title = "Edit src/auth/login.py",
+            hasHiddenPart = denyIntent.getBooleanExtra(ApprovalActionReceiver.EXTRA_HAS_HIDDEN_PART, false),
+        )
+        val failed = shadowOf(notificationManager).getNotification(id)
+        assertEquals(
+            "Could not send your decision. Open Rafiq to try again.",
+            failed.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+        assertOpenAndDeny(failed)
+    }
+
+    private fun assertOpenAndDeny(notification: Notification) {
+        assertEquals(listOf("Open", "Deny"), notification.actions.map { it.title.toString() })
+        val open = shadowOf(notification.actions[0].actionIntent)
+        assertTrue(open.isActivity)
+        assertEquals("apr_cut", open.savedIntent.getStringExtra(RafiqNotifier.EXTRA_APPROVAL_ID))
+        assertEquals(
+            "deny",
+            shadowOf(notification.actions[1].actionIntent).savedIntent
+                .getStringExtra(ApprovalActionReceiver.EXTRA_DECISION),
+        )
+    }
+
+    @Test
     fun `approval requested is skipped when it is not pending`() {
         val posted = notifier.notifyEvents(
             listOf(

@@ -136,6 +136,10 @@
     <string name="approval_show_less">Show less</string>
     <string name="approval_deny">Deny</string>
     <string name="approval_approve">Approve</string>
+    <string name="approval_hidden_part">Part of this command is hidden (%1$d characters)</string>
+    <string name="approval_hidden_question">Approve without seeing all of it?</string>
+    <string name="approval_hidden_back">Go back</string>
+    <string name="approval_hidden_approve">Approve anyway</string>
     <string name="approval_expires_in_min">Denied automatically in %1$d min</string>
     <string name="approval_expires_in_lt_min">Denied automatically in &lt; 1 min</string>
     <string name="approval_expired_message">Expired, the agent was told no</string>
@@ -262,6 +266,7 @@
     <string name="notification_approval_needs_unlock">Not approved yet. Unlock your phone, then tap Approve again.</string>
     <string name="notification_approval_gone">This approval is no longer pending.</string>
     <string name="notification_action_approve">Approve</string>
+    <string name="notification_action_open">Open</string>
     <string name="notification_action_deny">Deny</string>
     <string name="notification_task_needs_you">Task needs you</string>
     <string name="notification_task_blocked">Task blocked</string>

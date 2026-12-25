@@ -136,6 +136,10 @@
     <string name="approval_show_less">عرض أقل</string>
     <string name="approval_deny">رفض</string>
     <string name="approval_approve">موافقة</string>
+    <string name="approval_hidden_part">جزء من هذا الأمر مخفي (عدد الأحرف: %1$d)</string>
+    <string name="approval_hidden_question">هل توافق دون أن ترى الأمر كاملاً؟</string>
+    <string name="approval_hidden_back">رجوع</string>
+    <string name="approval_hidden_approve">الموافقة رغم ذلك</string>
     <string name="approval_expires_in_min">يُرفض تلقائياً خلال %1$d د</string>
     <string name="approval_expires_in_lt_min">يُرفض تلقائياً خلال أقل من دقيقة</string>
     <string name="approval_expired_message">انتهت المهلة، وتم إبلاغ الوكيل بالرفض</string>
@@ -262,6 +266,7 @@
     <string name="notification_approval_needs_unlock">لم تتم الموافقة بعد. افتح قفل هاتفك ثم اضغط «موافقة» مجدداً.</string>
     <string name="notification_approval_gone">لم تعد هذه الموافقة معلّقة.</string>
     <string name="notification_action_approve">موافقة</string>
+    <string name="notification_action_open">فتح</string>
     <string name="notification_action_deny">رفض</string>
     <string name="notification_task_needs_you">مهمة تحتاجك</string>
     <string name="notification_task_blocked">مهمة متعطلة</string>

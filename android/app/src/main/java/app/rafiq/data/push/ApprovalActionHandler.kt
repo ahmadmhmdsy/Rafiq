@@ -40,6 +40,7 @@ class ApprovalActionHandler(
         clientDecisionId: String,
         notificationId: Int,
         title: String,
+        hasHiddenPart: Boolean = false,
     ) {
         val decisionLabel = decision.name.lowercase()
         log.info(
@@ -100,7 +101,7 @@ class ApprovalActionHandler(
                     "approval_action_outcome approval_id=" + approvalId + " decision=" + decisionLabel +
                         " result_code=http_" + e.httpStatus + " result=failed",
                 )
-                notifier.postApprovalDecisionFailed(notificationId, approvalId, title)
+                notifier.postApprovalDecisionFailed(notificationId, approvalId, title, hasHiddenPart)
             }
         } catch (t: Throwable) {
             log.error(TAG, "approval_action_failed error=" + t::class.simpleName, t)
@@ -109,7 +110,7 @@ class ApprovalActionHandler(
                 "approval_action_outcome approval_id=" + approvalId + " decision=" + decisionLabel +
                     " result_code=error result=failed",
             )
-            notifier.postApprovalDecisionFailed(notificationId, approvalId, title)
+            notifier.postApprovalDecisionFailed(notificationId, approvalId, title, hasHiddenPart)
         }
     }
 
