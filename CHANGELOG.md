@@ -5,6 +5,8 @@ The app and the server share one version number.
 ## Unreleased
 
 ### Fixed
+- A very long command now keeps its end and says how many characters are hidden. The app warns you and
+  asks again before you approve it, and its alert has no Approve button.
 - Forgetting a server now also clears its scheduled tasks, the assistant's chat, the logs and every alert
   from the phone. A scheduled task only runs on the server it was made for.
 - A scheduled task that can't reach your server is tried again for an hour, and then you get an alert. After

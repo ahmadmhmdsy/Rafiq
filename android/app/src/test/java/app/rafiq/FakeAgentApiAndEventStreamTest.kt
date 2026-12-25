@@ -9,6 +9,7 @@ import app.rafiq.core.contracts.TaskState
 import app.rafiq.data.fake.FakeAgentApi
 import app.rafiq.data.fake.FakeBackendState
 import app.rafiq.data.fake.FakeEventStream
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -42,7 +43,8 @@ class FakeAgentApiAndEventStreamTest {
         val stream = FakeEventStream(state)
 
         val collected = mutableListOf<Event>()
-        val collectJob = launch {
+        // Subscribe before the stream starts: an event sent with nobody listening is lost.
+        val collectJob = launch(start = CoroutineStart.UNDISPATCHED) {
             stream.events.take(2).toList(collected)
         }
         stream.start(sinceSeq = 5L)
@@ -75,7 +77,8 @@ class FakeAgentApiAndEventStreamTest {
         val stream = FakeEventStream(state)
 
         val chatEvents = mutableListOf<Event>()
-        val collectJob = launch {
+        // Subscribe before the stream starts: an event sent with nobody listening is lost.
+        val collectJob = launch(start = CoroutineStart.UNDISPATCHED) {
             stream.events.collect { evt ->
                 if (evt.kind == EventKinds.CHAT_DELTA || evt.kind == EventKinds.CHAT_MESSAGE) {
                     chatEvents.add(evt)
