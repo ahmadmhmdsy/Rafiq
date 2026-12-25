@@ -469,6 +469,12 @@
     <string name="ai_preset_custom">Custom</string>
     <string name="ai_provider_base_url_label">Base URL</string>
     <string name="ai_provider_model_label">Model ID</string>
+    <string name="ai_provider_model_placeholder">Choose or type a model</string>
+    <string name="ai_provider_choose_model_button">Choose a model</string>
+    <string name="ai_provider_choose_model_title">Choose a model</string>
+    <string name="ai_provider_models_search">Search models</string>
+    <string name="ai_provider_models_empty">No models found.</string>
+    <string name="ai_provider_models_failed">Could not load the model list. %1$s You can type the model ID yourself.</string>
     <string name="ai_provider_api_key_label">API key</string>
     <string name="ai_provider_api_key_optional_label">API key (optional)</string>
     <string name="ai_provider_toggle_key_cd">Show or hide API key</string>
@@ -488,6 +494,7 @@
     <string name="ai_error_cleartext">HTTPS is required in release builds.</string>
     <string name="ai_error_invalid_url">Enter a valid http(s) base URL.</string>
     <string name="ai_error_unreachable">Could not reach the AI provider.</string>
+    <string name="ai_error_unknown_model">Your provider doesn\'t offer this model to your key, so choose another one in AI Provider settings.</string>
 
     <string name="chat_mode_coordinator">Coordinator</string>
     <string name="chat_mode_assistant">Assistant</string>
@@ -505,6 +512,8 @@
     <string name="assistant_action_confirm">Confirm</string>
     <string name="assistant_action_confirmed">Confirmed</string>
     <string name="assistant_action_cancelled">Cancelled</string>
+    <string name="assistant_action_interrupted">Interrupted. It may already have happened, so check before you ask again.</string>
+    <string name="assistant_tool_stopped">Stopped</string>
 
     <string name="scheduled_tasks_title">Scheduled tasks</string>
     <string name="scheduled_runs_on_phone">Runs on this phone</string>

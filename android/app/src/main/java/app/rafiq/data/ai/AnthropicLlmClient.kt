@@ -5,6 +5,7 @@ import app.rafiq.data.local.RafiqJson
 import app.rafiq.data.net.CleartextGuardInterceptor
 import app.rafiq.domain.ai.AiException
 import app.rafiq.domain.ai.AiMessage
+import app.rafiq.domain.ai.AiModelInfo
 import app.rafiq.domain.ai.AiProviderConfig
 import app.rafiq.domain.ai.AiResponse
 import app.rafiq.domain.ai.AiRole
@@ -66,23 +67,36 @@ class AnthropicLlmClient(
 
         log.info(TAG, "POST v1/messages model=${config.model} tools=${tools.size}")
 
-        val response = try {
-            httpClient.newCall(requestBuilder.build()).execute()
+        parseResponse(send(requestBuilder.build()))
+    }
+
+    private suspend fun send(request: Request): String {
+        val (status, rawBody) = try {
+            httpClient.fetchText(request)
         } catch (e: IOException) {
             log.warn(TAG, "Network error calling Anthropic endpoint: ${e.message}")
             throw AiException("network_error", e.message ?: "Unable to reach Anthropic API")
         }
+        if (status !in 200..299) throw OpenAiCompatLlmClient.parseProviderError(status, rawBody, log)
+        return rawBody
+    }
 
-        response.use { res ->
-            val rawBody = res.body?.string().orEmpty()
-            if (!res.isSuccessful) {
-                throw OpenAiCompatLlmClient.parseProviderError(res.code, rawBody, log)
+    override suspend fun listModels(config: AiProviderConfig): Result<List<AiModelInfo>> = resultOf {
+        withContext(ioDispatcher) {
+            val request = Request.Builder()
+                // 1,000 is the most that one page can hold, far more than Anthropic offers.
+                .url(buildMessagesUrl(config.baseUrl).removeSuffix("/messages") + "/models?limit=1000")
+                .header("Accept", "application/json")
+                .header("anthropic-version", ANTHROPIC_VERSION)
+            if (config.apiKey.isNotBlank()) {
+                request.header("x-api-key", config.apiKey.trim())
             }
-            parseResponse(rawBody)
+            log.info(TAG, "GET v1/models")
+            parseModelList(send(request.build()))
         }
     }
 
-    override suspend fun testConnection(config: AiProviderConfig): Result<String> = runCatching {
+    override suspend fun testConnection(config: AiProviderConfig): Result<String> = resultOf {
         val res = complete(
             config = config.copy(maxOutputTokens = 16),
             systemPrompt = "Reply with OK.",

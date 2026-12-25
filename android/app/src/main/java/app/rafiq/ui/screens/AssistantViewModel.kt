@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.rafiq.core.contracts.Decision
 import app.rafiq.data.ai.AppToolRegistry
+import app.rafiq.data.ai.AssistantHistory
 import app.rafiq.data.local.AssistantMessageDao
 import app.rafiq.data.local.AssistantMessageEntity
 import app.rafiq.data.local.AssistantMessageRole
@@ -12,16 +13,15 @@ import app.rafiq.data.local.AssistantToolStatus
 import app.rafiq.data.local.RafiqJson
 import app.rafiq.domain.SettingsRepository
 import app.rafiq.domain.ai.AiException
-import app.rafiq.domain.ai.AiMessage
 import app.rafiq.domain.ai.AiProviderConfig
 import app.rafiq.domain.ai.AiProviderStore
-import app.rafiq.domain.ai.AiRole
 import app.rafiq.domain.ai.AiToolCall
 import app.rafiq.domain.ai.AiToolRisk
 import app.rafiq.domain.ai.ChatMode
 import app.rafiq.domain.ai.LlmClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -74,6 +75,11 @@ class AssistantViewModel(
     private val controls = MutableStateFlow(AssistantControls())
     private var activeRunJob: Job? = null
 
+    /** After the app was closed in the middle of a tool, nothing else would ever finish that tool. */
+    private val startup: Job = viewModelScope.launch {
+        AssistantHistory.abandoned(dao.getAll()).forEach { dao.upsert(AssistantHistory.close(it)) }
+    }
+
     val uiState: StateFlow<AssistantUiState> = combine(
         dao.observeAll(),
         providerStore.configFlow,
@@ -116,17 +122,35 @@ class AssistantViewModel(
     }
 
     fun clearThread() {
-        stopGeneration()
-        viewModelScope.launch {
+        launchRun {
             dao.clear()
-            controls.update { it.copy(errorCode = null, errorMessage = null, awaitingActionId = null) }
+            controls.update {
+                it.copy(isRunning = false, errorCode = null, errorMessage = null, awaitingActionId = null)
+            }
         }
     }
 
     fun stopGeneration() {
-        activeRunJob?.cancel()
-        activeRunJob = null
+        launchRun { closeOpenToolCalls() }
         controls.update { it.copy(isRunning = false) }
+    }
+
+    /**
+     * Starts [block] once the run before it has really ended, so that a run that is being
+     * cancelled can't write rows or state over the new one.
+     */
+    private fun launchRun(block: suspend () -> Unit) {
+        val previous = activeRunJob
+        previous?.cancel()
+        activeRunJob = viewModelScope.launch {
+            withContext(NonCancellable) { previous?.join() }
+            startup.join()
+            block()
+        }
+    }
+
+    private suspend fun closeOpenToolCalls() {
+        dao.getAll().filter(AssistantHistory::isOpen).forEach { dao.upsert(AssistantHistory.close(it)) }
     }
 
     fun dismissError() {
@@ -144,9 +168,9 @@ class AssistantViewModel(
             return
         }
 
-        controls.update { it.copy(draft = "", errorCode = null, errorMessage = null) }
-        activeRunJob?.cancel()
-        activeRunJob = viewModelScope.launch {
+        controls.update { it.copy(draft = "", isRunning = true, errorCode = null, errorMessage = null) }
+        launchRun {
+            closeOpenToolCalls()
             dao.upsert(
                 AssistantMessageEntity(
                     id = "u_${idGenerator()}",
@@ -162,11 +186,8 @@ class AssistantViewModel(
     fun retryLastTurn() {
         val config = uiState.value.providerConfig ?: return
         if (!config.isConfigured || controls.value.isRunning) return
-        controls.update { it.copy(errorCode = null, errorMessage = null) }
-        activeRunJob?.cancel()
-        activeRunJob = viewModelScope.launch {
-            runAgentLoop(config)
-        }
+        controls.update { it.copy(isRunning = true, errorCode = null, errorMessage = null) }
+        launchRun { continueWhenAllDecided(config) }
     }
 
     fun confirmToolAction(
@@ -175,66 +196,59 @@ class AssistantViewModel(
     ) {
         if (controls.value.isRunning) return
         val config = uiState.value.providerConfig ?: return
-        activeRunJob?.cancel()
-        activeRunJob = viewModelScope.launch {
-            val row = dao.getById(messageId) ?: return@launch
-            if (row.toolStatus != AssistantToolStatus.AWAITING_CONFIRMATION) return@launch
-            val toolName = row.toolName ?: return@launch
-            val callId = row.toolCallId ?: row.id
-            val argsJson = row.toolArgsJson ?: "{}"
-
-            controls.update { it.copy(isRunning = true, errorCode = null, errorMessage = null, awaitingActionId = null) }
+        controls.update { it.copy(isRunning = true, errorCode = null, errorMessage = null, awaitingActionId = null) }
+        launchRun {
+            val row = waitingCard(messageId) ?: return@launchRun
             dao.upsert(row.copy(toolStatus = AssistantToolStatus.RUNNING))
 
-            val call = AiToolCall(id = callId, name = toolName, argumentsJson = argsJson)
-            val resultJson = try {
+            val call = AiToolCall(
+                id = row.toolCallId ?: row.id,
+                name = row.toolName.orEmpty(),
+                argumentsJson = row.toolArgsJson ?: "{}",
+            )
+            try {
                 val res = toolRegistry.execute(call, decisionOverride = decisionOverride)
-                dao.upsert(
-                    row.copy(
-                        text = res,
-                        toolStatus = AssistantToolStatus.CONFIRMED,
-                    ),
-                )
-                res
+                dao.upsert(row.copy(text = res, toolStatus = AssistantToolStatus.CONFIRMED))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val errPayload = """{"error":"${(e.message ?: "Action failed").replace("\"", "'")}"}"""
-                dao.upsert(
-                    row.copy(
-                        text = errPayload,
-                        toolStatus = AssistantToolStatus.FAILED,
-                    ),
-                )
-                errPayload
+                dao.upsert(row.copy(text = errPayload, toolStatus = AssistantToolStatus.FAILED))
             }
-
-            if (resultJson.isNotEmpty() && config.isConfigured) {
-                runAgentLoop(config)
-            } else {
-                controls.update { it.copy(isRunning = false) }
-            }
+            continueWhenAllDecided(config)
         }
     }
 
     fun cancelToolAction(messageId: String) {
         if (controls.value.isRunning) return
         val config = uiState.value.providerConfig
-        viewModelScope.launch {
-            val row = dao.getById(messageId) ?: return@launch
-            if (row.toolStatus != AssistantToolStatus.AWAITING_CONFIRMATION) return@launch
+        controls.update { it.copy(isRunning = true) }
+        launchRun {
+            val row = waitingCard(messageId) ?: return@launchRun
             dao.upsert(
                 row.copy(
                     text = """{"cancelled_by_user":true}""",
                     toolStatus = AssistantToolStatus.CANCELLED,
                 ),
             )
-            if (config != null && config.isConfigured) {
-                activeRunJob?.cancel()
-                activeRunJob = viewModelScope.launch {
-                    runAgentLoop(config)
-                }
-            }
+            continueWhenAllDecided(config)
+        }
+    }
+
+    /** The card if it still waits. Otherwise ends the run, because there is nothing left to do. */
+    private suspend fun waitingCard(messageId: String): AssistantMessageEntity? {
+        val row = dao.getById(messageId)
+            ?.takeIf { it.toolStatus == AssistantToolStatus.AWAITING_CONFIRMATION && it.toolName != null }
+        if (row == null) controls.update { it.copy(isRunning = false) }
+        return row
+    }
+
+    /** The model gets its answer only when the user has decided every card it asked for. */
+    private suspend fun continueWhenAllDecided(config: AiProviderConfig?) {
+        if (config?.isConfigured != true || AssistantHistory.hasWaitingCards(dao.getAll())) {
+            controls.update { it.copy(isRunning = false) }
+        } else {
+            runAgentLoop(config)
         }
     }
 
@@ -243,7 +257,7 @@ class AssistantViewModel(
         try {
             val systemPrompt = AppToolRegistry.systemPrompt(nowProvider().toString())
             repeat(AppToolRegistry.MAX_TOOL_TURNS) {
-                val history = buildConversationMessages(dao.getAll())
+                val history = AssistantHistory.toMessages(dao.getAll())
                 val response = llmClient.complete(
                     config = config,
                     systemPrompt = systemPrompt,
@@ -325,7 +339,6 @@ class AssistantViewModel(
                 }
 
                 if (confirmCalls.isNotEmpty()) {
-                    controls.update { it.copy(isRunning = false) }
                     for (call in confirmCalls) {
                         val risk = toolRegistry.riskOf(call.name)
                         dao.upsert(
@@ -341,6 +354,7 @@ class AssistantViewModel(
                             ),
                         )
                     }
+                    controls.update { it.copy(isRunning = false) }
                     return
                 }
             }
@@ -353,7 +367,7 @@ class AssistantViewModel(
                 )
             }
         } catch (e: CancellationException) {
-            controls.update { it.copy(isRunning = false) }
+            // Whoever cancelled this run has already set the state for what comes next.
             throw e
         } catch (e: AiException) {
             controls.update {
@@ -374,59 +388,7 @@ class AssistantViewModel(
         }
     }
 
-    private fun buildConversationMessages(rows: List<AssistantMessageEntity>): List<AiMessage> {
-        val recent = if (rows.size > MAX_HISTORY_ROWS) rows.takeLast(MAX_HISTORY_ROWS) else rows
-        return recent.mapNotNull { row ->
-            when (row.role) {
-                AssistantMessageRole.USER -> AiMessage(
-                    role = AiRole.USER,
-                    content = row.text.orEmpty(),
-                )
-
-                AssistantMessageRole.ASSISTANT -> {
-                    val toolCalls = row.toolArgsJson?.let { raw ->
-                        runCatching { RafiqJson.decodeFromString<List<AiToolCall>>(raw) }.getOrNull()
-                    }.orEmpty()
-                    if (row.text.isNullOrBlank() && toolCalls.isEmpty()) {
-                        null
-                    } else {
-                        AiMessage(
-                            role = AiRole.ASSISTANT,
-                            content = row.text,
-                            toolCalls = toolCalls,
-                        )
-                    }
-                }
-
-                AssistantMessageRole.TOOL -> {
-                    // Only include completed/resolved tool turns when calling the LLM again.
-                    val resolved = row.toolStatus in RESOLVED_TOOL_STATUSES
-                    if (!resolved) {
-                        null
-                    } else {
-                        AiMessage(
-                            role = AiRole.TOOL,
-                            content = row.text.orEmpty(),
-                            toolCallId = row.toolCallId,
-                            toolName = row.toolName,
-                        )
-                    }
-                }
-
-                else -> null
-            }
-        }
-    }
-
     companion object {
-        private const val MAX_HISTORY_ROWS = 40
-        private val RESOLVED_TOOL_STATUSES = setOf(
-            AssistantToolStatus.DONE,
-            AssistantToolStatus.CONFIRMED,
-            AssistantToolStatus.CANCELLED,
-            AssistantToolStatus.FAILED,
-        )
-
         fun summarizeArgs(argsJson: String?): List<Pair<String, String>> {
             if (argsJson.isNullOrBlank()) return emptyList()
             val obj = runCatching { RafiqJson.parseToJsonElement(argsJson).jsonObject }.getOrNull()

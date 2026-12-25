@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -96,6 +99,7 @@ fun AiProviderSettingsScreen(
     val tokens = RafiqTheme.tokens
     var showApiKey by remember { mutableStateOf(false) }
     var showRemoveDialog by rememberSaveable { mutableStateOf(false) }
+    var showModelPicker by remember { mutableStateOf(false) }
 
     val availablePresets = remember {
         AiProviderPreset.entries.filter { BuildConfig.DEBUG || !it.isDebugLocalOnly }
@@ -229,7 +233,7 @@ fun AiProviderSettingsScreen(
                             value = uiState.model,
                             onValueChange = viewModel::onModelChange,
                             label = { Text(stringResource(R.string.ai_provider_model_label)) },
-                            placeholder = { Text("gpt-4o-mini") },
+                            placeholder = { Text(stringResource(R.string.ai_provider_model_placeholder)) },
                             singleLine = true,
                             textStyle = tokens.codeTextStyle.copy(
                                 color = tokens.text,
@@ -240,6 +244,28 @@ fun AiProviderSettingsScreen(
                                 .fillMaxWidth()
                                 .testTag("ai_provider_model_input"),
                         )
+
+                        if (uiState.isModelUnknown) {
+                            Text(
+                                text = stringResource(R.string.ai_error_unknown_model),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.danger,
+                                modifier = Modifier.testTag("ai_provider_model_unknown"),
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.loadModels()
+                                showModelPicker = true
+                            },
+                            enabled = uiState.canLoadModels,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = RafiqDimens.MinTouchTarget)
+                                .testTag("ai_provider_choose_model_button"),
+                        ) {
+                            Text(stringResource(R.string.ai_provider_choose_model_button))
+                        }
 
                         OutlinedTextField(
                             value = uiState.apiKey,
@@ -443,6 +469,17 @@ fun AiProviderSettingsScreen(
         }
     }
 
+    if (showModelPicker) {
+        ModelPickerDialog(
+            status = uiState.modelList,
+            onPick = { id ->
+                viewModel.onModelChange(id)
+                showModelPicker = false
+            },
+            onDismiss = { showModelPicker = false },
+        )
+    }
+
     if (showRemoveDialog) {
         AlertDialog(
             onDismissRequest = { showRemoveDialog = false },
@@ -467,6 +504,107 @@ fun AiProviderSettingsScreen(
             },
         )
     }
+}
+
+@Composable
+private fun providerErrorText(code: String, message: String): String = when (code) {
+    "unauthorized" -> stringResource(R.string.ai_error_unauthorized)
+    "forbidden" -> stringResource(R.string.ai_error_forbidden)
+    "rate_limited" -> stringResource(R.string.ai_error_rate_limited)
+    "cleartext_blocked" -> stringResource(R.string.ai_error_cleartext)
+    "invalid_url" -> stringResource(R.string.ai_error_invalid_url)
+    "network_error" -> stringResource(R.string.ai_error_unreachable)
+    "unknown_model" -> stringResource(R.string.ai_error_unknown_model)
+    else -> message
+}
+
+@Composable
+private fun ModelPickerDialog(
+    status: ModelListStatus,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val tokens = RafiqTheme.tokens
+    var query by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = tokens.surface,
+        modifier = Modifier.testTag("ai_model_picker"),
+        title = { Text(stringResource(R.string.ai_provider_choose_model_title), color = tokens.text) },
+        text = {
+            when (status) {
+                ModelListStatus.Idle, ModelListStatus.Loading -> CircularProgressIndicator(
+                    strokeWidth = 2.dp,
+                    color = tokens.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+
+                is ModelListStatus.Failure -> Text(
+                    text = stringResource(
+                        R.string.ai_provider_models_failed,
+                        providerErrorText(status.code, status.message),
+                    ),
+                    color = tokens.mutedText,
+                    modifier = Modifier.testTag("ai_model_picker_error"),
+                )
+
+                is ModelListStatus.Loaded -> {
+                    val matches = remember(status, query) {
+                        status.models.filter {
+                            it.id.contains(query.trim(), ignoreCase = true) ||
+                                it.name.contains(query.trim(), ignoreCase = true)
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            label = { Text(stringResource(R.string.ai_provider_models_search)) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("ai_model_picker_search"),
+                        )
+                        if (matches.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.ai_provider_models_empty),
+                                color = tokens.mutedText,
+                            )
+                        }
+                        LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                            items(items = matches, key = { it.id }) { model ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = RafiqDimens.MinTouchTarget)
+                                        .clickable { onPick(model.id) }
+                                        .padding(vertical = 8.dp)
+                                        .testTag("ai_model_${model.id}"),
+                                ) {
+                                    LtrMonoText(
+                                        text = model.id,
+                                        style = MaterialTheme.typography.bodyMedium.copy(color = tokens.text),
+                                    )
+                                    if (model.name != model.id) {
+                                        Text(
+                                            text = model.name,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = tokens.mutedText,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.new_task_close_cd), color = tokens.mutedText)
+            }
+        },
+    )
 }
 
 @Composable
@@ -501,15 +639,7 @@ private fun TestStatusBanner(status: ProviderTestStatus) {
         }
 
         is ProviderTestStatus.Failure -> {
-            val friendly = when (status.code) {
-                "unauthorized" -> stringResource(R.string.ai_error_unauthorized)
-                "forbidden" -> stringResource(R.string.ai_error_forbidden)
-                "rate_limited" -> stringResource(R.string.ai_error_rate_limited)
-                "cleartext_blocked" -> stringResource(R.string.ai_error_cleartext)
-                "invalid_url" -> stringResource(R.string.ai_error_invalid_url)
-                "network_error" -> stringResource(R.string.ai_error_unreachable)
-                else -> status.message
-            }
+            val friendly = providerErrorText(status.code, status.message)
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = tokens.dangerContainer,
