@@ -197,7 +197,7 @@
     <string name="settings_pair_again">إعادة الاقتران</string>
     <string name="settings_forget_server">نسيان هذا الخادم</string>
     <string name="settings_forget_dialog_title">نسيان هذا الخادم؟</string>
-    <string name="settings_forget_dialog_body">يُلغي هذا ربط هذا الهاتف على الخادم ويمسح المهام والموافقات وسجل المحادثات ورمز الاقتران المخزّن على هذا الهاتف. ستحتاج إلى الاقتران مجدداً لإعادة الاتصال.</string>
+    <string name="settings_forget_dialog_body">يُلغي هذا ربط هذا الهاتف على الخادم ويمسح من هذا الهاتف المهام والمهام المجدولة والموافقات وسجل المحادثات والمساعد والسجلات والتنبيهات ومفتاح مزوّد الذكاء الاصطناعي ورمز الاقتران. ستحتاج إلى الاقتران مجدداً لإعادة الاتصال.</string>
     <string name="settings_forget_confirm">نسيان الخادم</string>
     <string name="settings_forget_dismiss">إلغاء</string>
 
@@ -509,6 +509,12 @@
     <string name="scheduled_tasks_title">المهام المجدولة</string>
     <string name="scheduled_runs_on_phone">تعمل من هذا الهاتف</string>
     <string name="scheduled_tasks_empty">لا توجد مهام مجدولة محلياً بعد.</string>
+    <string name="scheduled_problem_retrying">تعذّر الوصول إلى خادمك. سيحاول رفيق مجدداً.</string>
+    <string name="scheduled_problem_unreachable">لم تبدأ المهمة. تعذّر على رفيق الوصول إلى خادمك لمدة ساعة.</string>
+    <string name="scheduled_problem_unsure">ربما بدأت هذه المهمة وربما لم تبدأ، لأن الاتصال انقطع. تحقق من مهامك قبل أن تبدأها مجدداً.</string>
+    <string name="scheduled_problem_found">انقطع الاتصال أثناء بدء هذه المهمة. وُجدت على خادمك مهمة بالاسم نفسه، لذلك لم يبدأها رفيق مرة أخرى.</string>
+    <string name="scheduled_problem_other_server">لم تبدأ المهمة. لم تُجدول للخادم المقترن به هذا الهاتف الآن.</string>
+    <string name="scheduled_problem_refused">لم تبدأ المهمة. لم يقبلها خادمك.</string>
 
     <!-- Stay connected -->
     <string name="notification_channel_connection">الاتصال</string>

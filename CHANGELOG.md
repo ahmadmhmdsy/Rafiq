@@ -2,6 +2,15 @@
 
 The app and the server share one version number.
 
+## Unreleased
+
+### Fixed
+- Forgetting a server now also clears its scheduled tasks, the assistant's chat, the logs and every alert
+  from the phone. A scheduled task only runs on the server it was made for.
+- A scheduled task that can't reach your server is tried again for an hour, and then you get an alert. After
+  a dropped connection, Rafiq first checks whether the task already started.
+- The app's logs are left out of phone backups and transfers.
+
 ## 0.9.0 (2026-12-23)
 
 First version prepared for other people to use.
