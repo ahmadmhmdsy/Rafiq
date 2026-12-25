@@ -15,6 +15,7 @@ import app.rafiq.data.RafiqLog
 import app.rafiq.data.fake.FakeAgentApi
 import app.rafiq.data.fake.FakeBackendState
 import app.rafiq.data.push.PushCatchUp
+import app.rafiq.data.push.PushCatchUpResult
 import app.rafiq.data.push.PushFetchWorker
 import app.rafiq.data.push.RafiqNotifier
 import app.rafiq.domain.AppSettings
@@ -76,7 +77,7 @@ class AlertSafetyTest {
             payload = payload,
             attempt = attempt,
             log = log,
-            catchUp = { if (error != null) throw error },
+            catchUp = { if (error != null) throw error else PushCatchUpResult() },
             onMissed = { notifier.postMissedAlert(it.kind) },
         )
 
