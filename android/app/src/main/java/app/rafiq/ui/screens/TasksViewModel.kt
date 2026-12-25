@@ -14,6 +14,7 @@ import app.rafiq.data.OfflineException
 import app.rafiq.data.SyncRepository
 import app.rafiq.data.repository.ApprovalsRepository
 import app.rafiq.data.repository.TasksRepository
+import app.rafiq.domain.isStoppedOrFailed
 import app.rafiq.ui.components.UiError
 import app.rafiq.ui.components.isActivelyRunning
 import app.rafiq.ui.components.isQueued
@@ -74,7 +75,7 @@ data class TaskTreeNode(
     val children: List<Task> = emptyList(),
 ) {
     val needsYouChildCount: Int
-        get() = children.count { it.state == TaskState.NEEDS_YOU }
+        get() = children.count { it.needsOwner() }
 
     val activeChildCount: Int
         get() = children.count { it.isActivelyRunning() }
@@ -83,11 +84,13 @@ data class TaskTreeNode(
         get() = children.count { it.isQueued() }
 }
 
+/** Stopped and failed tasks wait for their owner just like the ones that ask for something. */
+private fun Task.needsOwner(): Boolean = state == TaskState.NEEDS_YOU || state.isStoppedOrFailed()
+
 data class TasksUiState(
     val needsYouNodes: List<TaskTreeNode> = emptyList(),
     val workingNodes: List<TaskTreeNode> = emptyList(),
     val queuedNodes: List<TaskTreeNode> = emptyList(),
-    val blockedOrFailedNodes: List<TaskTreeNode> = emptyList(),
     val doneRecentNodes: List<TaskTreeNode> = emptyList(),
     val doneOlderNodes: List<TaskTreeNode> = emptyList(),
     val cancelledNodes: List<TaskTreeNode> = emptyList(),
@@ -105,7 +108,6 @@ data class TasksUiState(
     val needsYou: List<Task> get() = needsYouNodes.map { it.parent }
     val working: List<Task> get() = workingNodes.map { it.parent }
     val queued: List<Task> get() = queuedNodes.map { it.parent }
-    val blockedOrFailed: List<Task> get() = blockedOrFailedNodes.map { it.parent }
     val doneRecent: List<Task> get() = doneRecentNodes.map { it.parent }
     val doneOlder: List<Task> get() = doneOlderNodes.map { it.parent }
     val cancelled: List<Task> get() = cancelledNodes.map { it.parent }
@@ -118,7 +120,6 @@ data class TasksUiState(
             needsYouNodes.isEmpty() &&
             workingNodes.isEmpty() &&
             queuedNodes.isEmpty() &&
-            blockedOrFailedNodes.isEmpty() &&
             doneRecentNodes.isEmpty() &&
             doneOlderNodes.isEmpty() &&
             cancelledNodes.isEmpty()
@@ -156,11 +157,14 @@ class TasksViewModel(
 
         val nodes = groupTasksIntoTree(tasks)
         val needsYouNodes = when (filter) {
-            TaskFilter.ALL -> nodes.filter { it.parent.state == TaskState.NEEDS_YOU }
+            TaskFilter.ALL -> nodes.filter { it.parent.needsOwner() }
             TaskFilter.NEEDS_YOU -> nodes.filter {
-                it.parent.state == TaskState.NEEDS_YOU || it.needsYouChildCount > 0
+                it.parent.needsOwner() || it.needsYouChildCount > 0
             }
             else -> emptyList()
+        }.sortedBy {
+            // Approvals run out of time, so stopped and failed tasks never push them down.
+            it.parent.state.isStoppedOrFailed()
         }
         val workingNodes = when (filter) {
             TaskFilter.ALL -> nodes.filter { it.parent.isActivelyRunning() }
@@ -177,13 +181,6 @@ class TasksViewModel(
                     (!it.parent.isActivelyRunning() && it.queuedChildCount > 0)
             }
             else -> emptyList()
-        }
-        val blockedOrFailedNodes = if (filter == TaskFilter.ALL) {
-            nodes.filter {
-                it.parent.state == TaskState.BLOCKED || it.parent.state == TaskState.FAILED
-            }
-        } else {
-            emptyList()
         }
         val allDoneNodes = if (filter == TaskFilter.ALL || filter == TaskFilter.DONE) {
             nodes.filter { it.parent.state == TaskState.DONE }
@@ -203,7 +200,6 @@ class TasksViewModel(
             needsYouNodes = needsYouNodes,
             workingNodes = workingNodes,
             queuedNodes = queuedNodes,
-            blockedOrFailedNodes = blockedOrFailedNodes,
             doneRecentNodes = doneRecentNodes,
             doneOlderNodes = doneOlderNodes,
             cancelledNodes = cancelledNodes,

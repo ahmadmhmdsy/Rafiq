@@ -324,7 +324,21 @@ class TaskDetailViewModel(
     fun sendReply() {
         val text = controls.value.replyDraft.trim()
         if (text.isEmpty() || controls.value.isSendingReply) return
+        controls.value = controls.value.copy(replyDraft = "")
+        sendMessage(text) {
+            if (controls.value.replyDraft.isBlank()) {
+                controls.value = controls.value.copy(replyDraft = text)
+            }
+        }
+    }
 
+    /** Puts a stopped or failed task back to work. A reply being typed stays in its field. */
+    fun continueTask(message: String) {
+        if (controls.value.isSendingReply || controls.value.isRunningAction) return
+        sendMessage(message)
+    }
+
+    private fun sendMessage(text: String, onNotSent: () -> Unit = {}) {
         val pendingId = UUID.randomUUID().toString()
         val entry = PendingReplyEntry(
             id = pendingId,
@@ -334,7 +348,6 @@ class TaskDetailViewModel(
         )
         pendingReplies.value = pendingReplies.value + entry
         controls.value = controls.value.copy(
-            replyDraft = "",
             isSendingReply = true,
             actionError = null,
         )
@@ -342,11 +355,14 @@ class TaskDetailViewModel(
         viewModelScope.launch {
             runCatching {
                 agentApi.sendToTask(taskId, text)
-                syncRepository.refresh()
+            }.onSuccess {
+                // The message is with the server now, so a failed refresh must not invite the
+                // user to send it again. The event stream brings the new state anyway.
+                runCatching { syncRepository.refresh() }
             }.onFailure { error ->
                 pendingReplies.value = pendingReplies.value.filterNot { it.id == pendingId }
+                onNotSent()
                 controls.value = controls.value.copy(
-                    replyDraft = if (controls.value.replyDraft.isBlank()) text else controls.value.replyDraft,
                     actionError = error.toUiError(R.string.error_send_reply),
                 )
             }

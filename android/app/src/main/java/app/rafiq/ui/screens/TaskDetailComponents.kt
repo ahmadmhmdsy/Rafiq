@@ -13,10 +13,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAddCheck
@@ -665,8 +668,10 @@ private fun MilestoneRow(item: TimelineItem.StatusMilestone) {
     }
 }
 
+/** Why the task stopped or failed. A long reason scrolls, so the buttons below stay in reach. */
 @Composable
-fun BlockedReasonBanner(
+fun StopReasonBanner(
+    label: String,
     reason: String,
     modifier: Modifier = Modifier,
 ) {
@@ -692,9 +697,14 @@ fun BlockedReasonBanner(
                 tint = tokens.danger,
                 modifier = Modifier.size(20.dp),
             )
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(max = 120.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 Text(
-                    text = stringResource(R.string.task_detail_blocked_label),
+                    text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = tokens.danger,
                 )

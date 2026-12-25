@@ -68,6 +68,7 @@ import app.rafiq.ui.components.rafiqAccentStripe
 import app.rafiq.ui.components.rafiqShimmer
 import app.rafiq.ui.components.rafiqTopSheen
 import app.rafiq.ui.components.relativeTimeLabel
+import app.rafiq.ui.components.stopReasonText
 import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqTheme
 import java.time.Duration
@@ -412,7 +413,7 @@ fun SubAgentsListSection(
                         )
                     }
 
-                    val summaryText = child.needsYouReason ?: child.summary
+                    val summaryText = child.stopReasonText() ?: child.needsYouReason ?: child.summary
                     if (!summaryText.isNullOrBlank()) {
                         BidiDirectionBlock(summaryText) {
                             Text(

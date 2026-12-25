@@ -20,7 +20,6 @@
     <string name="tasks_select_prompt">اختر مهمة لعرض سجلّها وتغييراتها.</string>
     <string name="tasks_section_needs_you">بانتظارك</string>
     <string name="tasks_section_working">قيد العمل</string>
-    <string name="tasks_section_blocked_failed">موقوفة أو فشلت</string>
     <string name="tasks_section_done">مكتملة</string>
     <string name="tasks_section_cancelled">ملغاة</string>
     <string name="tasks_section_cancelled_count">ملغاة (%1$d)</string>
@@ -86,6 +85,17 @@
     <string name="task_detail_cancel_confirm">إلغاء المهمة</string>
     <string name="task_detail_cancel_dismiss">إبقاء قيد العمل</string>
     <string name="task_detail_blocked_label">موقوفة</string>
+    <string name="task_detail_cancel_dialog_body_stopped">توقف الوكيل بالفعل. ستنتقل المهمة إلى الملغاة ولن يمكن متابعتها.</string>
+    <string name="task_detail_cancel_dismiss_stopped">إبقاء المهمة</string>
+    <string name="task_detail_action_continue">متابعة</string>
+    <string name="task_detail_continue_message">تابع من حيث توقفت. افحص الحالة الحالية للملفات أولاً.\n\nالمهمة: %1$s</string>
+    <string name="task_detail_never_started">لم تبدأ هذه المهمة أصلاً، فلا يوجد ما يُتابَع. ألغِها وابدأ مهمة جديدة.</string>
+    <string name="task_reason_server_restarted">أُعيد تشغيل الخادم بينما كان الوكيل يعمل.</string>
+    <string name="task_reason_agent_stopped">توقف الوكيل بشكل غير متوقع.</string>
+    <string name="task_reason_agent_stopped_code">توقف الوكيل بشكل غير متوقع (رمز الخروج \u2066%1$s\u2069).</string>
+    <string name="task_reason_command_not_found">لم يُعثر على أمر الوكيل على الحاسوب: \u2066%1$s\u2069</string>
+    <string name="task_reason_agent_not_in_config">لم يعد الوكيل \u2066%1$s\u2069 موجوداً في ملف config.yaml على الخادم.</string>
+    <string name="task_reason_unknown">لم يذكر الخادم السبب.</string>
     <string name="task_detail_reply_placeholder">أرسل رداً إلى الوكيل…</string>
     <string name="task_detail_send_cd">إرسال الرد</string>
 
@@ -503,6 +513,14 @@
     <string name="assistant_confirm_action_title">تأكيد الإجراء</string>
     <string name="assistant_confirm_approval_title">قرار موافقة مطلوب</string>
     <string name="assistant_approval_lock_note">يتطلب تأكيد قفل الهاتف للموافقة.</string>
+    <string name="assistant_suggests_approve">يقترح المساعد: الموافقة</string>
+    <string name="assistant_suggests_deny">يقترح المساعد: الرفض</string>
+    <string name="assistant_approval_loading">جارٍ تحميل طلب الموافقة…</string>
+    <string name="assistant_approval_missing">لا يوجد طلب موافقة كهذا على خادمك. ربما أخطأ المساعد في تحديده، فلا يوجد ما توافق عليه.</string>
+    <string name="assistant_approval_not_loaded">تعذّر تحميل طلب الموافقة. يمكنك اتخاذ القرار بعد أن يظهر هنا.</string>
+    <string name="assistant_approval_changed">تغيّر هذا الطلب بعد عرضه، لذلك لم يُرسل شيء. اقرأه مجدداً قبل أن تقرر.</string>
+    <string name="assistant_approval_not_checked">تعذّر التحقق من هذا الطلب مع خادمك، لذلك لم يُرسل شيء. حاول مجدداً.</string>
+    <string name="assistant_approval_close">إغلاق</string>
     <string name="assistant_action_confirm">تأكيد</string>
     <string name="assistant_action_confirmed">تم التأكيد</string>
     <string name="assistant_action_cancelled">أُلغي</string>

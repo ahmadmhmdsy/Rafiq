@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.rafiq.R
+import app.rafiq.core.contracts.Approval
 import app.rafiq.core.contracts.Decision
 import app.rafiq.data.local.AssistantMessageEntity
 import app.rafiq.data.local.AssistantMessageRole
@@ -82,6 +84,7 @@ import app.rafiq.ui.components.rafiqAccentStripe
 import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqTheme
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 @Composable
 fun ChatModeSwitcherBar(
@@ -193,8 +196,11 @@ fun AssistantChatBody(
     onRetry: () -> Unit,
     onDismissError: () -> Unit,
     onStarterClick: (String) -> Unit,
-    onConfirmAction: (String, Decision?) -> Unit,
+    onConfirmAction: (String) -> Unit,
     onCancelAction: (String) -> Unit,
+    onDecideApproval: (String, Approval, Decision) -> Unit,
+    onRetryApprovals: () -> Unit,
+    nowProvider: () -> Instant,
     modifier: Modifier = Modifier,
 ) {
     val tokens = RafiqTheme.tokens
@@ -320,31 +326,30 @@ fun AssistantChatBody(
                             AssistantMessageRole.TOOL -> {
                                 val isConfirmCard = row.toolRisk == AiToolRisk.CONFIRM_ACTION.name ||
                                     row.toolRisk == AiToolRisk.CONFIRM_APPROVAL.name
-                                if (isConfirmCard) {
-                                    val isApproval = row.toolRisk == AiToolRisk.CONFIRM_APPROVAL.name
-                                    val approvePromptTitle = stringResource(R.string.approval_auth_title)
-                                    val approvePromptSub = stringResource(
-                                        R.string.approval_auth_subtitle,
-                                        row.toolName.orEmpty(),
-                                    )
-                                    AssistantConfirmationCard(
+                                val approvalCard = approvalToShow(row, uiState.approvalCards[row.id])
+                                if (approvalCard != null) {
+                                    AssistantApprovalCard(
                                         row = row,
-                                        isApproval = isApproval,
+                                        card = approvalCard,
+                                        isBusy = uiState.isRunning,
                                         confirmBeforeApprove = uiState.confirmBeforeApprove,
-                                        onConfirm = { decision ->
-                                            if (isApproval && decision == Decision.APPROVE && uiState.confirmBeforeApprove) {
+                                        nowProvider = nowProvider,
+                                        onDecide = { approval, decision ->
+                                            if (decision == Decision.APPROVE && uiState.confirmBeforeApprove) {
                                                 scope.launch {
-                                                    val activity = context.findFragmentActivity()
                                                     when (
                                                         val res = authenticator.authenticate(
-                                                            activity = activity,
-                                                            title = approvePromptTitle,
-                                                            subtitle = approvePromptSub,
+                                                            activity = context.findFragmentActivity(),
+                                                            title = context.getString(R.string.approval_auth_title),
+                                                            subtitle = context.getString(
+                                                                R.string.approval_auth_subtitle,
+                                                                approval.title,
+                                                            ),
                                                         )
                                                     ) {
                                                         is DeviceAuthResult.Authenticated -> {
                                                             authErrorMessage = null
-                                                            onConfirmAction(row.id, decision)
+                                                            onDecideApproval(row.id, approval, decision)
                                                         }
 
                                                         is DeviceAuthResult.Error -> {
@@ -355,9 +360,17 @@ fun AssistantChatBody(
                                                     }
                                                 }
                                             } else {
-                                                onConfirmAction(row.id, decision)
+                                                onDecideApproval(row.id, approval, decision)
                                             }
                                         },
+                                        onClose = { onCancelAction(row.id) },
+                                        onRetry = onRetryApprovals,
+                                    )
+                                } else if (isConfirmCard) {
+                                    AssistantConfirmationCard(
+                                        row = row,
+                                        isApproval = row.toolRisk == AiToolRisk.CONFIRM_APPROVAL.name,
+                                        onConfirm = { onConfirmAction(row.id) },
                                         onCancel = { onCancelAction(row.id) },
                                     )
                                 } else {
@@ -621,8 +634,7 @@ private fun AssistantToolStatusChip(row: AssistantMessageEntity) {
 private fun AssistantConfirmationCard(
     row: AssistantMessageEntity,
     isApproval: Boolean,
-    confirmBeforeApprove: Boolean,
-    onConfirm: (Decision?) -> Unit,
+    onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
     val tokens = RafiqTheme.tokens
@@ -695,24 +707,12 @@ private fun AssistantConfirmationCard(
                         text = key,
                         style = MaterialTheme.typography.labelSmall.copy(color = tokens.mutedText),
                     )
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = tokens.text,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    ConfirmationValue(rowId = row.id, name = key, value = value)
                 }
             }
 
-            if (isPending) {
-                if (isApproval && confirmBeforeApprove) {
-                    Text(
-                        text = stringResource(R.string.assistant_approval_lock_note),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tokens.mutedText,
-                    )
-                }
+            // An approval that still waits has its own card, so it never gets these buttons.
+            if (isPending && !isApproval) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -720,7 +720,7 @@ private fun AssistantConfirmationCard(
                     OutlinedButton(
                         onClick = {
                             view.performRejectHaptic()
-                            if (isApproval) onConfirm(Decision.DENY) else onCancel()
+                            onCancel()
                         },
                         border = BorderStroke(1.dp, tokens.borderStrong),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.danger),
@@ -729,16 +729,12 @@ private fun AssistantConfirmationCard(
                             .defaultMinSize(minHeight = RafiqDimens.MinTouchTarget)
                             .testTag("assistant_action_cancel_${row.id}"),
                     ) {
-                        Text(
-                            stringResource(
-                                if (isApproval) R.string.approval_deny else R.string.task_detail_action_cancel,
-                            ),
-                        )
+                        Text(stringResource(R.string.task_detail_action_cancel))
                     }
                     Button(
                         onClick = {
                             view.performConfirmHaptic()
-                            if (isApproval) onConfirm(Decision.APPROVE) else onConfirm(null)
+                            onConfirm()
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isDestructive) tokens.danger else tokens.primary,
@@ -749,11 +745,7 @@ private fun AssistantConfirmationCard(
                             .defaultMinSize(minHeight = RafiqDimens.MinTouchTarget)
                             .testTag("assistant_action_confirm_${row.id}"),
                     ) {
-                        Text(
-                            stringResource(
-                                if (isApproval) R.string.approval_approve else R.string.assistant_action_confirm,
-                            ),
-                        )
+                        Text(stringResource(R.string.assistant_action_confirm))
                     }
                 }
             } else {
@@ -771,6 +763,36 @@ private fun AssistantConfirmationCard(
                     color = stripeColor,
                 )
             }
+        }
+    }
+}
+
+/** Long values start with four lines, and the user can open the rest before they confirm. */
+@Composable
+private fun ConfirmationValue(rowId: String, name: String, value: String) {
+    val tokens = RafiqTheme.tokens
+    var expanded by rememberSaveable(rowId, name) { mutableStateOf(false) }
+    var isLong by remember(rowId, name, value) { mutableStateOf(false) }
+    Text(
+        text = value,
+        style = MaterialTheme.typography.bodySmall,
+        color = tokens.text,
+        maxLines = if (expanded) Int.MAX_VALUE else 4,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layout -> if (layout.hasVisualOverflow) isLong = true },
+    )
+    if (isLong || expanded) {
+        TextButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier
+                .defaultMinSize(minHeight = RafiqDimens.MinTouchTarget)
+                .testTag("assistant_value_show_all_${rowId}_$name"),
+        ) {
+            Text(
+                text = stringResource(if (expanded) R.string.approval_show_less else R.string.approval_show_all),
+                style = MaterialTheme.typography.labelMedium,
+                color = tokens.primary,
+            )
         }
     }
 }

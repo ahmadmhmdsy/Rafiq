@@ -20,7 +20,6 @@
     <string name="tasks_select_prompt">Select a task to view its timeline and changes.</string>
     <string name="tasks_section_needs_you">Needs you</string>
     <string name="tasks_section_working">Working</string>
-    <string name="tasks_section_blocked_failed">Blocked or failed</string>
     <string name="tasks_section_done">Done</string>
     <string name="tasks_section_cancelled">Cancelled</string>
     <string name="tasks_section_cancelled_count">Cancelled (%1$d)</string>
@@ -86,6 +85,17 @@
     <string name="task_detail_cancel_confirm">Cancel task</string>
     <string name="task_detail_cancel_dismiss">Keep running</string>
     <string name="task_detail_blocked_label">Blocked</string>
+    <string name="task_detail_cancel_dialog_body_stopped">The agent has already stopped. The task moves to Cancelled and can\'t be continued.</string>
+    <string name="task_detail_cancel_dismiss_stopped">Keep task</string>
+    <string name="task_detail_action_continue">Continue</string>
+    <string name="task_detail_continue_message">Continue where you stopped. Check the current state of the files first.\n\nThe task: %1$s</string>
+    <string name="task_detail_never_started">This task never started, so there is nothing to continue. Cancel it and start a new one.</string>
+    <string name="task_reason_server_restarted">The server restarted while the agent was working.</string>
+    <string name="task_reason_agent_stopped">The agent stopped unexpectedly.</string>
+    <string name="task_reason_agent_stopped_code">The agent stopped unexpectedly (exit code %1$s).</string>
+    <string name="task_reason_command_not_found">The agent\'s command was not found on the PC: %1$s</string>
+    <string name="task_reason_agent_not_in_config">The agent %1$s is no longer in the server\'s config.yaml.</string>
+    <string name="task_reason_unknown">The server gave no reason.</string>
     <string name="task_detail_reply_placeholder">Send a reply to the agent…</string>
     <string name="task_detail_send_cd">Send reply</string>
 
@@ -503,6 +513,14 @@
     <string name="assistant_confirm_action_title">Confirm action</string>
     <string name="assistant_confirm_approval_title">Approval decision required</string>
     <string name="assistant_approval_lock_note">Device lock confirmation is required to approve.</string>
+    <string name="assistant_suggests_approve">The assistant suggests: Approve</string>
+    <string name="assistant_suggests_deny">The assistant suggests: Deny</string>
+    <string name="assistant_approval_loading">Loading the approval…</string>
+    <string name="assistant_approval_missing">There is no such approval on your server. The assistant may have the wrong one, so there is nothing to approve.</string>
+    <string name="assistant_approval_not_loaded">Could not load this approval. You can decide once it is shown here.</string>
+    <string name="assistant_approval_changed">This request changed after it was shown, so nothing was sent. Read it again before you decide.</string>
+    <string name="assistant_approval_not_checked">Could not check this with your server, so nothing was sent. Try again.</string>
+    <string name="assistant_approval_close">Close</string>
     <string name="assistant_action_confirm">Confirm</string>
     <string name="assistant_action_confirmed">Confirmed</string>
     <string name="assistant_action_cancelled">Cancelled</string>

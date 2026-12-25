@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,6 +59,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -67,11 +71,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rafiq.R
 import app.rafiq.core.contracts.Decision
 import app.rafiq.core.contracts.TaskState
+import app.rafiq.domain.isStoppedOrFailed
 import app.rafiq.ui.components.LocalDeviceLockAuthenticator
 import app.rafiq.ui.components.UiError
 import app.rafiq.ui.components.findFragmentActivity
 import app.rafiq.ui.components.isQueued
 import app.rafiq.ui.components.performConfirmHaptic
+import app.rafiq.ui.components.stopReasonText
 import app.rafiq.ui.components.text
 import app.rafiq.ui.theme.RafiqTheme
 import kotlinx.coroutines.delay
@@ -177,11 +183,12 @@ fun TaskDetailScreen(
         },
         bottomBar = {
             if (task != null) {
+                val continueMessage = stringResource(R.string.task_detail_continue_message, task.title)
                 TaskDetailActionBar(
                     state = task.state,
-                    blockedReason = task.needsYouReason
-                        ?: task.summary
-                        ?: stringResource(R.string.task_state_blocked),
+                    stopReason = task.stopReasonText(),
+                    // Without a branch the server never made the task's folder and refuses messages.
+                    hasBranch = !task.branch.isNullOrBlank(),
                     replyDraft = uiState.replyDraft,
                     isSendingReply = uiState.isSendingReply,
                     isRunningAction = uiState.isRunningAction,
@@ -196,6 +203,7 @@ fun TaskDetailScreen(
                         }
                     },
                     onMarkDoneClick = viewModel::markDone,
+                    onContinueClick = { viewModel.continueTask(continueMessage) },
                     onReplyDraftChange = viewModel::updateReplyDraft,
                     onSendReply = viewModel::sendReply,
                 )
@@ -342,6 +350,7 @@ fun TaskDetailScreen(
     if (uiState.showCancelConfirm) {
         // A queued task has no agent yet, so "stop the running agent" would be wrong.
         val isQueued = uiState.task?.isQueued() == true
+        val isStopped = uiState.task?.state?.isStoppedOrFailed() == true
         AlertDialog(
             onDismissRequest = viewModel::dismissCancelConfirmation,
             containerColor = tokens.surface,
@@ -353,10 +362,10 @@ fun TaskDetailScreen(
             text = {
                 Text(
                     text = stringResource(
-                        if (isQueued) {
-                            R.string.task_detail_cancel_dialog_body_queued
-                        } else {
-                            R.string.task_detail_cancel_dialog_body
+                        when {
+                            isQueued -> R.string.task_detail_cancel_dialog_body_queued
+                            isStopped -> R.string.task_detail_cancel_dialog_body_stopped
+                            else -> R.string.task_detail_cancel_dialog_body
                         },
                     ),
                 )
@@ -377,10 +386,10 @@ fun TaskDetailScreen(
                 ) {
                     Text(
                         stringResource(
-                            if (isQueued) {
-                                R.string.task_detail_cancel_dismiss_queued
-                            } else {
-                                R.string.task_detail_cancel_dismiss
+                            when {
+                                isQueued -> R.string.task_detail_cancel_dismiss_queued
+                                isStopped -> R.string.task_detail_cancel_dismiss_stopped
+                                else -> R.string.task_detail_cancel_dismiss
                             },
                         ),
                     )
@@ -394,7 +403,8 @@ fun TaskDetailScreen(
 @Composable
 private fun TaskDetailActionBar(
     state: TaskState,
-    blockedReason: String,
+    stopReason: String?,
+    hasBranch: Boolean,
     replyDraft: String,
     isSendingReply: Boolean,
     isRunningAction: Boolean,
@@ -405,6 +415,7 @@ private fun TaskDetailActionBar(
     onViewChangesClick: () -> Unit,
     onReplyActionClick: () -> Unit,
     onMarkDoneClick: () -> Unit,
+    onContinueClick: () -> Unit,
     onReplyDraftChange: (String) -> Unit,
     onSendReply: () -> Unit,
 ) {
@@ -413,7 +424,7 @@ private fun TaskDetailActionBar(
     val showReplyField = forceShowReplyField ||
         state == TaskState.NEEDS_YOU ||
         state == TaskState.DONE ||
-        state == TaskState.FAILED
+        (state.isStoppedOrFailed() && hasBranch)
 
     if (state == TaskState.CANCELLED && actionError == null && !forceShowReplyField) {
         return
@@ -445,24 +456,11 @@ private fun TaskDetailActionBar(
 
                 when (state) {
                     TaskState.WORKING -> {
-                        OutlinedButton(
+                        CancelTaskButton(
                             onClick = onCancelClick,
                             enabled = !isRunningAction,
-                            border = BorderStroke(1.dp, tokens.danger),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.danger),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("task_detail_cancel_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.task_detail_action_cancel))
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
 
                     TaskState.NEEDS_YOU -> {
@@ -471,41 +469,8 @@ private fun TaskDetailActionBar(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            OutlinedButton(
-                                onClick = onViewChangesClick,
-                                enabled = !isRunningAction,
-                                border = BorderStroke(1.dp, tokens.borderStrong),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.text),
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("task_detail_view_changes_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Code,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.task_detail_action_view_changes))
-                            }
-
-                            OutlinedButton(
-                                onClick = onReplyActionClick,
-                                enabled = !isRunningAction,
-                                border = BorderStroke(1.dp, tokens.borderStrong),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.primary),
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("task_detail_reply_action_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.Reply,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.task_detail_action_reply))
-                            }
+                            ViewChangesButton(onClick = onViewChangesClick, enabled = !isRunningAction)
+                            ReplyActionButton(onClick = onReplyActionClick, enabled = !isRunningAction)
 
                             Button(
                                 onClick = {
@@ -532,11 +497,64 @@ private fun TaskDetailActionBar(
                         }
                     }
 
-                    TaskState.BLOCKED -> {
-                        BlockedReasonBanner(reason = blockedReason)
+                    TaskState.BLOCKED, TaskState.FAILED -> {
+                        // While typing, a small screen has no room for the reason as well.
+                        if (stopReason != null && !WindowInsets.isImeVisible) {
+                            StopReasonBanner(
+                                label = stringResource(
+                                    if (state == TaskState.FAILED) {
+                                        R.string.task_state_failed
+                                    } else {
+                                        R.string.task_detail_blocked_label
+                                    },
+                                ),
+                                reason = stopReason,
+                            )
+                        }
+                        if (!hasBranch) {
+                            Text(
+                                text = stringResource(R.string.task_detail_never_started),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.mutedText,
+                                modifier = Modifier.testTag("task_detail_never_started"),
+                            )
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (hasBranch) {
+                                Button(
+                                    onClick = {
+                                        view.performConfirmHaptic()
+                                        onContinueClick()
+                                    },
+                                    enabled = !isRunningAction && !isSendingReply,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = tokens.primary,
+                                        contentColor = tokens.onPrimary,
+                                    ),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("task_detail_continue_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.task_detail_action_continue))
+                                }
+                                ReplyActionButton(onClick = onReplyActionClick, enabled = !isRunningAction)
+                                ViewChangesButton(onClick = onViewChangesClick, enabled = !isRunningAction)
+                            }
+                            CancelTaskButton(onClick = onCancelClick, enabled = !isRunningAction)
+                        }
                     }
 
-                    TaskState.DONE, TaskState.FAILED, TaskState.CANCELLED -> Unit
+                    TaskState.DONE, TaskState.CANCELLED -> Unit
                 }
 
                 if (showReplyField) {
@@ -584,5 +602,70 @@ private fun TaskDetailActionBar(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ViewChangesButton(onClick: () -> Unit, enabled: Boolean) {
+    val tokens = RafiqTheme.tokens
+    ActionBarButton(
+        icon = Icons.Outlined.Code,
+        label = stringResource(R.string.task_detail_action_view_changes),
+        contentColor = tokens.text,
+        borderColor = tokens.borderStrong,
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.testTag("task_detail_view_changes_button"),
+    )
+}
+
+@Composable
+private fun ReplyActionButton(onClick: () -> Unit, enabled: Boolean) {
+    val tokens = RafiqTheme.tokens
+    ActionBarButton(
+        icon = Icons.AutoMirrored.Outlined.Reply,
+        label = stringResource(R.string.task_detail_action_reply),
+        contentColor = tokens.primary,
+        borderColor = tokens.borderStrong,
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.testTag("task_detail_reply_action_button"),
+    )
+}
+
+@Composable
+private fun CancelTaskButton(onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
+    val tokens = RafiqTheme.tokens
+    ActionBarButton(
+        icon = Icons.Outlined.Close,
+        label = stringResource(R.string.task_detail_action_cancel),
+        contentColor = tokens.danger,
+        borderColor = tokens.danger,
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.testTag("task_detail_cancel_button"),
+    )
+}
+
+@Composable
+private fun ActionBarButton(
+    icon: ImageVector,
+    label: String,
+    contentColor: Color,
+    borderColor: Color,
+    onClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        border = BorderStroke(1.dp, borderColor),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
+        modifier = modifier.defaultMinSize(minHeight = 48.dp),
+    ) {
+        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(label)
     }
 }

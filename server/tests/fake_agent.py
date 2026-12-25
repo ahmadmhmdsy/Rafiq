@@ -6,10 +6,13 @@ Prompts:
 - "hang": sleep until cancelled.
 - "env": reply with the JSON list of its environment variable names.
 - "refuse": end the turn with stop_reason refusal.
+- "max_tokens" / "max_turn_requests": end the turn with that stop_reason. With " edit" after it, write
+  notes.md first; with " silent", say nothing; with " long", say 4000 characters.
 - "cost": report cumulative session usage like the Claude adapter ($0.25 and 100/20 tokens per turn).
 - "many": send 40 small chunks quickly.
 - "die": exit with code 3 in the middle of the turn.
 - "bare": like the default, but the permission request carries only the tool call id (as dsh).
+- "two": ask for "First" and "Second" at the same time, then reply with both outcomes.
 - "no once": like the default, but no allow_once option is offered (allow_always / reject_once).
 """
 
@@ -130,10 +133,33 @@ class FakeAgent:
         if text == "refuse":
             await self.say(sid, "I can't do that.")
             return PromptResponse(stop_reason="refusal")
+        reason, _, extra = text.partition(" ")
+        if reason in ("max_tokens", "max_turn_requests"):
+            if extra == "edit":
+                (self.cwd / "notes.md").write_text("half\n", encoding="utf-8")
+            if extra != "silent":
+                await self.say(sid, "x" * 4000 if extra == "long" else "I got halfway.")
+            return PromptResponse(stop_reason=reason)
         if text == "many":
             for i in range(40):
                 await self.say(sid, f"c{i} ")
                 await asyncio.sleep(0.01)
+            return PromptResponse(stop_reason="end_turn")
+        if text == "two":
+            async def ask(n: str) -> str:
+                resp = await self.conn.request_permission(
+                    session_id=sid,
+                    tool_call=ToolCallUpdate(tool_call_id=n, title=n, kind="edit", status="pending"),
+                    options=[
+                        PermissionOption(option_id="once", name="Allow", kind="allow_once"),
+                        PermissionOption(option_id="no", name="Reject", kind="reject_once"),
+                    ],
+                )
+                chosen = getattr(resp.outcome, "option_id", None) or "cancelled"
+                await self.say(sid, f"{n}: {chosen}. ")
+                return chosen
+
+            await asyncio.gather(ask("First"), ask("Second"))
             return PromptResponse(stop_reason="end_turn")
         if text == "drift":
             self.mode = "auto"
