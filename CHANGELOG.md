@@ -4,7 +4,15 @@ The app and the server share one version number.
 
 ## Unreleased
 
+### Changed
+- AI Provider settings: choose a model from your provider's own list. Rafiq no longer fills in a model
+  name that the provider may have retired.
+- The OpenCode Go preset uses the address for Go. The old one was for pay as you go. If you already use
+  this preset, tap it once in AI Provider settings and save.
+
 ### Fixed
+- The app's assistant no longer gets stuck when you type while a confirmation waits, press Stop, or close
+  the app in the middle of an action. With several confirmations it goes on once you have decided them all.
 - An approval alert no longer gets lost when tasks are busy. The app reads the server's log to the end,
   tries again if it runs out of time, and asks for the approval itself first.
 - A very long command now keeps its end and says how many characters are hidden. The app warns you and

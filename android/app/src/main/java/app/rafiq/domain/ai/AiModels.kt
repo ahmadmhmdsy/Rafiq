@@ -16,11 +16,11 @@ enum class ChatMode {
     ASSISTANT,
 }
 
+/** Presets name no model, because providers retire models. The user picks one from the provider's list. */
 enum class AiProviderPreset(
     val id: String,
     val providerKind: LlmProviderKind,
     val defaultBaseUrl: String,
-    val defaultModel: String,
     val requiresApiKey: Boolean = true,
     val isDebugLocalOnly: Boolean = false,
 ) {
@@ -28,31 +28,26 @@ enum class AiProviderPreset(
         id = "openai",
         providerKind = LlmProviderKind.OPENAI_COMPAT,
         defaultBaseUrl = "https://api.openai.com/v1",
-        defaultModel = "gpt-4o-mini",
     ),
     OPENCODE_GO(
         id = "opencode_go",
         providerKind = LlmProviderKind.OPENAI_COMPAT,
-        defaultBaseUrl = "https://opencode.ai/inference/openai/v1",
-        defaultModel = "kimi-k3",
+        defaultBaseUrl = "https://opencode.ai/inference/go/openai/v1",
     ),
     OPENROUTER(
         id = "openrouter",
         providerKind = LlmProviderKind.OPENAI_COMPAT,
         defaultBaseUrl = "https://openrouter.ai/api/v1",
-        defaultModel = "anthropic/claude-sonnet-4",
     ),
     ANTHROPIC(
         id = "anthropic",
         providerKind = LlmProviderKind.ANTHROPIC,
         defaultBaseUrl = "https://api.anthropic.com",
-        defaultModel = "claude-sonnet-4-20250514",
     ),
     OLLAMA(
         id = "ollama",
         providerKind = LlmProviderKind.OPENAI_COMPAT,
         defaultBaseUrl = "http://10.0.2.2:11434/v1",
-        defaultModel = "llama3.2",
         requiresApiKey = false,
         isDebugLocalOnly = true,
     ),
@@ -60,7 +55,6 @@ enum class AiProviderPreset(
         id = "custom",
         providerKind = LlmProviderKind.OPENAI_COMPAT,
         defaultBaseUrl = "",
-        defaultModel = "",
         requiresApiKey = false,
     ),
     ;
@@ -76,7 +70,7 @@ data class AiProviderConfig(
     val providerKind: LlmProviderKind = LlmProviderKind.OPENAI_COMPAT,
     val presetId: String = AiProviderPreset.OPENAI.id,
     val baseUrl: String = AiProviderPreset.OPENAI.defaultBaseUrl,
-    val model: String = AiProviderPreset.OPENAI.defaultModel,
+    val model: String = "",
     val apiKey: String = "",
     val defaultChatMode: ChatMode = ChatMode.COORDINATOR,
     val maxOutputTokens: Int = DEFAULT_MAX_OUTPUT_TOKENS,
@@ -91,6 +85,12 @@ data class AiProviderConfig(
 
     companion object {
         const val DEFAULT_MAX_OUTPUT_TOKENS = 1024
+
+        /**
+         * Rafiq 0.9.0 left out of the saved text any value that equalled its default, and its default
+         * model was this one. A saved provider without a model therefore means this model.
+         */
+        const val MODEL_LEFT_OUT_BY_0_9_0 = "gpt-4o-mini"
     }
 }
 
@@ -129,6 +129,12 @@ data class AiMessage(
     val toolName: String? = null,
 )
 
+/** A model that the provider offers for the user's key. */
+data class AiModelInfo(
+    val id: String,
+    val name: String = id,
+)
+
 data class AiResponse(
     val text: String?,
     val toolCalls: List<AiToolCall> = emptyList(),
@@ -158,4 +164,8 @@ interface LlmClient {
     ): AiResponse
 
     suspend fun testConnection(config: AiProviderConfig): Result<String>
+
+    /** The models that the provider offers now. The config needs no model for this. */
+    suspend fun listModels(config: AiProviderConfig): Result<List<AiModelInfo>> =
+        Result.failure(AiException("no_model_list", "This provider has no model list"))
 }

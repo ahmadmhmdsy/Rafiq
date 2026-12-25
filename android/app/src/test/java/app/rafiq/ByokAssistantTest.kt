@@ -665,7 +665,7 @@ class ByokAssistantTest {
 
         composeTestRule.onNodeWithTag("ai_preset_opencode_go").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("https://opencode.ai/inference/openai/v1").assertIsDisplayed()
+        composeTestRule.onNodeWithText("https://opencode.ai/inference/go/openai/v1").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("ai_preset_anthropic").performClick()
         composeTestRule.waitForIdle()

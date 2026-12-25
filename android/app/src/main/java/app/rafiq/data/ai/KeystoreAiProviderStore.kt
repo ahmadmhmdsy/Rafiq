@@ -81,12 +81,22 @@ class KeystoreAiProviderStore(
             val iv = Base64.decode(ivEncoded, Base64.NO_WRAP)
             cipher.init(Cipher.DECRYPT_MODE, keyProvider(), GCMParameterSpec(GCM_TAG_BITS, iv))
             val plaintext = cipher.doFinal(Base64.decode(encoded, Base64.NO_WRAP))
-            RafiqJson.decodeFromString<AiProviderConfig>(plaintext.decodeToString())
+            decodeSaved(plaintext.decodeToString())
         }.getOrNull()
     }
 
     companion object {
         const val KEY_ALIAS = "rafiq_ai_provider"
+
+        internal fun decodeSaved(json: String): AiProviderConfig {
+            val config = RafiqJson.decodeFromString<AiProviderConfig>(json)
+            return if (config.model.isBlank()) {
+                config.copy(model = AiProviderConfig.MODEL_LEFT_OUT_BY_0_9_0)
+            } else {
+                config
+            }
+        }
+
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_BITS = 128
         val KEY_CIPHERTEXT = stringPreferencesKey("ai_provider_ciphertext")

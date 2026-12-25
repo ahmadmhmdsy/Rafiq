@@ -19,6 +19,9 @@ object AssistantToolStatus {
     const val RUNNING = "running"
     const val AWAITING_CONFIRMATION = "awaiting_confirmation"
     const val CONFIRMED = "confirmed"
+
+    /** Started but cut off by Stop or by the app closing. A confirmed action may still have happened. */
+    const val INTERRUPTED = "interrupted"
     const val CANCELLED = "cancelled"
     const val DONE = "done"
     const val FAILED = "failed"
