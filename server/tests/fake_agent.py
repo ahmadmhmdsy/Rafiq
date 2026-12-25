@@ -10,6 +10,7 @@ Prompts:
 - "many": send 40 small chunks quickly.
 - "die": exit with code 3 in the middle of the turn.
 - "bare": like the default, but the permission request carries only the tool call id (as dsh).
+- "two": ask for "First" and "Second" at the same time, then reply with both outcomes.
 - "no once": like the default, but no allow_once option is offered (allow_always / reject_once).
 """
 
@@ -134,6 +135,22 @@ class FakeAgent:
             for i in range(40):
                 await self.say(sid, f"c{i} ")
                 await asyncio.sleep(0.01)
+            return PromptResponse(stop_reason="end_turn")
+        if text == "two":
+            async def ask(n: str) -> str:
+                resp = await self.conn.request_permission(
+                    session_id=sid,
+                    tool_call=ToolCallUpdate(tool_call_id=n, title=n, kind="edit", status="pending"),
+                    options=[
+                        PermissionOption(option_id="once", name="Allow", kind="allow_once"),
+                        PermissionOption(option_id="no", name="Reject", kind="reject_once"),
+                    ],
+                )
+                chosen = getattr(resp.outcome, "option_id", None) or "cancelled"
+                await self.say(sid, f"{n}: {chosen}. ")
+                return chosen
+
+            await asyncio.gather(ask("First"), ask("Second"))
             return PromptResponse(stop_reason="end_turn")
         if text == "drift":
             self.mode = "auto"
