@@ -106,14 +106,10 @@ class AssistantViewModel(
 
     /** After the app was closed in the middle of a tool, nothing else would ever finish that tool. */
     private val startup: Job = viewModelScope.launch {
-        AssistantHistory.abandoned(dao.getAll()).forEach { dao.upsert(AssistantHistory.close(it)) }
-    }
-
-    init {
-        viewModelScope.launch {
-            startup.join()
-            loadApprovalCards()
-        }
+        val rows = dao.getAll()
+        val abandoned = AssistantHistory.abandoned(rows)
+        abandoned.forEach { dao.upsert(AssistantHistory.close(it)) }
+        loadApprovals(rows - abandoned.toSet())
     }
 
     val uiState: StateFlow<AssistantUiState> = combine(
@@ -237,18 +233,22 @@ class AssistantViewModel(
 
     /** Tries again for the cards whose approval couldn't be loaded. */
     fun retryLoadingApprovals() {
-        viewModelScope.launch { loadApprovalCards() }
+        viewModelScope.launch { loadApprovals(dao.getAll()) }
     }
 
-    private suspend fun loadApprovalCards() {
-        val rows = dao.getAll().filter { row ->
-            isApprovalCard(row) &&
+    /** Runs beside the assistant, so that deciding another card doesn't cut it off. */
+    private fun loadApprovals(candidates: List<AssistantMessageEntity>) {
+        val rows = candidates.filter { row ->
+            row.toolRisk == AiToolRisk.CONFIRM_APPROVAL.name &&
                 row.toolStatus == AssistantToolStatus.AWAITING_CONFIRMATION &&
                 controls.value.approvalCards[row.id].let {
                     it == null || it.status == AssistantApprovalStatus.NOT_LOADED
                 }
         }
-        if (rows.isEmpty()) return
+        if (rows.isNotEmpty()) viewModelScope.launch { loadApprovalCards(rows) }
+    }
+
+    private suspend fun loadApprovalCards(rows: List<AssistantMessageEntity>) {
         rows.forEach { row ->
             setApprovalCard(
                 row.id,
@@ -286,9 +286,6 @@ class AssistantViewModel(
             updateApprovalCard(messageId) { it.copy(taskTitle = title) }
         }
     }
-
-    private fun isApprovalCard(row: AssistantMessageEntity): Boolean =
-        row.toolRisk == AiToolRisk.CONFIRM_APPROVAL.name
 
     private fun setApprovalCard(messageId: String, card: AssistantApproval) {
         controls.update { it.copy(approvalCards = it.approvalCards + (messageId to card)) }
@@ -514,24 +511,20 @@ class AssistantViewModel(
                 }
 
                 if (confirmCalls.isNotEmpty()) {
-                    for (call in confirmCalls) {
-                        val risk = toolRegistry.riskOf(call.name)
-                        dao.upsert(
-                            AssistantMessageEntity(
-                                id = "t_${idGenerator()}",
-                                role = AssistantMessageRole.TOOL,
-                                toolCallId = call.id,
-                                toolName = call.name,
-                                toolArgsJson = call.argumentsJson,
-                                toolStatus = AssistantToolStatus.AWAITING_CONFIRMATION,
-                                toolRisk = risk.name,
-                                createdAtEpochMs = nowProvider().toEpochMilli(),
-                            ),
-                        )
+                    val cards = confirmCalls.map { call ->
+                        AssistantMessageEntity(
+                            id = "t_${idGenerator()}",
+                            role = AssistantMessageRole.TOOL,
+                            toolCallId = call.id,
+                            toolName = call.name,
+                            toolArgsJson = call.argumentsJson,
+                            toolStatus = AssistantToolStatus.AWAITING_CONFIRMATION,
+                            toolRisk = toolRegistry.riskOf(call.name).name,
+                            createdAtEpochMs = nowProvider().toEpochMilli(),
+                        ).also { dao.upsert(it) }
                     }
                     controls.update { it.copy(isRunning = false) }
-                    // Not part of this run, so that deciding another card doesn't cut it off.
-                    viewModelScope.launch { loadApprovalCards() }
+                    loadApprovals(cards)
                     return
                 }
             }

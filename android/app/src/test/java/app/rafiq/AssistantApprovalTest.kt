@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.rafiq.core.contracts.AgentApi
@@ -57,6 +58,7 @@ import app.rafiq.ui.screens.ChatScreen
 import app.rafiq.ui.screens.ChatViewModel
 import app.rafiq.ui.theme.RafiqTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -94,6 +96,7 @@ class AssistantApprovalTest {
     private lateinit var database: RafiqDatabase
     private lateinit var syncRepository: SyncRepository
     private lateinit var api: AgentApi
+    private var assistant: AssistantViewModel? = null
 
     private val approval = Approval(
         id = "apr_1",
@@ -142,6 +145,8 @@ class AssistantApprovalTest {
 
     @After
     fun tearDown() {
+        // A view model that still works on a closed database would end the whole test run.
+        assistant?.viewModelScope?.cancel()
         syncRepository.stop()
         database.close()
     }
@@ -377,7 +382,7 @@ class AssistantApprovalTest {
             computeDispatcher = Dispatchers.Unconfined,
             nowProvider = { now },
         )
-        val assistant = AssistantViewModel(
+        val vm = AssistantViewModel(
             dao = database.assistantMessageDao(),
             providerStore = FixedProvider,
             settingsRepository = settings,
@@ -385,17 +390,18 @@ class AssistantApprovalTest {
             toolRegistry = AppToolRegistry(api, syncRepository, NoScheduler),
             nowProvider = { now },
         )
+        assistant = vm
         composeTestRule.setContent {
             RafiqTheme {
                 CompositionLocalProvider(LocalDeviceLockAuthenticator provides authenticator) {
-                    ChatScreen(viewModel = chat, onOpenTask = {}, assistantViewModel = assistant)
+                    ChatScreen(viewModel = chat, onOpenTask = {}, assistantViewModel = vm)
                 }
             }
         }
         waitForTag("chat_mode_assistant")
         composeTestRule.onNodeWithTag("chat_mode_assistant").performClick()
         waitForTag("assistant_chat_body")
-        return assistant
+        return vm
     }
 
     /** Changes the server only. The phone hears nothing until it asks. */
