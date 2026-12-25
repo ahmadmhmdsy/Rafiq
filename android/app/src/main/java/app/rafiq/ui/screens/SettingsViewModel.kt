@@ -80,6 +80,8 @@ class SettingsViewModel(
     private val pushDelivery: PushDeliveryControl? = null,
     private val aiProviderStore: AiProviderStore? = null,
     private val cancelNotifications: () -> Unit = {},
+    private val clearScheduledTasks: suspend () -> Unit = {},
+    private val clearAssistantMessages: suspend () -> Unit = {},
     private val log: RafiqLog = RafiqLog(),
     val stayConnected: StateFlow<StayConnectedState> = MutableStateFlow(StayConnectedState()),
 ) : ViewModel() {
@@ -396,11 +398,18 @@ class SettingsViewModel(
     private suspend fun clearLocalForget(afterClear: () -> Unit) {
         try {
             // Each step is independent so one failure cannot leave a stale token or cache behind.
-            cleanupStep("notifications") { cancelNotifications() }
-            cleanupStep("push") { pushController?.forgetServer() }
-            cleanupStep("cache") { syncRepository.clearCacheForReset() }
-            cleanupStep("session") { sessionMonitor.clear() }
-            cleanupStep("ai") { aiProviderStore?.clear() }
+            val failures = mutableListOf<String>()
+            // First, so nothing scheduled can start while the rest is being cleared.
+            cleanupStep("schedules", failures) { clearScheduledTasks() }
+            cleanupStep("push", failures) { pushController?.forgetServer() }
+            cleanupStep("cache", failures) { syncRepository.clearCacheForReset() }
+            cleanupStep("session", failures) { sessionMonitor.clear() }
+            cleanupStep("ai", failures) { aiProviderStore?.clear() }
+            cleanupStep("assistant", failures) { clearAssistantMessages() }
+            // After the live connection has stopped, so no late alert or log line stays behind.
+            cleanupStep("notifications", failures) { cancelNotifications() }
+            cleanupStep("logs", failures) { log.deleteAll() }
+            failures.forEach { log.warn(TAG, it) }
             localState.update { it.copy(isForgetting = false, forgetRemoteError = null) }
             afterClear()
         } finally {
@@ -408,16 +417,14 @@ class SettingsViewModel(
         }
     }
 
-    private suspend fun cleanupStep(name: String, block: suspend () -> Unit) {
+    /** Failures are collected and logged at the end, because one of the steps deletes the log. */
+    private suspend fun cleanupStep(name: String, failures: MutableList<String>, block: suspend () -> Unit) {
         try {
             block()
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Throwable) {
-            log.warn(
-                TAG,
-                "forget_cleanup_step_failed step=" + name + " error=" + e.javaClass.simpleName,
-            )
+            failures.add("forget_cleanup_step_failed step=" + name + " error=" + e.javaClass.simpleName)
         }
     }
 
@@ -435,6 +442,8 @@ class SettingsViewModel(
             pushDelivery: PushDeliveryControl? = null,
             aiProviderStore: AiProviderStore? = null,
             cancelNotifications: () -> Unit = {},
+            clearScheduledTasks: suspend () -> Unit = {},
+            clearAssistantMessages: suspend () -> Unit = {},
             log: RafiqLog = RafiqLog(),
             stayConnected: StateFlow<StayConnectedState> = MutableStateFlow(StayConnectedState()),
         ): ViewModelProvider.Factory =
@@ -450,6 +459,8 @@ class SettingsViewModel(
                         pushDelivery = pushDelivery,
                         aiProviderStore = aiProviderStore,
                         cancelNotifications = cancelNotifications,
+                        clearScheduledTasks = clearScheduledTasks,
+                        clearAssistantMessages = clearAssistantMessages,
                         log = log,
                         stayConnected = stayConnected,
                     ) as T

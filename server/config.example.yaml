@@ -8,6 +8,8 @@ port: 8787
 server_name: my-pc
 coordinator_model: deepseek/deepseek-chat
 approval_timeout_min: 30
+# max_parallel_tasks: 3   # tasks that work at once; one that waits for your answer doesn't count
+# agent_idle_min: 30      # stop an agent this long after its last turn (your next message starts a new one); 0 = never
 # timezone: Europe/London   # default: this computer's time zone
 brief_time: "08:00"
 

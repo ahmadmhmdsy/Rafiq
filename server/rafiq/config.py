@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     approval_timeout_min: float = Field(default=30, gt=0)
     approval_sweep_seconds: float = Field(default=15, gt=0)  # how often pending approvals are expired
     max_parallel_tasks: int = Field(default=3, ge=1)
+    agent_idle_min: float = Field(default=30, ge=0)  # stop an agent idle this long after a turn; 0 = never
     timezone: str = Field(default_factory=get_localzone_name)  # this computer's own time zone
     brief_time: str = "08:00"
     push_contact: str = "mailto:rafiq@localhost"  # VAPID "sub" claim: mailto: or https: of the owner

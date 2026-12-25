@@ -5,6 +5,9 @@ The app and the server share one version number.
 ## Unreleased
 
 ### Changed
+- An agent that has had nothing to do for 30 minutes after its last turn is stopped. The task and its
+  changes stay; your next message starts the agent again without its earlier conversation. Set
+  `agent_idle_min` in `config.yaml` to change the time, or to 0 to keep agents running.
 - AI Provider settings: choose a model from your provider's own list. Rafiq no longer fills in a model
   name that the provider may have retired.
 - The OpenCode Go preset uses the address for Go. The old one was for pay as you go. If you already use
@@ -18,8 +21,15 @@ The app and the server share one version number.
   the app in the middle of an action. With several confirmations it goes on once you have decided them all.
 - An approval alert no longer gets lost when tasks are busy. The app reads the server's log to the end,
   tries again if it runs out of time, and asks for the approval itself first.
+- A task that waits for your answer no longer stops other tasks from running.
+- A task shows its earlier summary again after it was "Queued".
 - A very long command now keeps its end and says how many characters are hidden. The app warns you and
   asks again before you approve it, and its alert has no Approve button.
+- Forgetting a server now also clears its scheduled tasks, the assistant's chat, the logs and every alert
+  from the phone. A scheduled task only runs on the server it was made for.
+- A scheduled task that can't reach your server is tried again for an hour, and then you get an alert. After
+  a dropped connection, Rafiq first checks whether the task already started.
+- The app's logs are left out of phone backups and transfers.
 
 ## 0.9.0 (2026-12-23)
 
