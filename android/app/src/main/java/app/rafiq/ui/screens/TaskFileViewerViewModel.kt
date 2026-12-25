@@ -29,7 +29,7 @@ sealed interface FileViewerContentState {
     data object Loading : FileViewerContentState
 
     data class Error(
-        val message: String? = null,
+        val error: UiError? = null,
         val invalidPath: Boolean = false,
     ) : FileViewerContentState
 
@@ -160,10 +160,10 @@ class TaskFileViewerViewModel(
                         mimeType = inferredMime,
                     )
                 } else {
-                    FileViewerContentState.Error(message = e.toUiError(R.string.file_viewer_error))
+                    FileViewerContentState.Error(error = e.toUiError(R.string.file_viewer_error))
                 }
             } catch (e: Exception) {
-                FileViewerContentState.Error(message = e.toUiError(R.string.file_viewer_error))
+                FileViewerContentState.Error(error = e.toUiError(R.string.file_viewer_error))
             }
             _uiState.value = _uiState.value.copy(content = nextState)
         }

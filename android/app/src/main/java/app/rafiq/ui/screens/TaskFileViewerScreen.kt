@@ -262,7 +262,7 @@ fun TaskFileViewerScreen(
                         message = if (state.invalidPath) {
                             stringResource(R.string.file_viewer_invalid_path)
                         } else {
-                            state.message?.text() ?: stringResource(R.string.file_viewer_error)
+                            state.error?.text() ?: stringResource(R.string.file_viewer_error)
                         },
                         canRetry = !state.invalidPath,
                         onRetry = viewModel::retry,
