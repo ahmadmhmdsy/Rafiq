@@ -25,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.time.Instant
 
 /** 091-06: from a task to its changes and back, in the whole app with the debug fake server. */
 @RunWith(RobolectricTestRunner::class)
@@ -137,12 +138,17 @@ class ChangesPageInAppTest {
                     repo = "rafiq",
                     branch = "rafiq/tsk_1",
                     createdAt = "2026-12-24T09:00:00Z",
-                    updatedAt = "2026-12-24T09:30:00Z",
+                    updatedAt = Instant.now().toString(),
                 ),
             )
             container.syncRepository.refresh()
         }
         compose.setContent { RafiqApp(container = container) }
+        if (state == TaskState.CANCELLED) {
+            // Cancelled tasks are folded away at the end of the list.
+            waitFor("tasks_section_cancelled")
+            compose.onNodeWithTag("tasks_section_cancelled").performClick()
+        }
         waitFor("task_card_tsk_1")
         compose.onNodeWithTag("task_card_tsk_1").performClick()
         waitFor("task_detail_view_changes_button")
