@@ -472,7 +472,7 @@ class RafiqNotifier(
             else -> R.string.notification_task_failed
         }
         val contentTitle = task.title.takeIf { it.isNotBlank() } ?: task.id
-        val reason = task.alertReason(appContext)
+        val reason = task.needsYouReason?.takeIf { it.isNotBlank() }
         val bigText = if (reason != null) contentTitle + "\n" + reason else contentTitle
         val builder = baseBuilder(CHANNEL_TASKS)
             .setContentTitle(appContext.getString(titleRes))
@@ -818,7 +818,6 @@ class RafiqNotifier(
             createdAt = payload.string("created_at") ?: event.ts,
             updatedAt = payload.string("updated_at") ?: event.ts,
             needsYouReason = payload.string("needs_you_reason"),
-            summary = payload.string("summary"),
         )
     }
 

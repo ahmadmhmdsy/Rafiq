@@ -76,7 +76,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rafiq.R
 import app.rafiq.core.contracts.Task
 import app.rafiq.core.contracts.TaskState
-import app.rafiq.domain.asReasonPreview
 import app.rafiq.ui.components.BidiDirectionBlock
 import app.rafiq.ui.components.BreathingStatusDot
 import app.rafiq.ui.components.LtrMonoText
@@ -91,7 +90,6 @@ import app.rafiq.ui.components.rafiqAccentStripe
 import app.rafiq.ui.components.rafiqPressScale
 import app.rafiq.ui.components.rafiqTopSheen
 import app.rafiq.ui.components.relativeTimeLabel
-import app.rafiq.ui.components.stopReasonText
 import app.rafiq.ui.theme.LocalReducedMotion
 import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqMotionTokens
@@ -310,6 +308,29 @@ fun TasksScreen(
                                 )
                             }
                             items(uiState.queuedNodes, key = { it.parent.id }) { node ->
+                                TaskTreeGroup(
+                                    node = node,
+                                    isExpanded = node.parent.id in uiState.expandedParentIds,
+                                    pendingApprovalTaskIds = uiState.pendingApprovalTaskIds,
+                                    selectedTaskId = selectedTaskId,
+                                    now = now,
+                                    onTaskClick = onTaskClick,
+                                    onToggleExpand = { viewModel.toggleParentExpanded(node.parent.id) },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                        }
+
+                        if (uiState.blockedOrFailedNodes.isNotEmpty()) {
+                            item(key = "header_blocked_failed") {
+                                TaskSectionHeader(
+                                    title = stringResource(R.string.tasks_section_blocked_failed),
+                                    count = uiState.blockedOrFailedNodes.size,
+                                    accentColor = tokens.danger,
+                                    testTag = "tasks_section_blocked_failed",
+                                )
+                            }
+                            items(uiState.blockedOrFailedNodes, key = { it.parent.id }) { node ->
                                 TaskTreeGroup(
                                     node = node,
                                     isExpanded = node.parent.id in uiState.expandedParentIds,
@@ -846,33 +867,6 @@ private fun TaskRowCard(
                     )
                 }
             }
-
-            StopReasonNote(task)
-        }
-    }
-}
-
-/** Why a stopped or failed task ended, on at most two lines. Draws nothing for other states. */
-@Composable
-private fun StopReasonNote(task: Task) {
-    val reason = task.stopReasonText()?.asReasonPreview() ?: return
-    val tokens = RafiqTheme.tokens
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = tokens.dangerContainer,
-    ) {
-        BidiDirectionBlock(reason) {
-            Text(
-                text = reason,
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.text,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                    .testTag("task_stop_reason_${task.id}"),
-            )
         }
     }
 }
@@ -1123,7 +1117,6 @@ private fun SubAgentTreeRow(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            StopReasonNote(child)
         }
     }
 }
