@@ -314,7 +314,9 @@ fun RafiqApp(
                         modifier = Modifier
                             .fillMaxSize()
                             .rafiqAtmosphereWash(tokens.atmosphereGlow)
-                            .padding(innerPadding),
+                            .padding(innerPadding)
+                            // The screens inside must not add the same bars and keyboard again.
+                            .consumeWindowInsets(innerPadding),
                     ) {
                         if (isUnauthorized && !isOnPairing) {
                             UnauthorizedBanner(
