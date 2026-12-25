@@ -226,6 +226,38 @@ def test_agent_crash_mid_turn_blocks(make_client):
     assert "exit code 3" in task["needs_you_reason"]
 
 
+def test_stopped_task_continues_with_a_message(make_client):
+    """The app's Continue button on a blocked task: a message starts a new agent process."""
+    c = make_client()
+    c.app.state.tasks.gate = ApproveGate()
+    task = wait_state(c, new_task(c, "die").json()["id"], "blocked")
+    assert task["branch"]  # the app offers Continue only when the task has a branch
+    r = c.post(f"/v1/tasks/{task['id']}/messages", headers=c.hdr, json={"text": "go on"})
+    assert r.status_code == 202
+    task = wait_state(c, task["id"], "needs_you")
+    assert task["needs_you_reason"] == "review"
+    states = [e["data"]["task"]["state"] for e in events(c, task["id"], "task.updated")]
+    assert states[states.index("blocked") + 1] == "working"
+
+
+def test_stopped_task_can_be_cancelled(make_client):
+    c = make_client()
+    task = wait_state(c, new_task(c, "die").json()["id"], "blocked")
+    r = c.post(f"/v1/tasks/{task['id']}/cancel", headers=c.hdr)
+    assert r.status_code == 200 and r.json()["state"] == "cancelled"
+
+
+def test_reasons_the_app_translates_keep_their_wording(make_client):
+    """android/.../domain/TaskStopReason.kt knows these sentences. Change both together."""
+    c = make_client()
+    crashed = wait_state(c, new_task(c, "die").json()["id"], "blocked")
+    assert crashed["needs_you_reason"] == "The agent stopped unexpectedly (exit code 3)."
+    assert RESTARTED == "Server restarted while the agent was working."
+    c = make_client(agents={"fake": AgentConfig(name="Nope", command="rafiq-no-such-agent-xyz")})
+    missing = wait_state(c, new_task(c).json()["id"], "blocked")
+    assert missing["needs_you_reason"] == "Agent command not found: rafiq-no-such-agent-xyz"
+
+
 def test_missing_command_blocks(make_client):
     c = make_client(agents={"fake": AgentConfig(name="Nope", command="rafiq-no-such-agent-xyz")})
     agents = c.get("/v1/agents", headers=c.hdr).json()

@@ -166,10 +166,9 @@ class TasksScreenTest {
                 .isNotEmpty()
         }
 
-        // Needs you, Working, Done are visible; Blocked/Cancelled are hidden
+        // Needs you, Working, Done are visible; Cancelled is hidden
         composeTestRule.onNodeWithTag("tasks_section_needs_you").assertIsDisplayed()
         composeTestRule.onNodeWithTag("tasks_section_working").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("tasks_section_blocked_failed").assertDoesNotExist()
         composeTestRule.onNodeWithTag("tasks_section_cancelled").assertDoesNotExist()
 
         try {
