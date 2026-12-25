@@ -73,7 +73,7 @@ class PushCatchUpTest {
         shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         notificationManager = context.getSystemService(NotificationManager::class.java)
         notificationManager.cancelAll()
-        notifier = RafiqNotifier(context, RafiqLog())
+        notifier = RafiqNotifier(context, RafiqLog(), nowMs = { NOW_MS })
         api = CatchUpStub(FakeAgentApi(FakeBackendState(), Dispatchers.Unconfined, RafiqLog()))
     }
 
@@ -582,6 +582,11 @@ class PushCatchUpTest {
     private fun missedAlert() = shadowOf(notificationManager).getNotification(RafiqNotifier.MISSED_ALERT_ID)
 
     /** Runs [block] with a catch-up on a real repository and the ids of every alert it posts. */
+    private companion object {
+        /** A few minutes after the events in this file: a day later they would be old news. */
+        val NOW_MS = java.time.Instant.parse("2026-12-19T10:05:00Z").toEpochMilli()
+    }
+
     private suspend fun withRepository(
         initialLastSeq: Long = 0L,
         block: suspend (MutableList<Int>, InMemorySettings, RafiqNotifier, PushCatchUp) -> Unit,
@@ -592,6 +597,7 @@ class PushCatchUpTest {
         val alerts = mutableListOf<Int>()
         val countingNotifier = RafiqNotifier(
             context = context,
+            nowMs = { NOW_MS },
             postNotification = { id, notification ->
                 alerts += id
                 notificationManager.notify(id, notification)

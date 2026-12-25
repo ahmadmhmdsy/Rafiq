@@ -82,7 +82,7 @@ class ApprovalActionHandler(
                 "approval_action_outcome approval_id=" + approvalId + " decision=" + decisionLabel +
                     " result_code=ok",
             )
-            notifier.postApprovalDecided(notificationId, title, decision)
+            notifier.postApprovalDecided(notificationId, title, decision, approvalId)
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: ApiException) {
@@ -93,7 +93,7 @@ class ApprovalActionHandler(
                     "approval_action_outcome approval_id=" + approvalId + " decision=" + decisionLabel +
                         " result_code=http_" + e.httpStatus + " result=gone",
                 )
-                notifier.postApprovalGone(notificationId, title)
+                notifier.postApprovalGone(notificationId, title, approvalId)
             } else {
                 log.warn(TAG, "Approval action failed: " + e.code + " (" + e.httpStatus + ")")
                 log.info(

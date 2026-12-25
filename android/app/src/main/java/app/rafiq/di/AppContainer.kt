@@ -24,6 +24,7 @@ import app.rafiq.data.fake.FakeScenarioRunner
 import app.rafiq.data.local.DataStoreSettingsRepository
 import app.rafiq.data.local.KeystoreSessionStore
 import app.rafiq.data.local.RafiqDatabase
+import app.rafiq.data.local.toDomain
 import app.rafiq.data.net.AndroidNetworkMonitor
 import app.rafiq.data.net.HttpAgentApi
 import app.rafiq.data.net.NetworkMonitor
@@ -34,7 +35,10 @@ import app.rafiq.data.net.RoutingEventStream
 import app.rafiq.data.net.StayConnectedController
 import app.rafiq.data.net.StreamLifecycleCoordinator
 import app.rafiq.data.pairing.CameraPairingScanner
+import app.rafiq.data.push.AlarmApprovalReminders
+import app.rafiq.data.push.AlertKeeper
 import app.rafiq.data.push.ApprovalActionHandler
+import app.rafiq.data.push.ApprovalReminderHandler
 import app.rafiq.data.push.PushCatchUp
 import app.rafiq.data.push.PushEndpointHandler
 import app.rafiq.data.push.PushEndpointStore
@@ -51,11 +55,18 @@ import app.rafiq.domain.SessionMonitor
 import app.rafiq.domain.SettingsRepository
 import app.rafiq.domain.ai.AiProviderStore
 import app.rafiq.domain.ai.LlmClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 
@@ -131,6 +142,39 @@ class AppContainer(context: Context) {
             log = rafiqLog,
             settingsRepository = settingsRepository,
             approvalLookup = { approvalId -> database.approvalDao().getById(approvalId)?.state },
+            reminders = AlarmApprovalReminders(appContext, rafiqLog),
+        )
+    }
+
+    val alertKeeper: AlertKeeper by lazy {
+        AlertKeeper(rafiqNotifier, database.approvalDao(), database.taskDao(), rafiqLog)
+    }
+
+    // One at a time and in order: opening and closing the app quickly must not mix the two.
+    private val alertScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var alertJob: Job? = null
+
+    private fun updateAlerts(update: suspend () -> Unit) {
+        val previous = alertJob
+        alertJob = alertScope.launch {
+            previous?.cancelAndJoin()
+            try {
+                update()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                rafiqLog.warn("AlertKeeper", "alerts_update_failed error=" + t::class.simpleName)
+            }
+        }
+    }
+
+    val approvalReminderHandler: ApprovalReminderHandler by lazy {
+        ApprovalReminderHandler(
+            isPaired = { sessionMonitor.load() != null },
+            localApproval = { id -> database.approvalDao().getById(id)?.toDomain() },
+            pendingOnServer = { httpAgentApi.approvals(pendingOnly = true) },
+            notifier = rafiqNotifier,
+            log = rafiqLog,
         )
     }
 
@@ -226,10 +270,13 @@ class AppContainer(context: Context) {
             sessionStore = sessionMonitor,
             log = rafiqLog,
             onAppForeground = {
-                rafiqNotifier.cancelAll()
+                updateAlerts { alertKeeper.onAppForeground() }
                 stayConnectedController.onAppForeground()
             },
-            onAppBackground = { stayConnectedController.onAppBackground() },
+            onAppBackground = {
+                updateAlerts { alertKeeper.onAppBackground() }
+                stayConnectedController.onAppBackground()
+            },
             keepStreamInBackground = { stayConnectedController.keepsStreamInBackground },
         )
     }
