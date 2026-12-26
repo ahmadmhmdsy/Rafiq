@@ -1,8 +1,8 @@
-"""`rafiq doctor`: check this PC is ready to run Rafiq. Prints OK / WARN / FIX and a fix for each.
+"""`rafiqsham doctor`: check this PC is ready to run RafiqSham. Prints OK / WARN / FIX and a fix for each.
 
 Secrets: only variable *names* are checked and printed, never values. Commands run here are fixed
 argument lists without a shell (`<agent> --version`, `git`, `tailscale serve status --json`), and only
-when you run `rafiq doctor` yourself; the coordinator never runs commands.
+when you run `rafiqsham doctor` yourself; the coordinator never runs commands.
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ def check_python(version: tuple[int, int] | None = None) -> Check:
     if version[:2] == (3, 12):
         return Check("Python", OK, shown)
     return Check(
-        "Python", FIX, "Rafiq needs Python 3.12 (pyproject pins >=3.12,<3.13)",
+        "Python", FIX, "RafiqSham needs Python 3.12 (pyproject pins >=3.12,<3.13)",
         f"Install Python 3.12 ({shown} found): uv python install 3.12 && uv sync",
     )
 
@@ -126,7 +126,7 @@ def check_database(database_url: str) -> Check:
         return Check("Database", OK, f"migrations at {head}")
     shown = f"at {current}" if current else "not created yet"
     return Check("Database", WARN, f"{shown}, latest is {head}",
-                 "Nothing to do: `rafiq serve` migrates on start")
+                 "Nothing to do: `rafiqsham serve` migrates on start")
 
 
 def _path_args(args: list[str]) -> list[Path]:
@@ -236,7 +236,7 @@ def check_vapid(data_dir: Path) -> Check:
     if (data_dir / FILE_NAME).exists():
         return Check("Push key (VAPID)", OK, "present")
     return Check("Push key (VAPID)", WARN, "not created yet",
-                 "Nothing to do: `rafiq serve` creates it on start")
+                 "Nothing to do: `rafiqsham serve` creates it on start")
 
 
 def check_clock(offset: Callable[[], float]) -> Check:

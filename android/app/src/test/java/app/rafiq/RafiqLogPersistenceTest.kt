@@ -64,7 +64,7 @@ class RafiqLogPersistenceTest {
         assertTrue(memory.any { it.contains("RafiqLogPersistenceTest") })
         assertTrue("stack trace should be bounded", memory.size <= RafiqLog.MAX_STACK_TRACE_LINES)
 
-        val logcat = ShadowLog.getLogsForTag("Rafiq/Persist").joinToString("\n") { it.msg }
+        val logcat = ShadowLog.getLogsForTag("RafiqSham/Persist").joinToString("\n") { it.msg }
         assertTrue(logcat.contains("IllegalStateException"))
         assertTrue(logcat.contains("RafiqLogPersistenceTest"))
         assertTrue(logcat.contains("[REDACTED]"))

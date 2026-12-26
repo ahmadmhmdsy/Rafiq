@@ -229,7 +229,7 @@ class PushNotificationsTest {
         )
         val failed = shadowOf(notificationManager).getNotification(id)
         assertEquals(
-            "Could not send your decision. Open Rafiq to try again.",
+            "Could not send your decision. Open RafiqSham to try again.",
             failed.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
         assertOpenAndDeny(failed)
@@ -497,7 +497,7 @@ class PushNotificationsTest {
         val notification = shadowOf(notificationManager).getNotification(id)
         assertNotNull(notification)
         assertEquals(RafiqNotifier.CHANNEL_TASKS, notification.channelId)
-        assertEquals("Rafiq", notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals("RafiqSham", notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertEquals(
             "Push for Pixel 9 stopped working.",
             notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
@@ -541,7 +541,7 @@ class PushNotificationsTest {
         val failed = shadowOf(notificationManager).getNotification(id)
         assertNotNull(failed)
         assertEquals(
-            "Could not send your decision. Open Rafiq to try again.",
+            "Could not send your decision. Open RafiqSham to try again.",
             failed.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
         assertEquals(2, failed.actions.size)
@@ -643,7 +643,7 @@ class PushNotificationsTest {
         val notification = shadowOf(notificationManager).getNotification(id)
         assertNotNull(notification)
         assertEquals(
-            "Could not send your decision. Open Rafiq to try again.",
+            "Could not send your decision. Open RafiqSham to try again.",
             notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
         assertEquals(2, notification.actions.size)

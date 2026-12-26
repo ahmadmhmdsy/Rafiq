@@ -270,7 +270,7 @@ class AcpRunner:
             await asyncio.wait_for(conn.initialize(
                 protocol_version=PROTOCOL_VERSION,
                 client_capabilities=ClientCapabilities(),
-                client_info=Implementation(name="rafiq", version=__version__),
+                client_info=Implementation(name="rafiqsham", version=__version__),
             ), START_TIMEOUT_S)
             session = await asyncio.wait_for(conn.new_session(cwd=str(self.cwd), mcp_servers=[]),
                                              START_TIMEOUT_S)
@@ -475,7 +475,8 @@ class AcpRunner:
                 try:
                     await self.emit("server.notice", {
                         "level": "warn",
-                        "text": f"Agent switched to mode '{mode_id}'; Rafiq switched it back to '{wanted}'.",
+                        "text": f"Agent switched to mode '{mode_id}'; "
+                                f"RafiqSham switched it back to '{wanted}'.",
                     })
                 except asyncio.CancelledError:
                     raise

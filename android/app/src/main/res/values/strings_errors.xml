@@ -12,6 +12,6 @@
     <string name="assistant_error_max_steps">The assistant reached its step limit for this message.</string>
     <string name="assistant_error_unknown">The assistant ran into a problem.</string>
     <string name="ai_error_invalid_model">Enter a model ID.</string>
-    <string name="ai_error_invalid_response">The AI provider sent an answer that Rafiq could not read.</string>
+    <string name="ai_error_invalid_response">The AI provider sent an answer that RafiqSham could not read.</string>
     <string name="error_refresh_approvals">Could not refresh approvals.</string>
 </resources>

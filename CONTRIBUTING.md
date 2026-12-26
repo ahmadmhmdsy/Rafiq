@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. Rafiq is maintained by one person, so replies can take a while.
+Thanks for helping. RafiqSham is maintained by one person, so replies can take a while.
 
 - **Found a bug or have an idea?** [Open an issue](https://github.com/ahmadmhmdsy/Rafiq/issues/new/choose).
   Remove keys, tokens, pairing links and your server address first.

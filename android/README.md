@@ -1,9 +1,9 @@
-# Rafiq for Android
+# RafiqSham for Android
 
-Kotlin + Jetpack Compose client for [Rafiq](../README.md), the self-hosted agent coordinator.
-Package `app.rafiq`. Min SDK 29, compile/target SDK 36.
+Kotlin + Jetpack Compose client for [RafiqSham](../README.md), the self-hosted agent coordinator.
+App ID `app.rafiqsham`; the code package is still `app.rafiq`. Min SDK 29, compile/target SDK 36.
 
-The app pairs with your Rafiq server by QR code (or a pasted `rafiq://pair?...` link), keeps a local
+The app pairs with your RafiqSham server by QR code (or a pasted `rafiq://pair?...` link), keeps a local
 Room cache of tasks, approvals and chat in sync over REST catch-up plus the WebSocket stream, and lets you
 approve or deny agent actions from the phone. The blueprint and frozen contracts live in
 [`../docs/blueprint/`](../docs/blueprint/).
@@ -83,7 +83,7 @@ run the script.
 The app is a UnifiedPush connector. It includes the UnifiedPush FCM distributor, so on phones with Google
 services alerts work with no other app, no Firebase project and no Google account; this is the default after
 pairing. An installed distributor such as **ntfy** can be chosen in **Settings → Notifications**, and that
-choice is kept. On a phone without Google services, an installed distributor is needed. Rafiq fetches
+choice is kept. On a phone without Google services, an installed distributor is needed. RafiqSham fetches
 the server's VAPID public key, registers with the distributor, sends the endpoint and Web Push keys
 to the server (`PUT /v1/devices/me/push`) and posts a local notification whenever the server pushes
 an ids-only payload (`{"v":1,"seq":…,"kind":…,"task_id":…,"approval_id":…}`). The app wakes,
@@ -105,7 +105,7 @@ alerts come from the server's own bot.
 Reading the log (fetch → apply → notify) runs under one process-wide mutex so concurrent wakes cannot
 double-post, and an approval already resolved locally is never re-posted from a stale event.
 Diagnostics and Developer Tools show the last 300 log lines; the same redacted lines are mirrored
-to logcat under `Rafiq/<tag>` and to `filesDir/logs/rafiq.log` (rotated at 1 MB, one backup).
+to logcat under `RafiqSham/<tag>` and to `filesDir/logs/rafiq.log` (rotated at 1 MB, one backup).
 
 ## Pairing by camera
 

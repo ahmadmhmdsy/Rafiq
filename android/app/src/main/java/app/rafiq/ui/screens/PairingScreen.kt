@@ -500,7 +500,7 @@ private fun PairingStepProgressStrip(activeStep: Int) {
     }
 }
 
-private const val PAIRING_CLI_COMMAND = "rafiq pair"
+private const val PAIRING_CLI_COMMAND = "rafiqsham pair"
 
 @StringRes
 private fun PairingError.messageRes(): Int = when (this) {

@@ -1,4 +1,4 @@
-"""Run Alembic migrations from code (used by tests, and later by `rafiq serve` on start)."""
+"""Run Alembic migrations from code (used by tests, and later by `rafiqsham serve` on start)."""
 
 from __future__ import annotations
 

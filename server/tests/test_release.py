@@ -27,10 +27,10 @@ CHANGELOG = """# Changelog
 def project(tmp_path, version="1.2.0", changelog=CHANGELOG):
     (tmp_path / "server").mkdir()
     (tmp_path / "server/pyproject.toml").write_text(
-        f'[project]\nname = "rafiq"\nversion = "{version}"\n', encoding="utf-8"
+        f'[project]\nname = "rafiqsham"\nversion = "{version}"\n', encoding="utf-8"
     )
     (tmp_path / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
-    apk = tmp_path / f"rafiq-{version}.apk"
+    apk = tmp_path / f"rafiqsham-{version}.apk"
     apk.write_bytes(b"apk")
     return tmp_path, apk
 

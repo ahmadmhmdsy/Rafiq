@@ -1,4 +1,4 @@
-# Rafiq release plan
+# RafiqSham release plan
 
 Date: 2026-12-23. Status: **0.9.0 is the first public preview, published as a GitHub pre-release and signed
 with a temporary key.**
@@ -12,7 +12,7 @@ with a temporary key.**
 | 0.9 (P7) | Research started (see Name). Ahmad decides |
 | 1.0-rc | Q2 and Q5 done. Q1, Q3 and Q4 are Ahmad's |
 | 1.0 | R1 to R4 done; the checks pass on GitHub. R5 to R7 are open |
-| 1.1 | Stay connected and `rafiq setup` are done and part of 0.9.0. Not tested on an image without Google services |
+| 1.1 | Stay connected and `rafiqsham setup` are done and part of 0.9.0. Not tested on an image without Google services |
 
 Stay connected on the emulator, push set to None: alerts took about 2.3 s with the app closed and in forced
 Doze (one round each); Approve wrote the file. It came back after the process was killed and after a
@@ -29,15 +29,20 @@ A first web search only; no trademark register was checked.
 - Several Android apps use Rafiq, including a
   [Hajj and Umrah companion](https://appgoblin.info/apps/com.rafiq.app) with package `com.rafiq.app`.
 
-The name is crowded, so a more distinctive one, or a second word, is safer. The package can't change after 1.0.
+- Another open-source Android app for coding agents, [tatawurAI/rafiq](https://github.com/tatawurAI/rafiq), is
+  close to ours in what it does.
+
+The name is crowded, so Ahmad chose **RafiqSham** (رفيق الشام) on 2026-12-25. A search that day found no app
+or project with that exact name. Trademark registers in Iraq and Syria, and Arabic spellings, were not checked.
+The app ID can't change after 1.0.
 
 ### Ahmad's steps, in order
 
-1. Choose the final name and package.
+1. Choose the final name and app ID: done on 2026-12-25, RafiqSham and `app.rafiqsham`.
 2. Decide whether the notes in `rafiq-step0/` and `docs/collab/` should stay public.
 3. Add the repository description, topics and social preview image (`docs/images/social-preview.png`).
 4. Create the signing key, keep two backups and add the three signing secrets (see `android/README.md`).
-5. Install Tailscale on the PC and phone, run `rafiq setup`, then `rafiq doctor`.
+5. Install Tailscale on the PC and phone, run `rafiqsham setup`, then `rafiqsham doctor`.
 6. Test the signed build on the phone (Q4), then use it for at least 3 days.
 7. Follow the guide on a clean Windows account (R5).
 8. Register with Google's developer verification (R7) and publish the release (R6).
@@ -55,34 +60,35 @@ T13 asks for reconnect waits of up to 60 s; the contract says 30 s. The app foll
 | Channels | GitHub first, then F-Droid. Google Play is optional, later | Ahmad, 2026-12-22 |
 | Server in 1.0 | Windows only. Linux later | Ahmad, 2026-12-22 |
 | Testing order | Everything passes on the emulator first. Ahmad's phone with Tailscale is the last test | Ahmad, 2026-12-22 |
-| Alerts | Built into Rafiq: Google push by default, Stay connected (T13) as the fallback, ntfy optional | Ahmad, 2026-12-22 |
+| Alerts | Built into RafiqSham: Google push by default, Stay connected (T13) as the fallback, ntfy optional | Ahmad, 2026-12-22 |
 | Google's push service | Allowed. This replaces the v1 decision "No Google, no central server" for alerts only | Ahmad, 2026-12-22 |
-| Name and package `app.rafiq` | "Rafiq" is still a working name; the package can't change after 1.0 without users reinstalling | **Needs Ahmad's approval before 1.0** |
+| Name | RafiqSham, Arabic رفيق الشام | Ahmad, 2026-12-25 |
+| App ID `app.rafiqsham` | Replaces `app.rafiq`. It can't change after 1.0 without users reinstalling | Ahmad, 2026-12-25 |
 
 ## Built-in alerts
 
-Android suspends closed apps, so something must wake Rafiq. There are three ways to do it:
+Android suspends closed apps, so something must wake RafiqSham. There are three ways to do it:
 
-| | A. Google push inside Rafiq | B. Stay connected (T13) | C. ntfy app (today) |
+| | A. Google push inside RafiqSham | B. Stay connected (T13) | C. ntfy app (today) |
 |---|---|---|---|
 | Extra app | None | None | ntfy |
 | Permanent notification | No | Yes | Depends on ntfy's settings |
-| Battery | Low: uses the phone's shared Google connection | Higher: Rafiq keeps its own connection | ntfy keeps the connection |
+| Battery | Low: uses the phone's shared Google connection | Higher: RafiqSham keeps its own connection | ntfy keeps the connection |
 | Phones without Google services | No | Yes | Yes |
 | Who sees what | Google sees timing, size and the phone's push address. The content is encrypted | Nobody outside your network | The ntfy server sees the same as Google would |
 | Main risk | Google doesn't clearly document this route | Some phone brands stop background apps | Setup effort |
 
 **Approved: A by default, B as the fallback, C kept for people who prefer it.**
 
-Why A fits Rafiq:
+Why A fits RafiqSham:
 
 - The [UnifiedPush embedded library](https://unifiedpush.org/kdoc/embedded_fcm_distributor/) puts the
   receiving part inside our app. Version 3.1.0 is Apache-2.0 and has no Google code in it.
 - It needs no Firebase project, account or central server. It registers with the VAPID key that each
-  Rafiq server already has, and our server already sends encrypted Web Push signed with that key.
+  RafiqSham server already has, and our server already sends encrypted Web Push signed with that key.
 - The contract stays the same: the existing `ntfy` mode carries any `https://` push endpoint. The
   Settings text would change, because "ntfy" would no longer describe it.
-- The push still carries ids only. Rafiq then fetches the details from the user's own server.
+- The push still carries ids only. RafiqSham then fetches the details from the user's own server.
 
 What could go wrong:
 
@@ -91,7 +97,7 @@ What could go wrong:
 - P0 passed on one emulator only (see Step Zero). A real phone hasn't been tested.
 - **Existing gap:** if the phone can't reach the server (for example, Tailscale is off),
   `PushFetchWorker` retries twice, then gives up without telling the user. An alert that arrived is
-  lost. It must show "Rafiq needs you. Connect to see the details" instead.
+  lost. It must show "RafiqSham needs you. Connect to see the details" instead.
 - Google may [lower the priority](https://firebase.google.com/docs/cloud-messaging/android/message-priority)
   of pushes that don't lead to a visible notification. The same fix helps here.
 
@@ -122,7 +128,7 @@ no ntfy installed, an approval arrives and Approve writes the file.
 |---|---|---|
 | Q1 | Create the signing key and back it up in two places. Losing it means users can't update. Agents never see its passwords | A |
 | Q2 | Signing set up from local settings outside git; same version number for app and server | CC |
-| Q3 | Install Tailscale on the PC and phone; create `~/.rafiq/config.yaml`; `rafiq doctor` shows no FIX | A |
+| Q3 | Install Tailscale on the PC and phone; create `~/.rafiq/config.yaml`; `rafiqsham doctor` shows no FIX | A |
 | Q4 | Phone test with the **signed release** build: pairing over HTTPS, mobile data, lock-screen approve and deny, PC restart, 8 hours idle | A, CC guides |
 | Q5 | Back up, upgrade and restore a server that has real data | CC |
 
@@ -133,11 +139,11 @@ locked phone without unlocking. (20 and 3 are chosen limits, not measured ones.)
 
 | # | Work | Owner |
 |---|---|---|
-| R1 | Root README with screenshots, what Rafiq can do on your PC, and known limits | dsh |
+| R1 | Root README with screenshots, what RafiqSham can do on your PC, and known limits | dsh |
 | R2 | Remove Ahmad's paths, repo and time zone from the example config and setup guide | dsh |
 | R3 | SECURITY.md, privacy page (including Google push), changelog, issue templates | dsh, CC reviews |
 | R4 | GitHub checks on every change: server tests on Windows, Android tests, lint, dependency scan for both | CC |
-| R5 | Clean install on a Windows account that has never had Rafiq, using only the guide | A |
+| R5 | Clean install on a Windows account that has never had RafiqSham, using only the guide | A |
 | R6 | Signed APK, checksum and signing certificate fingerprint on GitHub Releases | CC prepares, A publishes |
 | R7 | Register the app with Google's developer verification (see Outside rules) | A |
 
@@ -156,7 +162,7 @@ approves something by mistake.
 
 - Make the build reproducible, so F-Droid can confirm that our APK matches the source and copy our signature.
 - Check every library against F-Droid's rules, then submit. F-Droid may add a "Non-Free Network
-  Services" label because of Google push; T13 and ntfy show that Rafiq doesn't depend on it entirely.
+  Services" label because of Google push; T13 and ntfy show that RafiqSham doesn't depend on it entirely.
 - If the reproducible build fails, stop and decide. An F-Droid build signed with another key can't
   update the GitHub build.
 
@@ -180,7 +186,7 @@ approves something by mistake.
   that, installing an unregistered APK takes a one-time setup with a one-day wait, or ADB. A free
   account covers [up to 50 devices](https://developer.android.com/developer-verification/guides/limited-distribution);
   the full account costs $25. For a public release, use the full account.
-- **Google Play** requires target API 36. Rafiq already targets 36.
+- **Google Play** requires target API 36. RafiqSham already targets 36.
 - Not checked: trademark registers, F-Droid's full inclusion policy, and the Android libraries'
   known vulnerabilities (the server's 98 packages were clean on 2026-12-22).
 

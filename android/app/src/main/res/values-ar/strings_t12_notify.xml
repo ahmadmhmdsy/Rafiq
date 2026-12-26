@@ -2,9 +2,9 @@
 <resources>
     <string name="notification_task_done">اكتملت المهمة</string>
     <string name="notification_permission_card_title_off">الإشعارات متوقفة</string>
-    <string name="notification_permission_card_body_off">لا يستطيع رفيق عرض تنبيهات المهام أو الموافقات أثناء إيقاف الإشعارات.</string>
+    <string name="notification_permission_card_body_off">لا يستطيع رفيق الشام عرض تنبيهات المهام أو الموافقات أثناء إيقاف الإشعارات.</string>
     <string name="notification_permission_card_title_on">الإشعارات مفعّلة</string>
-    <string name="notification_permission_card_body_on">يستطيع رفيق عرض تنبيهات المهام والموافقات.</string>
+    <string name="notification_permission_card_body_on">يستطيع رفيق الشام عرض تنبيهات المهام والموافقات.</string>
     <string name="notification_permission_allow">السماح بالإشعارات</string>
     <string name="notification_permission_open_settings">فتح إعدادات الإشعارات</string>
 </resources>

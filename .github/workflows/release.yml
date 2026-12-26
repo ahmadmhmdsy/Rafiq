@@ -112,5 +112,5 @@ jobs:
         run: |
           options=()
           case "$VERSION" in 0.*) options+=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Rafiq $VERSION" \
-            --notes-file dist/notes.md "${options[@]}" "dist/rafiq-$VERSION.apk" dist/SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "RafiqSham $VERSION" \
+            --notes-file dist/notes.md "${options[@]}" "dist/rafiqsham-$VERSION.apk" dist/SHA256SUMS.txt

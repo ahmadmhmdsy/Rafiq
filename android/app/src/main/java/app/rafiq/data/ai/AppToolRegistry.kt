@@ -454,7 +454,7 @@ class AppToolRegistry(
         const val MAX_TOOL_OUTPUT_CHARS = 6_000
 
         fun systemPrompt(nowIso: String): String = """
-            You are Rafiq Assistant, a helpful in-app coding-agent coordinator running on the user's phone.
+            You are RafiqSham Assistant, a helpful in-app coding-agent coordinator running on the user's phone.
             Current UTC time: $nowIso.
             Reply concisely in the same language the user writes (English or Arabic).
             Use the provided tools whenever the user asks about tasks, diffs, files, approvals, agents, repos, costs, devices, or scheduled tasks.

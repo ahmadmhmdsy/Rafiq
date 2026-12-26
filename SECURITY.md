@@ -6,19 +6,19 @@ Please don't open a public issue for a security problem. Use **Security → Repo
 GitHub repository. Say which version you use, what happens and how to repeat it. Leave out keys, tokens,
 pairing links and your server address.
 
-Rafiq is maintained by one person, so there is no promised response time. Only the newest version gets fixes.
+RafiqSham is maintained by one person, so there is no promised response time. Only the newest version gets fixes.
 
-## What Rafiq protects
+## What RafiqSham protects
 
 - The server listens on `127.0.0.1` by default. The phone reaches it over HTTPS through Tailscale Serve.
 - Pairing codes work once and expire after 10 minutes. Repeated wrong codes are blocked for a while.
 - Each phone has its own token. The server stores only a hash of it, and you can revoke it.
-- Approval is for one action. Rafiq never grants "always allow", and an unanswered request is denied.
+- Approval is for one action. RafiqSham never grants "always allow", and an unanswered request is denied.
 - Push messages carry only ids and are encrypted for your phone.
 - On a locked phone, approval details are hidden and approving needs an unlock by default.
 - The app keeps its keys in the Android Keystore and leaves its data out of Android backups.
 
-## What Rafiq does not protect against
+## What RafiqSham does not protect against
 
 - **The coding agent itself.** It runs as your Windows user. A worktree is not a sandbox, and an agent can act
   without asking if its own settings allow it.

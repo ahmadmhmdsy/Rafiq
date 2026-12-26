@@ -1,4 +1,4 @@
-# Rafiq: control AI coding agents from your Android phone
+# RafiqSham: control AI coding agents from your Android phone
 
 [![Checks](https://github.com/ahmadmhmdsy/Rafiq/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/ahmadmhmdsy/Rafiq/actions/workflows/checks.yml)
 [![Release](https://img.shields.io/github/v/release/ahmadmhmdsy/Rafiq?include_prereleases&label=release)](https://github.com/ahmadmhmdsy/Rafiq/releases)
@@ -6,22 +6,22 @@
 
 **English** · [العربية](README.ar.md)
 
-Rafiq is a self-hosted server for your Windows PC and an Android app. Give **Claude Code** or **DeepSeek
+RafiqSham is a self-hosted server for your Windows PC and an Android app. Give **Claude Code** or **DeepSeek
 Harness** a task from your phone. The agent works in your own repository and asks you before it does
 something that needs approval. You approve or deny it from the notification.
 
-There is no Rafiq account and no Rafiq cloud. The server is yours, and you bring your own agents and keys.
+There is no RafiqSham account and no RafiqSham cloud. The server is yours, and you bring your own agents and keys.
 
 **[Download the Android app](https://github.com/ahmadmhmdsy/Rafiq/releases)** · **[Setup guide](docs/SETUP.md)** ·
 **[Changes](CHANGELOG.md)**
 
-> **Preview.** Rafiq has been tested on Android emulators, but not yet fully on a real phone. Expect rough edges.
+> **Preview.** RafiqSham has been tested on Android emulators, but not yet fully on a real phone. Expect rough edges.
 
 <p>
-  <img src="docs/images/tasks.png" width="200" alt="Rafiq's Tasks screen on Android, with one coding task waiting for approval">
-  <img src="docs/images/changes.png" width="200" alt="Reviewing an AI coding agent's code changes in Rafiq on a phone">
-  <img src="docs/images/tasks-arabic.png" width="200" alt="Rafiq's Tasks screen in Arabic, laid out right to left">
-  <img src="docs/images/approval-alert.png" width="300" alt="Android notification from Rafiq with Approve and Deny buttons">
+  <img src="docs/images/tasks.png" width="200" alt="RafiqSham's Tasks screen on Android, with one coding task waiting for approval">
+  <img src="docs/images/changes.png" width="200" alt="Reviewing an AI coding agent's code changes in RafiqSham on a phone">
+  <img src="docs/images/tasks-arabic.png" width="200" alt="RafiqSham's Tasks screen in Arabic, laid out right to left">
+  <img src="docs/images/approval-alert.png" width="300" alt="Android notification from RafiqSham with Approve and Deny buttons">
 </p>
 
 ## What it does
@@ -39,7 +39,7 @@ There is no Rafiq account and no Rafiq cloud. The server is yours, and you bring
 
 ```mermaid
 flowchart LR
-    phone["Android app"] <-->|"HTTPS over Tailscale"| server["Rafiq server on your PC"]
+    phone["Android app"] <-->|"HTTPS over Tailscale"| server["RafiqSham server on your PC"]
     server <-->|"Agent Client Protocol"| agent["Claude Code or DeepSeek Harness"]
     agent --> tree["Git worktree for this task"]
 ```
@@ -54,30 +54,30 @@ You need a Windows 10 or 11 PC that is on while agents work, Android 10 or later
 one supported agent, and an API key for the chat model.
 
 1. On the PC, install the tools and get the code: [setup guide](docs/SETUP.md) (English and Arabic).
-2. In the `server` folder, run `uv run rafiq setup`. It writes the first settings from what is installed.
-3. Run `uv run rafiq doctor`. It checks each part and says what to fix.
+2. In the `server` folder, run `uv run rafiqsham setup`. It writes the first settings from what is installed.
+3. Run `uv run rafiqsham doctor`. It checks each part and says what to fix.
 4. Install the app from [Releases](https://github.com/ahmadmhmdsy/Rafiq/releases).
-5. Run `uv run rafiq serve`, then `uv run rafiq pair` in a second window, and scan the code.
+5. Run `uv run rafiqsham serve`, then `uv run rafiqsham pair` in a second window, and scan the code.
 
-## Before you install it: what Rafiq can do on your PC
+## Before you install it: what RafiqSham can do on your PC
 
-Rafiq starts coding agents under **your Windows account**. They can read and change files and run commands.
+RafiqSham starts coding agents under **your Windows account**. They can read and change files and run commands.
 
 - **A worktree is not a sandbox.** It keeps changes apart in git. It does not stop an agent from reaching
   other files on the PC.
-- **The agent decides when to ask.** Rafiq enforces your answer to every request it receives, but an agent
+- **The agent decides when to ask.** RafiqSham enforces your answer to every request it receives, but an agent
   can act without asking if its own settings allow that. Keep its approval mode on.
 - **Anyone who can use a paired phone can start tasks.** Keep a screen lock on it, and remove a lost phone with
-  `rafiq devices revoke`.
+  `rafiqsham devices revoke`.
 
 Read [SECURITY.md](SECURITY.md) and [the privacy page](docs/PRIVACY.md) for the details.
 
 ## Questions
 
-**Does my code go through a Rafiq service?** No, there isn't one. Your coding agent and the chat still send
+**Does my code go through a RafiqSham service?** No, there isn't one. Your coding agent and the chat still send
 what they need to the AI provider you chose. Push alerts carry only ids and are encrypted for your phone.
 
-**What does it cost?** Rafiq is free and open source. You pay your AI provider for what the agents and the
+**What does it cost?** RafiqSham is free and open source. You pay your AI provider for what the agents and the
 chat use.
 
 **Does it work with other coding agents?** The server can start agents that support ACP, but only Claude Code
@@ -91,9 +91,9 @@ server, and there is no iPhone app.
 ## Known limits
 
 - One person per server.
-- Alerts need the phone to reach the server. If it can't, Rafiq shows an alert without details.
+- Alerts need the phone to reach the server. If it can't, RafiqSham shows an alert without details.
 - Telegram alerts are experimental: they are covered by automated tests but not yet by a live test.
-- Rafiq never merges or deletes a task's branch for you.
+- RafiqSham never merges or deletes a task's branch for you.
 
 ## Development
 
@@ -107,5 +107,5 @@ details are in [android/README.md](android/README.md).
 
 ## License
 
-[Apache-2.0](LICENSE). Rafiq is an independent project. It is not affiliated with or endorsed by Anthropic,
+[Apache-2.0](LICENSE). RafiqSham is an independent project. It is not affiliated with or endorsed by Anthropic,
 DeepSeek, Google or Tailscale.

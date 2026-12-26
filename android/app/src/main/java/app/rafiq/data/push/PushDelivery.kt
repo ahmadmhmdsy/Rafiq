@@ -2,7 +2,7 @@ package app.rafiq.data.push
 
 import kotlinx.coroutines.flow.StateFlow
 
-/** One installed service that can carry Rafiq's push messages. */
+/** One installed service that can carry RafiqSham's push messages. */
 data class PushService(
     val id: String,
     /** App name for an external distributor; unused for the built-in Google service. */
@@ -20,7 +20,7 @@ data class PushDelivery(
 
 /**
  * Chooses the service behind [app.rafiq.core.contracts.PushMode.NTFY]: Google's push service
- * built into Rafiq, or an external UnifiedPush app such as ntfy. The server treats both alike.
+ * built into RafiqSham, or an external UnifiedPush app such as ntfy. The server treats both alike.
  */
 interface PushDeliveryControl {
     val delivery: StateFlow<PushDelivery>

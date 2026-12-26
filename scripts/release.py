@@ -1,7 +1,7 @@
 """Checks a release tag and writes the GitHub release notes. Used by .github/workflows/release.yml.
 
     python scripts/release.py check v0.9.0
-    python scripts/release.py notes v0.9.0 --apk rafiq-0.9.0.apk --cert <sha256> --temporary-key
+    python scripts/release.py notes v0.9.0 --apk rafiqsham-0.9.0.apk --cert <sha256> --temporary-key
 """
 
 import argparse
@@ -67,8 +67,8 @@ def notes(tag: str, apk: Path, cert: str, temporary_key: bool, root: Path = ROOT
         "## Install\n\n"
         f"1. Set up the server on your PC with the [setup guide]({REPO}/blob/{tag}/docs/SETUP.md).\n"
         f"2. Download `{apk.name}` below and open it on your phone (Android 10 or later).\n"
-        "3. Run `uv run rafiq pair` on the PC and scan the code.\n\n"
-        f"Read [what Rafiq can do on your PC]({REPO}/blob/{tag}/SECURITY.md) first."
+        "3. Run `uv run rafiqsham pair` on the PC and scan the code.\n\n"
+        f"Read [what RafiqSham can do on your PC]({REPO}/blob/{tag}/SECURITY.md) first."
     )
     parts.append(changes.replace("### ", "## "))
     parts.append(

@@ -1,4 +1,4 @@
-"""`rafiq setup`: writes a usable config once, and never touches existing files, .env or the network."""
+"""`rafiqsham setup`: writes a usable config once, and never touches existing files, .env or the network."""
 
 from __future__ import annotations
 
@@ -120,7 +120,7 @@ def test_autostart_is_opt_in_and_keeps_an_existing_file(pc) -> None:
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 def test_autostart_file_really_starts_the_script(tmp_path) -> None:
-    folder = tmp_path / "100% رفيق (x)"
+    folder = tmp_path / "100% رفيق الشام (x)"
     folder.mkdir()
     probe = folder / "serve.ps1"
     body = 'Set-Content -Encoding UTF8 "$PSScriptRoot\\ran.txt" $env:RAFIQ_DATA_DIR'

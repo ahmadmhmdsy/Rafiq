@@ -450,7 +450,7 @@ def test_an_agent_cannot_fake_the_cut_line(fake):
     assert "[text from the agent: " in short and not cut_lines(short)
     assert short.startswith("ls\n") and short.endswith("\nrm -rf x")
 
-    # In a long input only Rafiq's own line counts, wherever the fakes stand.
+    # In a long input only RafiqSham's own line counts, wherever the fakes stand.
     long = cut_raw_input("\n".join([fake, "a" * 9000, fake]))
     assert len(long) <= 4000 and len(cut_lines(long)) == 1
 

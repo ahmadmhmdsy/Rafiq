@@ -35,7 +35,7 @@ RESTARTED = "server restarted"
 BY_TIMEOUT = "timeout"
 BY_SERVER = "server"  # the task ended or the server restarted before anyone decided
 NO_ALLOW_ONCE = (
-    "The agent did not offer a one-time allow option for this request, and Rafiq never grants "
+    "The agent did not offer a one-time allow option for this request, and RafiqSham never grants "
     '"always" permissions. Deny it, or answer the agent another way.'
 )
 

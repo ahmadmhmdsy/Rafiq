@@ -24,6 +24,7 @@ from rafiq.logging_setup import LOG_LEVELS
 
 
 def default_data_dir() -> Path:
+    # ~/.rafiq, RAFIQ_* and rafiq.db keep the first name, so existing setups go on working.
     return Path(os.environ.get("RAFIQ_DATA_DIR") or Path.home() / ".rafiq").expanduser()
 
 

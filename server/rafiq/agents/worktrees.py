@@ -1,7 +1,7 @@
 """Git worktrees for tasks, and the task diff.
 
 git is run with an argument list (never a shell). Only repos listed in config can be used.
-Worktrees are never deleted automatically: `rafiq worktree prune --done` removes them on request.
+Worktrees are never deleted automatically: `rafiqsham worktree prune --done` removes them on request.
 """
 
 from __future__ import annotations

@@ -5,5 +5,5 @@
     <string name="settings_forget_retry">إعادة المحاولة</string>
     <string name="settings_forget_local_only">انسَ على هذا الهاتف رغم ذلك</string>
     <string name="settings_forget_remote_error">تعذّر الوصول إلى الخادم، لذا قد يظل هذا الهاتف مقترناً وقد يبقى رمزه صالحاً. تحقق من اتصالك وحاول مرة أخرى.</string>
-    <string name="settings_forget_local_only_warning">إذا اخترت النسيان على هذا الهاتف رغم ذلك، سيمسح رفيق البيانات المحلية هنا، لكن هذا الهاتف قد يظل ظاهراً على الخادم وقد يبقى رمزه صالحاً حتى يُلغى.</string>
+    <string name="settings_forget_local_only_warning">إذا اخترت النسيان على هذا الهاتف رغم ذلك، سيمسح رفيق الشام البيانات المحلية هنا، لكن هذا الهاتف قد يظل ظاهراً على الخادم وقد يبقى رمزه صالحاً حتى يُلغى.</string>
 </resources>

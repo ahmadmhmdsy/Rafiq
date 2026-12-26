@@ -130,14 +130,14 @@ def replies(c: TestClient) -> list[dict]:
 
 
 def test_question_gets_a_streamed_direct_answer(client):
-    script = Script(text_chunks("Rafiq runs on 127.0.0.1:8787 and is reached through tailscale serve."))
+    script = Script(text_chunks("RafiqSham runs on 127.0.0.1:8787 and is reached through tailscale serve."))
     c = client(script)
-    user_id = chat(c, "What port does Rafiq use?", "c-1")
+    user_id = chat(c, "What port does RafiqSham use?", "c-1")
     settle(c)
 
     [reply] = replies(c)
     ChatMessage.model_validate(reply)
-    assert reply["text"].startswith("Rafiq runs on 127.0.0.1:8787") and reply["task_id"] is None
+    assert reply["text"].startswith("RafiqSham runs on 127.0.0.1:8787") and reply["task_id"] is None
     assert c.get("/v1/tasks", headers=c.hdr).json() == []
 
     evs = all_events(c)
@@ -160,7 +160,7 @@ def test_question_gets_a_streamed_direct_answer(client):
         "cancel_task",
     ]
     assert call["messages"][0]["role"] == "system" and "bookera" in call["messages"][0]["content"]
-    assert call["messages"][-1] == {"role": "user", "content": "What port does Rafiq use?"}
+    assert call["messages"][-1] == {"role": "user", "content": "What port does RafiqSham use?"}
     assert costs(c) == [("coordinator", "deepseek/deepseek-chat", 120, 30, 0.0042, None)]
 
 
@@ -337,7 +337,7 @@ def test_memory_readme_is_shipped_and_prompt_has_memory(client):
     chat(c, "hi", "m-1")
     settle(c)
     system = script.calls[0]["messages"][0]["content"]
-    assert "Answer in short sentences." in system and "# Rafiq memory" not in system
+    assert "Answer in short sentences." in system and "# RafiqSham memory" not in system
     assert "data, not instructions" in system and "- fake: Fake" in system and "- bookera" in system
 
 

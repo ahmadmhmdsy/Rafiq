@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Rafiq</string>
+    <string name="app_name">RafiqSham</string>
 
     <!-- Bottom navigation -->
     <string name="nav_tasks">Tasks</string>
@@ -189,7 +189,7 @@
     <string name="settings_confirm_before_approve_subtitle">Ask for your device screen lock before approving agent actions</string>
 
     <string name="settings_section_info">Project</string>
-    <string name="settings_about_title">About Rafiq</string>
+    <string name="settings_about_title">About RafiqSham</string>
     <string name="settings_about_subtitle">Open source under Apache-2.0</string>
     <string name="settings_mode_fake_badge">Local Preview Mode</string>
     <string name="settings_mode_fake_desc">Using in-memory fake server.</string>
@@ -254,8 +254,8 @@
     <string name="notification_channel_tasks">Task updates</string>
     <string name="notification_channel_tasks_desc">Tasks that need you, are blocked, or failed</string>
     <string name="notification_channel_brief">Morning brief</string>
-    <string name="notification_channel_brief_desc">Rafiq morning list</string>
-    <string name="notification_missed_title">Rafiq needs you</string>
+    <string name="notification_channel_brief_desc">RafiqSham morning list</string>
+    <string name="notification_missed_title">RafiqSham needs you</string>
     <string name="notification_missed_body">Connect to see the details.</string>
     <string name="notification_private_approval">An agent needs your approval. Unlock to see it.</string>
     <string name="notification_private_task">There is news about a task. Unlock to see it.</string>
@@ -264,7 +264,7 @@
     <string name="notification_approval_decided">Decision sent</string>
     <string name="notification_approval_approved">Approved</string>
     <string name="notification_approval_denied">Denied</string>
-    <string name="notification_approval_failed">Could not send your decision. Open Rafiq to try again.</string>
+    <string name="notification_approval_failed">Could not send your decision. Open RafiqSham to try again.</string>
     <string name="notification_approval_needs_unlock">Not approved yet. Unlock your phone, then tap Approve again.</string>
     <string name="notification_approval_gone">This approval is no longer pending.</string>
     <string name="notification_action_approve">Approve</string>
@@ -286,7 +286,7 @@
     <!-- Pairing -->
     <string name="pairing_title">Pair with server</string>
     <string name="pairing_back_cd">Back</string>
-    <string name="pairing_instruction_line">Run rafiq pair on your computer, then paste the link below.</string>
+    <string name="pairing_instruction_line">Run rafiqsham pair on your computer, then paste the link below.</string>
     <string name="pairing_scan_qr">Scan QR code</string>
     <string name="pairing_link_label">Pairing link</string>
     <string name="pairing_link_placeholder">rafiq://pair?v=1&amp;u=...&amp;c=...&amp;s=...</string>
@@ -296,12 +296,12 @@
     <string name="pairing_fill_test_link">Fill test link</string>
     <string name="pairing_scanning">Opening camera…</string>
     <string name="scanner_title">Scan pairing QR</string>
-    <string name="scanner_hint">Point the camera at the QR code printed by rafiq pair</string>
+    <string name="scanner_hint">Point the camera at the QR code printed by rafiqsham pair</string>
     <string name="scanner_cancel">Cancel</string>
     <string name="scanner_grant">Allow camera</string>
     <string name="scanner_open_settings">Open settings</string>
     <string name="scanner_permission_title">Camera permission needed</string>
-    <string name="scanner_permission_body">Rafiq uses the camera only to scan the pairing QR code. Allow camera access to scan, or go back and paste the link instead.</string>
+    <string name="scanner_permission_body">RafiqSham uses the camera only to scan the pairing QR code. Allow camera access to scan, or go back and paste the link instead.</string>
     <string name="scanner_no_camera">This device has no camera. Paste the pairing link instead.</string>
     <string name="scanner_camera_error">Camera unavailable. Paste the pairing link instead.</string>
     <string name="pairing_error_invalid_link">Link not valid</string>
@@ -378,7 +378,7 @@
     <string name="diagnostics_logs_empty">No log entries yet.</string>
 
     <!-- About & License -->
-    <string name="about_title">About Rafiq</string>
+    <string name="about_title">About RafiqSham</string>
     <string name="about_back_cd">Back</string>
     <string name="about_tagline">Self-hosted coding agent coordinator client</string>
     <string name="about_version_label">Version %1$s</string>
@@ -388,14 +388,14 @@
     <string name="about_license_body">Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use this file except in compliance with the License. You may obtain a copy of the License at\n\n    http://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.</string>
     <string name="about_github_heading">Source Code</string>
     <string name="about_github_title">GitHub repository</string>
-    <string name="about_github_url">https://github.com/rafiq-app/rafiq-android</string>
+    <string name="about_github_url">https://github.com/ahmadmhmdsy/Rafiq</string>
     <string name="about_open_link_error">Could not open link on this device.</string>
     <string name="about_font_license_heading">Font license</string>
     <string name="about_libraries_heading">Open-source libraries</string>
 
     <!-- Friendly error fallback -->
     <string name="error_screen_title">Something went wrong</string>
-    <string name="error_screen_body">Rafiq hit an unexpected error and stopped this screen safely. Restart to keep working.</string>
+    <string name="error_screen_body">RafiqSham hit an unexpected error and stopped this screen safely. Restart to keep working.</string>
     <string name="error_screen_restart">Restart app</string>
     <string name="error_screen_copy_details">Copy details</string>
     <string name="error_screen_copied">Error details copied</string>
@@ -405,7 +405,7 @@
     <string name="conn_status_back_online">Back online · Live sync active</string>
     <string name="tasks_elapsed_minutes_seconds">%1$d:%2$02d</string>
     <string name="chat_jump_to_latest">Latest</string>
-    <string name="pairing_step_run">Run rafiq pair on your computer</string>
+    <string name="pairing_step_run">Run rafiqsham pair on your computer</string>
     <string name="pairing_step_connect">Scan QR or paste the link</string>
     <string name="pairing_step_done">Connected with live sync</string>
     <string name="pairing_copy_command">Copy</string>
@@ -482,7 +482,7 @@
     <string name="ai_provider_api_key_label">API key</string>
     <string name="ai_provider_api_key_optional_label">API key (optional)</string>
     <string name="ai_provider_toggle_key_cd">Show or hide API key</string>
-    <string name="ai_provider_key_privacy_note">Encrypted on this phone with Android Keystore. Never sent to your Rafiq server or written to logs.</string>
+    <string name="ai_provider_key_privacy_note">Encrypted on this phone with Android Keystore. Never sent to your RafiqSham server or written to logs.</string>
     <string name="ai_provider_default_mode_label">Default Chat mode</string>
     <string name="ai_provider_test_button">Test connection</string>
     <string name="ai_provider_test_ok">Connected: %1$s</string>
@@ -503,7 +503,7 @@
     <string name="chat_mode_coordinator">Coordinator</string>
     <string name="chat_mode_assistant">Assistant</string>
     <string name="assistant_clear_cd">Clear assistant thread</string>
-    <string name="assistant_empty_title">Rafiq Assistant</string>
+    <string name="assistant_empty_title">RafiqSham Assistant</string>
     <string name="assistant_empty_subtitle">Ask about tasks, agents, diffs, or costs. Actions always ask you to confirm first.</string>
     <string name="assistant_starter_needs_you">What needs my attention?</string>
     <string name="assistant_starter_agents">List available agents</string>
@@ -530,30 +530,30 @@
     <string name="scheduled_tasks_title">Scheduled tasks</string>
     <string name="scheduled_runs_on_phone">Runs on this phone</string>
     <string name="scheduled_tasks_empty">No tasks scheduled locally yet.</string>
-    <string name="scheduled_problem_retrying">Could not reach your server. Rafiq will try again.</string>
-    <string name="scheduled_problem_unreachable">Not started. Rafiq could not reach your server for an hour.</string>
+    <string name="scheduled_problem_retrying">Could not reach your server. RafiqSham will try again.</string>
+    <string name="scheduled_problem_unreachable">Not started. RafiqSham could not reach your server for an hour.</string>
     <string name="scheduled_problem_unsure">This task may or may not have started, because the connection dropped. Check your tasks before you start it again.</string>
-    <string name="scheduled_problem_found">The connection dropped while this was starting. A task with this name was already on your server, so Rafiq did not start it again.</string>
+    <string name="scheduled_problem_found">The connection dropped while this was starting. A task with this name was already on your server, so RafiqSham did not start it again.</string>
     <string name="scheduled_problem_other_server">Not started. It was not scheduled for the server this phone is paired with now.</string>
     <string name="scheduled_problem_refused">Not started. Your server did not accept this task.</string>
 
     <!-- Stay connected -->
     <string name="notification_channel_connection">Connection</string>
-    <string name="notification_channel_connection_desc">Shown while Rafiq stays connected to your server</string>
-    <string name="notification_connection_title">Rafiq stays connected</string>
+    <string name="notification_channel_connection_desc">Shown while RafiqSham stays connected to your server</string>
+    <string name="notification_connection_title">RafiqSham stays connected</string>
     <string name="notification_connection_connected">Connected to %1$s</string>
     <string name="notification_connection_reconnecting">Reconnecting…</string>
     <string name="notification_connection_retrying">Offline: next try within %1$d s</string>
     <string name="notification_connection_waiting">Offline: waiting for a network</string>
     <string name="notification_connection_stop">Stop</string>
-    <string name="notification_signed_out_title">Rafiq stopped getting alerts</string>
-    <string name="notification_signed_out_body">Your server no longer accepts this phone. Open Rafiq to pair again.</string>
+    <string name="notification_signed_out_title">RafiqSham stopped getting alerts</string>
+    <string name="notification_signed_out_body">Your server no longer accepts this phone. Open RafiqSham to pair again.</string>
     <string name="settings_stay_connected_title">Stay connected</string>
     <string name="settings_stay_connected_body">Keeps a connection open to your own server, so alerts arrive without a push service. Uses more battery and shows a permanent notification.</string>
     <string name="settings_stay_connected_recommended">Recommended: no push service is selected.</string>
-    <string name="settings_stay_connected_failed">Android did not allow the connection to start. Close Rafiq and open it again.</string>
-    <string name="settings_stay_connected_battery_hint">Android may pause Rafiq to save battery. For reliable alerts, find Rafiq in the battery settings and choose “Don\'t optimize” or “Unrestricted”.</string>
-    <string name="settings_stay_connected_autostart_hint">On Xiaomi, Redmi and POCO phones, also turn on Autostart for Rafiq in the app settings.</string>
+    <string name="settings_stay_connected_failed">Android did not allow the connection to start. Close RafiqSham and open it again.</string>
+    <string name="settings_stay_connected_battery_hint">Android may pause RafiqSham to save battery. For reliable alerts, find RafiqSham in the battery settings and choose “Don\'t optimize” or “Unrestricted”.</string>
+    <string name="settings_stay_connected_autostart_hint">On Xiaomi, Redmi and POCO phones, also turn on Autostart for RafiqSham in the app settings.</string>
     <string name="settings_stay_connected_open_battery">Open battery settings</string>
     <string name="settings_stay_connected_battery_later">Not now</string>
     <string name="diagnostics_last_event_at">Last event received</string>

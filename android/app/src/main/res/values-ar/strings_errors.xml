@@ -12,6 +12,6 @@
     <string name="assistant_error_max_steps">بلغ المساعد الحد الأقصى من الخطوات لهذه الرسالة.</string>
     <string name="assistant_error_unknown">واجه المساعد مشكلة.</string>
     <string name="ai_error_invalid_model">أدخل معرّف النموذج.</string>
-    <string name="ai_error_invalid_response">أرسل مزوّد الذكاء الاصطناعي رداً لم يتمكن رفيق من قراءته.</string>
+    <string name="ai_error_invalid_response">أرسل مزوّد الذكاء الاصطناعي رداً لم يتمكن رفيق الشام من قراءته.</string>
     <string name="error_refresh_approvals">تعذّر تحديث الموافقات.</string>
 </resources>

@@ -1,7 +1,7 @@
-# Rafiq memory
+# RafiqSham memory
 
 The coordinator reads the Markdown files in this folder at the start of every chat reply and puts
-them in its system prompt (newest first, 20 KB in total; this README is skipped). Rafiq never
+them in its system prompt (newest first, 20 KB in total; this README is skipped). RafiqSham never
 writes here in v1: edit the files yourself with any text editor.
 
 Suggested files:

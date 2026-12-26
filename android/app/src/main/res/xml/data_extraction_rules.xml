@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Rafiq data extraction rules (Android 12+): never transfer session tokens, push keys,
+<!-- RafiqSham data extraction rules (Android 12+): never transfer session tokens, push keys,
      settings, cached server data or logs via cloud backup or device-to-device transfer. -->
 <data-extraction-rules>
     <cloud-backup>

@@ -1,4 +1,4 @@
-"""Load <data_dir>/.env into the server's own environment at `rafiq serve` start.
+"""Load <data_dir>/.env into the server's own environment at `rafiqsham serve` start.
 
 Values are never logged, printed or returned: only the number of names loaded. Variables already
 set in the environment win over the file. Agents and litellm then get secrets from os.environ.

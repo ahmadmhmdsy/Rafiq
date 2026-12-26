@@ -31,7 +31,7 @@ sealed interface ConnectionStatus {
 
     companion object {
         fun from(state: ConnState, retryDelayMs: Long?, serverName: String?): ConnectionStatus = when {
-            state == ConnState.CONNECTED -> Connected(serverName?.takeIf(String::isNotBlank) ?: "Rafiq")
+            state == ConnState.CONNECTED -> Connected(serverName?.takeIf(String::isNotBlank) ?: "RafiqSham")
             state == ConnState.DISCONNECTED && retryDelayMs != null ->
                 Retrying(((retryDelayMs + 999L) / 1000L).coerceAtLeast(1L))
             state == ConnState.DISCONNECTED -> WaitingForNetwork

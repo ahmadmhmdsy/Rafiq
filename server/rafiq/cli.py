@@ -1,4 +1,4 @@
-"""`rafiq` command line."""
+"""`rafiqsham` command line. `rafiq`, its first name, still works."""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def _utf8_stdout() -> None:
 
 @app.callback()
 def main() -> None:
-    """Rafiq: self-hosted agent coordinator."""
+    """RafiqSham: self-hosted agent coordinator."""
 
 
 @app.command()
@@ -79,7 +79,7 @@ def serve(
     if settings.bind_host not in LOOPBACK:
         if not allow_lan:
             typer.echo(
-                f"Refusing to bind {settings.bind_host}: Rafiq listens on 127.0.0.1 only. "
+                f"Refusing to bind {settings.bind_host}: RafiqSham listens on 127.0.0.1 only. "
                 "Use `tailscale serve` to reach it from the phone, or pass --allow-lan.",
                 err=True,
             )
@@ -117,7 +117,8 @@ def serve(
 @app.command()
 def setup(
     repo: list[Path] = REPO_OPTION,
-    autostart: bool = typer.Option(False, "--autostart", help="Also start Rafiq when you log in (Windows)."),
+    autostart: bool = typer.Option(
+        False, "--autostart", help="Also start RafiqSham when you log in (Windows)."),
 ) -> None:
     """Write a first config.yaml from what is installed here. Never overwrites files or touches .env."""
     from rafiq import setup as steps
@@ -157,7 +158,7 @@ def setup(
         link = steps.startup_folder(os.environ["APPDATA"]) / steps.AUTOSTART_NAME
         script = steps.autostart_script(serve_ps1, os.environ.get("RAFIQ_DATA_DIR"))
         if steps.create_file(link, script):
-            typer.echo(f"Rafiq starts when you log in. To undo, delete {link}")
+            typer.echo(f"RafiqSham starts when you log in. To undo, delete {link}")
         else:
             typer.echo(f"Kept the existing login start file: {link}")
     port = get_settings().port
@@ -165,8 +166,8 @@ def setup(
         "\nNext:\n"
         f"  1. Put your API keys in {target.parent / '.env'} yourself (names are in docs/SETUP.md)\n"
         f"  2. tailscale serve --bg {port}\n"
-        "  3. uv run rafiq doctor\n"
-        "  4. uv run rafiq serve, then uv run rafiq pair in a second terminal"
+        "  3. uv run rafiqsham doctor\n"
+        "  4. uv run rafiqsham serve, then uv run rafiqsham pair in a second terminal"
     )
 
 
@@ -180,7 +181,7 @@ def doctor() -> None:
 
     _utf8_stdout()
     settings = get_settings()
-    load_env_file(settings.data_dir / ".env")  # so key checks match `rafiq serve`; values never printed
+    load_env_file(settings.data_dir / ".env")  # so key checks match `rafiqsham serve`; values never printed
     checks = run_checks(settings)
     typer.echo(render(checks))
     if any(c.status == FIX for c in checks):
@@ -194,7 +195,7 @@ def brief(
     """Post the morning list (pending approvals, blocked, done, yesterday's cost) to the chat now.
 
     The list is stored as a chat message and pushed to the paired phones (and Telegram, if set).
-    A running `rafiq serve` shows it in the app on the next stream sync.
+    A running `rafiqsham serve` shows it in the app on the next stream sync.
     """
     from rafiq.config import get_settings
     from rafiq.events import EventBus, EventLog

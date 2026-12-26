@@ -42,7 +42,7 @@ class CrashFallbackActivity : AppCompatActivity() {
                     },
                     onCopyDetails = {
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        clipboard?.setPrimaryClip(ClipData.newPlainText("Rafiq Error", details))
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("RafiqSham Error", details))
                         scope.launch { snackbarHostState.showSnackbar(copiedMsg) }
                     },
                 )

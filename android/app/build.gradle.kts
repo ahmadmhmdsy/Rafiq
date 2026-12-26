@@ -21,11 +21,13 @@ val missingReleaseSigningVars = buildList {
 }
 
 android {
+  // The code keeps its first package name; people never see it.
   namespace = "app.rafiq"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "app.rafiq"
+    // Android knows the app by this ID. It can't change after 1.0 without everyone reinstalling.
+    applicationId = "app.rafiqsham"
     minSdk = 29
     targetSdk = 36
     // Same version as the server (server/tests/test_version.py checks it).
@@ -101,7 +103,7 @@ android {
 
 if (missingReleaseSigningVars.isNotEmpty()) {
   logger.lifecycle(
-    "Rafiq release signing skipped: set " + missingReleaseSigningVars.joinToString(", ") +
+    "RafiqSham release signing skipped: set " + missingReleaseSigningVars.joinToString(", ") +
       " to sign release builds (debug builds and tests are unaffected).",
   )
 }

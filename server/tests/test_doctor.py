@@ -1,4 +1,4 @@
-"""B9: `rafiq doctor` with PATH, commands and the clock faked (nothing real is run)."""
+"""B9: `rafiqsham doctor` with PATH, commands and the clock faked (nothing real is run)."""
 
 from __future__ import annotations
 
@@ -140,7 +140,7 @@ def test_clock_unreachable_and_python_too_old():
 
 
 def test_check_python_pins_exactly_312(monkeypatch):
-    message = "Rafiq needs Python 3.12 (pyproject pins >=3.12,<3.13)"
+    message = "RafiqSham needs Python 3.12 (pyproject pins >=3.12,<3.13)"
     for version, status in [((3, 11), FIX), ((3, 12), OK), ((3, 13), FIX)]:
         monkeypatch.setattr(doctor.sys, "version_info", version)
         check = doctor.check_python()

@@ -421,7 +421,7 @@ class UnifiedPushPushController(
 
     companion object {
         const val TAG = "UnifiedPush"
-        const val MESSAGE_FOR_DISTRIBUTOR = "Rafiq approvals and task alerts"
+        const val MESSAGE_FOR_DISTRIBUTOR = "RafiqSham approvals and task alerts"
         const val ENDPOINT_TIMEOUT_MS = 20_000L
         const val DISTRIBUTOR_TIMEOUT_MS = 60_000L
         const val REASON_NOT_PAIRED = "not paired"

@@ -42,7 +42,7 @@ agents:
     session_mode: default
 
   goose:
-    # Untested with Rafiq.
+    # Untested with RafiqSham.
     name: Goose
     command: goose
     args: [acp]

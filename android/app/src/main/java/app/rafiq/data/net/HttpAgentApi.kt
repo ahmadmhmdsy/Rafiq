@@ -301,7 +301,7 @@ class HttpAgentApi(
             decodeBody(body, httpStatus = 200)
         } catch (e: ApiException) {
             // The frozen server contract (docs/blueprint/contracts.md) has no /artifacts route, so a
-            // stock Rafiq server answers 404. Treat that as "no files" instead of a broken Files tab;
+            // stock RafiqSham server answers 404. Treat that as "no files" instead of a broken Files tab;
             // a server that does implement the route still fills the tab unchanged.
             if (e.httpStatus == 404) {
                 log.info(TAG, "GET /v1/tasks/$taskId/artifacts -> 404; server has no artifacts endpoint, showing no files")

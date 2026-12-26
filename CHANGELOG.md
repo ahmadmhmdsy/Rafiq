@@ -5,10 +5,13 @@ The app and the server share one version number.
 ## Unreleased
 
 ### Changed
+- Rafiq is now called RafiqSham (رفيق الشام). On the phone it installs as a new app: pair it again, then
+  uninstall Rafiq. On the PC your data, settings and the `rafiq` command keep working. See the
+  [setup guide](docs/SETUP.md), "Coming from Rafiq 0.9.0".
 - An agent that has had nothing to do for 30 minutes after its last turn is stopped. The task and its
   changes stay; your next message starts the agent again without its earlier conversation. Set
   `agent_idle_min` in `config.yaml` to change the time, or to 0 to keep agents running.
-- AI Provider settings: choose a model from your provider's own list. Rafiq no longer fills in a model
+- AI Provider settings: choose a model from your provider's own list. RafiqSham no longer fills in a model
   name that the provider may have retired.
 - The OpenCode Go preset uses the address for Go. The old one was for pay as you go. If you already use
   this preset, tap it once in AI Provider settings and save.
@@ -40,7 +43,7 @@ The app and the server share one version number.
 - Forgetting a server now also clears its scheduled tasks, the assistant's chat, the logs and every alert
   from the phone. A scheduled task only runs on the server it was made for.
 - A scheduled task that can't reach your server is tried again for an hour, and then you get an alert. After
-  a dropped connection, Rafiq first checks whether the task already started.
+  a dropped connection, RafiqSham first checks whether the task already started.
 - The app's logs are left out of phone backups and transfers.
 - A stopped or failed task has a way on: Continue, Reply, View changes and Cancel.
 - A task's changes stay open: View changes is there while a task works and after it is done or cancelled.

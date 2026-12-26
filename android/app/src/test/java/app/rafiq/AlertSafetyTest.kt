@@ -93,7 +93,7 @@ class AlertSafetyTest {
         )
         val alert = missedAlert()
         assertNotNull(alert)
-        assertEquals("Rafiq needs you", alert!!.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("RafiqSham needs you", alert!!.extras.getString(Notification.EXTRA_TITLE))
         assertEquals(RafiqNotifier.CHANNEL_APPROVALS, alert.channelId)
         assertNotNull(alert.contentIntent)
     }
@@ -139,7 +139,7 @@ class AlertSafetyTest {
         assertEquals(secret, posted.extras.getString(Notification.EXTRA_TITLE))
         val public = posted.publicVersion
         assertNotNull(public)
-        assertEquals("Rafiq", public.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("RafiqSham", public.extras.getString(Notification.EXTRA_TITLE))
         assertFalse(public.extras.getString(Notification.EXTRA_TEXT)!!.contains("secret"))
         assertTrue(public.actions.isNullOrEmpty())
     }
