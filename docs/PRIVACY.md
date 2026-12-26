@@ -1,6 +1,6 @@
 # Privacy
 
-Applies to version 0.9. Rafiq has no accounts, ads, analytics or crash reporting, and its developer runs no
+Applies to version 0.9. RafiqSham has no accounts, ads, analytics or crash reporting, and its developer runs no
 server that receives your data.
 
 ## What stays with you
@@ -34,5 +34,5 @@ directly from your server.
 ## Turn things off or delete data
 
 - Turn off alerts, or change who delivers them: **Settings → Notifications**.
-- Remove a phone: forget the server in the app, and run `rafiq devices revoke` on the PC.
+- Remove a phone: forget the server in the app, and run `rafiqsham devices revoke` on the PC.
 - Delete server data: stop the server, then delete `~/.rafiq`. This can't be undone.

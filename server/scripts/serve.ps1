@@ -1,4 +1,4 @@
-# Start the Rafiq server hidden at logon (Task Scheduler).
+# Start the RafiqSham server hidden at logon (Task Scheduler).
 # Logs go to <data_dir>\server.log (default %USERPROFILE%\.rafiq\server.log).
 # Works with Windows PowerShell 5.1 (powershell.exe) and PowerShell 7 (pwsh.exe).
 # The server itself loads <data_dir>\.env; nothing secret is written here.
@@ -31,7 +31,7 @@ if (-not $uv) {
 }
 
 Set-Location $server
-Write-Log "starting rafiq serve in $server"
+Write-Log "starting rafiqsham serve in $server"
 
 # Windows PowerShell 5.1 turns redirected native stderr into a terminating error while
 # $ErrorActionPreference is Stop (Uvicorn logs startup INFO to stderr), so keep the native
@@ -41,7 +41,7 @@ $writer.AutoFlush = $true
 $code = 1
 try {
     $ErrorActionPreference = "Continue"
-    & $uv run rafiq serve 2>&1 | ForEach-Object { $writer.WriteLine("$_") }
+    & $uv run rafiqsham serve 2>&1 | ForEach-Object { $writer.WriteLine("$_") }
     if ($null -ne $LASTEXITCODE) { $code = $LASTEXITCODE }
 } finally {
     $writer.Dispose()

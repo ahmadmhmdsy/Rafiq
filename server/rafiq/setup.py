@@ -1,4 +1,4 @@
-"""`rafiq setup`: write a first config.yaml and, if asked, start Rafiq when you log in.
+"""`rafiqsham setup`: write a first config.yaml and, if asked, start RafiqSham when you log in.
 
 It only runs when you type it. It never overwrites a file, never reads or creates `.env`, and never
 changes the network: `tailscale serve` stays a step you take yourself.
@@ -31,7 +31,7 @@ NO_AGENT = (
     "  Claude Code: npm install -g @agentclientprotocol/claude-agent-acp\n"
     "  dsh: put `dsh` on PATH, or copy config.example.yaml to config.yaml and set its paths"
 )
-NO_REPO = 'Name at least one project folder: uv run rafiq setup --repo "C:\\path\\to\\project"'
+NO_REPO = 'Name at least one project folder: uv run rafiqsham setup --repo "C:\\path\\to\\project"'
 
 
 class SetupError(Exception):
@@ -76,7 +76,7 @@ def render_config(agents: dict[str, AgentConfig], repos: dict[str, str], public_
     data["agents"] = {k: a.model_dump(exclude_defaults=True) for k, a in agents.items()}
     data["repos"] = repos
     return (
-        "# Written by `rafiq setup`. Edit it freely: setup never overwrites it.\n"
+        "# Written by `rafiqsham setup`. Edit it freely: setup never overwrites it.\n"
         "# All settings are in server/config.example.yaml. Keep secrets in .env, not here.\n"
         + yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
     )

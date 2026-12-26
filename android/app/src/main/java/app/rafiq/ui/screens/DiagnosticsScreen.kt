@@ -107,7 +107,7 @@ fun DiagnosticsScreen(
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
                                 as? ClipboardManager
                             clipboard?.setPrimaryClip(
-                                ClipData.newPlainText("Rafiq Diagnostics", report),
+                                ClipData.newPlainText("RafiqSham Diagnostics", report),
                             )
                             scope.launch {
                                 snackbarHostState.showSnackbar(copiedMessage)

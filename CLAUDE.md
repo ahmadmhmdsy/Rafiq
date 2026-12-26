@@ -1,6 +1,6 @@
-# Rafiq — rules for coding agents
+# RafiqSham — rules for coding agents
 
-Rafiq is a self-hosted personal agent coordinator: a Python 3.12 FastAPI server (`server/`) that
+RafiqSham is a self-hosted personal agent coordinator: a Python 3.12 FastAPI server (`server/`) that
 drives coding agents (dsh, Claude Code) over ACP, and an Android app (`android/`, package `app.rafiq`).
 
 ## Rules
@@ -21,7 +21,7 @@ drives coding agents (dsh, Claude Code) over ACP, and an Android app (`android/`
 - Claude Code: contracts and models, database and migrations, event log and stream, pairing,
   ACP runner, approvals, security (B9); runs every checklist and test, reviews every diff, merges.
 - dsh: well-defined pieces handed over as task files (B7 notifiers, B8 morning list and costs,
-  `rafiq doctor`, setup docs, later Android tasks). Each dsh task runs in its own git worktree and
+  `rafiqsham doctor`, setup docs, later Android tasks). Each dsh task runs in its own git worktree and
   branch and is merged only after review and passing tests.
 - While dsh builds a task, Claude Code approves dsh's file edits inside that task's worktree.
   Shell commands and anything outside the worktree go to Ahmad.

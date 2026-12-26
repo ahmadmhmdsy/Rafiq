@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">رفيق</string>
+    <string name="app_name">رفيق الشام</string>
 
     <!-- Bottom navigation -->
     <string name="nav_tasks">المهام</string>
@@ -189,7 +189,7 @@
     <string name="settings_confirm_before_approve_subtitle">طلب قفل شاشة الجهاز قبل الموافقة على إجراءات الوكيل</string>
 
     <string name="settings_section_info">المشروع</string>
-    <string name="settings_about_title">حول رفيق</string>
+    <string name="settings_about_title">حول رفيق الشام</string>
     <string name="settings_about_subtitle">مفتوح المصدر برخصة Apache-2.0</string>
     <string name="settings_mode_fake_badge">وضع المعاينة المحلي</string>
     <string name="settings_mode_fake_desc">يستخدم الخادم التجريبي في الذاكرة.</string>
@@ -254,8 +254,8 @@
     <string name="notification_channel_tasks">تحديثات المهام</string>
     <string name="notification_channel_tasks_desc">مهام تحتاجك أو متعطلة أو فاشلة</string>
     <string name="notification_channel_brief">الملخص الصباحي</string>
-    <string name="notification_channel_brief_desc">قائمة رفيق الصباحية</string>
-    <string name="notification_missed_title">رفيق يحتاجك</string>
+    <string name="notification_channel_brief_desc">قائمة رفيق الشام الصباحية</string>
+    <string name="notification_missed_title">رفيق الشام يحتاجك</string>
     <string name="notification_missed_body">اتصل بالخادم لرؤية التفاصيل.</string>
     <string name="notification_private_approval">وكيل يحتاج موافقتك. افتح القفل لرؤيتها.</string>
     <string name="notification_private_task">هناك جديد بشأن مهمة. افتح القفل لرؤيته.</string>
@@ -264,7 +264,7 @@
     <string name="notification_approval_decided">أُرسل القرار</string>
     <string name="notification_approval_approved">تمت الموافقة</string>
     <string name="notification_approval_denied">تم الرفض</string>
-    <string name="notification_approval_failed">تعذّر إرسال قرارك. افتح رفيق للمحاولة مجدداً.</string>
+    <string name="notification_approval_failed">تعذّر إرسال قرارك. افتح رفيق الشام للمحاولة مجدداً.</string>
     <string name="notification_approval_needs_unlock">لم تتم الموافقة بعد. افتح قفل هاتفك ثم اضغط «موافقة» مجدداً.</string>
     <string name="notification_approval_gone">لم تعد هذه الموافقة معلّقة.</string>
     <string name="notification_action_approve">موافقة</string>
@@ -286,7 +286,7 @@
     <!-- Pairing -->
     <string name="pairing_title">الاقتران بالخادم</string>
     <string name="pairing_back_cd">رجوع</string>
-    <string name="pairing_instruction_line">شغّل rafiq pair على حاسوبك ثم الصق الرابط أدناه.</string>
+    <string name="pairing_instruction_line">شغّل rafiqsham pair على حاسوبك ثم الصق الرابط أدناه.</string>
     <string name="pairing_scan_qr">مسح رمز QR</string>
     <string name="pairing_link_label">رابط الاقتران</string>
     <string name="pairing_link_placeholder">rafiq://pair?v=1&amp;u=...&amp;c=...&amp;s=...</string>
@@ -296,12 +296,12 @@
     <string name="pairing_fill_test_link">تعبئة رابط تجريبي</string>
     <string name="pairing_scanning">جارٍ فتح الكاميرا…</string>
     <string name="scanner_title">مسح رمز QR للاقتران</string>
-    <string name="scanner_hint">وجّه الكاميرا نحو رمز QR الذي يعرضه rafiq pair</string>
+    <string name="scanner_hint">وجّه الكاميرا نحو رمز QR الذي يعرضه rafiqsham pair</string>
     <string name="scanner_cancel">إلغاء</string>
     <string name="scanner_grant">السماح بالكاميرا</string>
     <string name="scanner_open_settings">فتح الإعدادات</string>
     <string name="scanner_permission_title">إذن الكاميرا مطلوب</string>
-    <string name="scanner_permission_body">يستخدم رفيق الكاميرا فقط لمسح رمز QR الخاص بالاقتران. اسمح بالوصول إلى الكاميرا للمسح، أو ارجع والصق الرابط بدلاً من ذلك.</string>
+    <string name="scanner_permission_body">يستخدم رفيق الشام الكاميرا فقط لمسح رمز QR الخاص بالاقتران. اسمح بالوصول إلى الكاميرا للمسح، أو ارجع والصق الرابط بدلاً من ذلك.</string>
     <string name="scanner_no_camera">لا توجد كاميرا على هذا الجهاز. الصق رابط الاقتران بدلاً من ذلك.</string>
     <string name="scanner_camera_error">الكاميرا غير متاحة. الصق رابط الاقتران بدلاً من ذلك.</string>
     <string name="pairing_error_invalid_link">الرابط غير صالح</string>
@@ -378,7 +378,7 @@
     <string name="diagnostics_logs_empty">لا توجد سجلات بعد.</string>
 
     <!-- About & License -->
-    <string name="about_title">حول رفيق</string>
+    <string name="about_title">حول رفيق الشام</string>
     <string name="about_back_cd">رجوع</string>
     <string name="about_tagline">عميل أندرويد لمنسّق وكلاء البرمجة المستضاف ذاتياً</string>
     <string name="about_version_label">الإصدار %1$s</string>
@@ -395,7 +395,7 @@
 
     <!-- Friendly error fallback -->
     <string name="error_screen_title">حدث خطأ غير متوقع</string>
-    <string name="error_screen_body">واجه تطبيق رفيق خطأً غير متوقع وأوقف هذه الشاشة بأمان. أعد التشغيل للمتابعة.</string>
+    <string name="error_screen_body">واجه تطبيق رفيق الشام خطأً غير متوقع وأوقف هذه الشاشة بأمان. أعد التشغيل للمتابعة.</string>
     <string name="error_screen_restart">إعادة تشغيل التطبيق</string>
     <string name="error_screen_copy_details">نسخ التفاصيل</string>
     <string name="error_screen_copied">تم نسخ تفاصيل الخطأ</string>
@@ -405,7 +405,7 @@
     <string name="conn_status_back_online">عاد الاتصال · المزامنة نشطة</string>
     <string name="tasks_elapsed_minutes_seconds">%1$d:%2$02d</string>
     <string name="chat_jump_to_latest">الأحدث</string>
-    <string name="pairing_step_run">شغّل rafiq pair على حاسوبك</string>
+    <string name="pairing_step_run">شغّل rafiqsham pair على حاسوبك</string>
     <string name="pairing_step_connect">امسح رمز QR أو الصق الرابط</string>
     <string name="pairing_step_done">متصل مع المزامنة المباشرة</string>
     <string name="pairing_copy_command">نسخ</string>
@@ -482,7 +482,7 @@
     <string name="ai_provider_api_key_label">مفتاح API</string>
     <string name="ai_provider_api_key_optional_label">مفتاح API (اختياري)</string>
     <string name="ai_provider_toggle_key_cd">إظهار أو إخفاء مفتاح API</string>
-    <string name="ai_provider_key_privacy_note">مشفّر على هذا الهاتف عبر Android Keystore. لا يُرسل إلى خادم رفيق ولا يُسجّل في السجلات.</string>
+    <string name="ai_provider_key_privacy_note">مشفّر على هذا الهاتف عبر Android Keystore. لا يُرسل إلى خادم رفيق الشام ولا يُسجّل في السجلات.</string>
     <string name="ai_provider_default_mode_label">وضع الدردشة الافتراضي</string>
     <string name="ai_provider_test_button">اختبار الاتصال</string>
     <string name="ai_provider_test_ok">تم الاتصال: %1$s</string>
@@ -503,7 +503,7 @@
     <string name="chat_mode_coordinator">المنسّق</string>
     <string name="chat_mode_assistant">المساعد</string>
     <string name="assistant_clear_cd">مسح محادثة المساعد</string>
-    <string name="assistant_empty_title">مساعد رفيق</string>
+    <string name="assistant_empty_title">مساعد رفيق الشام</string>
     <string name="assistant_empty_subtitle">اسأل عن المهام والوكلاء والفروقات والتكاليف. كل إجراء يتطلب تأكيدك أولاً.</string>
     <string name="assistant_starter_needs_you">ما الذي ينتظر موافقتي؟</string>
     <string name="assistant_starter_agents">اعرض الوكلاء المتاحين</string>
@@ -530,30 +530,30 @@
     <string name="scheduled_tasks_title">المهام المجدولة</string>
     <string name="scheduled_runs_on_phone">تعمل من هذا الهاتف</string>
     <string name="scheduled_tasks_empty">لا توجد مهام مجدولة محلياً بعد.</string>
-    <string name="scheduled_problem_retrying">تعذّر الوصول إلى خادمك. سيحاول رفيق مجدداً.</string>
-    <string name="scheduled_problem_unreachable">لم تبدأ المهمة. تعذّر على رفيق الوصول إلى خادمك لمدة ساعة.</string>
+    <string name="scheduled_problem_retrying">تعذّر الوصول إلى خادمك. سيحاول رفيق الشام مجدداً.</string>
+    <string name="scheduled_problem_unreachable">لم تبدأ المهمة. تعذّر على رفيق الشام الوصول إلى خادمك لمدة ساعة.</string>
     <string name="scheduled_problem_unsure">ربما بدأت هذه المهمة وربما لم تبدأ، لأن الاتصال انقطع. تحقق من مهامك قبل أن تبدأها مجدداً.</string>
-    <string name="scheduled_problem_found">انقطع الاتصال أثناء بدء هذه المهمة. وُجدت على خادمك مهمة بالاسم نفسه، لذلك لم يبدأها رفيق مرة أخرى.</string>
+    <string name="scheduled_problem_found">انقطع الاتصال أثناء بدء هذه المهمة. وُجدت على خادمك مهمة بالاسم نفسه، لذلك لم يبدأها رفيق الشام مرة أخرى.</string>
     <string name="scheduled_problem_other_server">لم تبدأ المهمة. لم تُجدول للخادم المقترن به هذا الهاتف الآن.</string>
     <string name="scheduled_problem_refused">لم تبدأ المهمة. لم يقبلها خادمك.</string>
 
     <!-- Stay connected -->
     <string name="notification_channel_connection">الاتصال</string>
-    <string name="notification_channel_connection_desc">يظهر ما دام رفيق متصلًا بخادمك</string>
-    <string name="notification_connection_title">رفيق يبقى متصلًا</string>
+    <string name="notification_channel_connection_desc">يظهر ما دام رفيق الشام متصلًا بخادمك</string>
+    <string name="notification_connection_title">رفيق الشام يبقى متصلًا</string>
     <string name="notification_connection_connected">متصل بـ %1$s</string>
     <string name="notification_connection_reconnecting">جارٍ إعادة الاتصال…</string>
     <string name="notification_connection_retrying">غير متصل: المحاولة التالية خلال %1$d ث</string>
     <string name="notification_connection_waiting">غير متصل: بانتظار الشبكة</string>
     <string name="notification_connection_stop">إيقاف</string>
-    <string name="notification_signed_out_title">توقف وصول تنبيهات رفيق</string>
-    <string name="notification_signed_out_body">لم يعد خادمك يقبل هذا الهاتف. افتح رفيق للاقتران من جديد.</string>
+    <string name="notification_signed_out_title">توقف وصول تنبيهات رفيق الشام</string>
+    <string name="notification_signed_out_body">لم يعد خادمك يقبل هذا الهاتف. افتح رفيق الشام للاقتران من جديد.</string>
     <string name="settings_stay_connected_title">البقاء متصلًا</string>
     <string name="settings_stay_connected_body">يُبقي اتصالًا مفتوحًا مع خادمك لتصل التنبيهات دون خدمة إشعارات. يستهلك بطارية أكثر ويعرض إشعارًا دائمًا.</string>
     <string name="settings_stay_connected_recommended">موصى به: لم تُختر خدمة إشعارات.</string>
-    <string name="settings_stay_connected_failed">لم يسمح أندرويد ببدء الاتصال. أغلق رفيق ثم افتحه مجددًا.</string>
-    <string name="settings_stay_connected_battery_hint">قد يوقف أندرويد رفيق مؤقتًا لتوفير البطارية. لتصل التنبيهات بثبات، ابحث عن رفيق في إعدادات البطارية واختر «عدم التحسين» أو «غير مقيّد».</string>
-    <string name="settings_stay_connected_autostart_hint">في هواتف شاومي وريدمي وبوكو، فعّل أيضًا التشغيل التلقائي لرفيق من إعدادات التطبيق.</string>
+    <string name="settings_stay_connected_failed">لم يسمح أندرويد ببدء الاتصال. أغلق رفيق الشام ثم افتحه مجددًا.</string>
+    <string name="settings_stay_connected_battery_hint">قد يوقف أندرويد رفيق الشام مؤقتًا لتوفير البطارية. لتصل التنبيهات بثبات، ابحث عن رفيق الشام في إعدادات البطارية واختر «عدم التحسين» أو «غير مقيّد».</string>
+    <string name="settings_stay_connected_autostart_hint">في هواتف شاومي وريدمي وبوكو، فعّل أيضًا التشغيل التلقائي لرفيق الشام من إعدادات التطبيق.</string>
     <string name="settings_stay_connected_open_battery">فتح إعدادات البطارية</string>
     <string name="settings_stay_connected_battery_later">ليس الآن</string>
     <string name="diagnostics_last_event_at">آخر حدث مستلم</string>

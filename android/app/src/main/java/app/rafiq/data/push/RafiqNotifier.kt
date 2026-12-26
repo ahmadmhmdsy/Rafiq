@@ -498,7 +498,7 @@ class RafiqNotifier(
 
     /**
      * A push arrived but its details could not be loaded (server unreachable). Says only that
-     * Rafiq needs the user: the push payload carries no title, so nothing more is known here.
+     * RafiqSham needs the user: the push payload carries no title, so nothing more is known here.
      * Skipped when the pushed approval already has its own alert.
      */
     fun postMissedAlert(pushKind: String, approvalId: String? = null): Boolean {

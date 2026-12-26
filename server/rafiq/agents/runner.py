@@ -475,7 +475,7 @@ class AcpRunner:
                 try:
                     await self.emit("server.notice", {
                         "level": "warn",
-                        "text": f"Agent switched to mode '{mode_id}'; Rafiq switched it back to '{wanted}'.",
+                        "text": f"Agent switched to mode '{mode_id}'; RafiqSham switched it back to '{wanted}'.",
                     })
                 except asyncio.CancelledError:
                     raise

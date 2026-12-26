@@ -101,7 +101,7 @@ android {
 
 if (missingReleaseSigningVars.isNotEmpty()) {
   logger.lifecycle(
-    "Rafiq release signing skipped: set " + missingReleaseSigningVars.joinToString(", ") +
+    "RafiqSham release signing skipped: set " + missingReleaseSigningVars.joinToString(", ") +
       " to sign release builds (debug builds and tests are unaffected).",
   )
 }

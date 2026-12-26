@@ -110,4 +110,4 @@ def test_phone_loop_end_to_end(repo: Path):
         task = c.get(f"/v1/tasks/{task_id}", headers=hdr).json()
         assert task["state"] == "needs_you" and task["summary"] == "I wrote notes.md."
         # the fake agent offers allow_always too and writes the file only on allow_once: the diff above
-        # shows Rafiq answered allow_once
+        # shows RafiqSham answered allow_once

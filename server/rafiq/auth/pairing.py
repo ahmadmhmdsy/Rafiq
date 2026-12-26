@@ -17,7 +17,7 @@ from rafiq.ids import now_iso
 
 CODE_TTL = timedelta(minutes=10)
 EMULATOR_URL = "http://10.0.2.2:8787"
-USED = "This pairing code was already used. Run `rafiq pair` again."
+USED = "This pairing code was already used. Run `rafiqsham pair` again."
 
 log = structlog.get_logger("rafiq.auth")
 
@@ -69,7 +69,7 @@ class PairingService:
             elif stored.used_at is not None:
                 failure = ApiError(409, "conflict", USED)
             elif stored.expires_at <= now_iso():
-                failure = ApiError(410, "expired", "This pairing code expired. Run `rafiq pair` again.")
+                failure = ApiError(410, "expired", "This pairing code expired. Run `rafiqsham pair` again.")
             elif not await repo.mark_pairing_code_used(code_hash):
                 failure = ApiError(409, "conflict", USED)
             if failure is not None:

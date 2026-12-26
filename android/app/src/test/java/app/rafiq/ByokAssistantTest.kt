@@ -202,7 +202,7 @@ class ByokAssistantTest {
         )
         val res = client.complete(
             config = config,
-            systemPrompt = "You are Rafiq",
+            systemPrompt = "You are RafiqSham",
             messages = listOf(AiMessage(role = AiRole.USER, content = "Show tasks")),
             tools = listOf(toolRegistry.definitions.first { it.name == "list_tasks" }),
         )

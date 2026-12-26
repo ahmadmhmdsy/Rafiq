@@ -1,4 +1,4 @@
-# Architecture — Rafiq v1
+# Architecture — RafiqSham v1
 
 ## Server (`server/`, Python package `rafiq`)
 
@@ -15,7 +15,7 @@ rafiq/
   notify/         Notifier interface: NtfyNotifier (Web Push), TelegramNotifier, NoneNotifier
   schedule/       APScheduler: morning list
   api/            FastAPI routers (REST + WebSocket), error handler
-  cli.py          Typer: rafiq serve | pair | doctor | devices | worktree prune
+  cli.py          Typer: rafiqsham serve | pair | doctor | devices | worktree prune
 ```
 
 Rules:

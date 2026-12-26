@@ -12,7 +12,7 @@ interface UnifiedPushGateway {
     fun ackDistributor(context: Context): String?
     fun savedDistributor(context: Context): String?
 
-    /** Installed services. Holds Rafiq's own package when built-in Google push can work. */
+    /** Installed services. Holds RafiqSham's own package when built-in Google push can work. */
     fun distributors(context: Context): List<String>
     fun saveDistributor(context: Context, distributor: String)
     fun distributorLabel(context: Context, distributor: String): String
@@ -39,7 +39,7 @@ class AndroidUnifiedPushGateway : UnifiedPushGateway {
         distributor
     }
 
-    // The Activity overload shows the distributor picker; Rafiq also needs the Context overload
+    // The Activity overload shows the distributor picker; RafiqSham also needs the Context overload
     // when no Activity is resumed (bootstrap / background service), so keep this one call.
     @Suppress("DEPRECATION")
     override fun tryUseCurrentOrDefaultDistributor(context: Context, callback: (Boolean) -> Unit) {

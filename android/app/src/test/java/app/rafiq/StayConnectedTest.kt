@@ -330,7 +330,7 @@ class StayConnectedTest {
     @Test
     fun `the notification says what the connection is doing`() {
         assertEquals(ConnectionStatus.Connected("box"), ConnectionStatus.from(ConnState.CONNECTED, null, "box"))
-        assertEquals(ConnectionStatus.Connected("Rafiq"), ConnectionStatus.from(ConnState.CONNECTED, null, " "))
+        assertEquals(ConnectionStatus.Connected("RafiqSham"), ConnectionStatus.from(ConnState.CONNECTED, null, " "))
         assertEquals(ConnectionStatus.Reconnecting, ConnectionStatus.from(ConnState.CONNECTING, null, "box"))
         assertEquals(ConnectionStatus.Retrying(3), ConnectionStatus.from(ConnState.DISCONNECTED, 2_100L, "box"))
         assertEquals(ConnectionStatus.WaitingForNetwork, ConnectionStatus.from(ConnState.DISCONNECTED, null, "box"))

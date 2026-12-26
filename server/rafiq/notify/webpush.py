@@ -158,7 +158,7 @@ class NtfyNotifier:
                 {
                     "level": "warn",
                     "text": f"Push for {device_name} stopped working. "
-                    "Open Rafiq on it to turn notifications on again.",
+                    "Open RafiqSham on it to turn notifications on again.",
                 },
                 session=s,
             )

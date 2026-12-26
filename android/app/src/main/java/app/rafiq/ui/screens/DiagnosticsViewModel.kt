@@ -128,7 +128,7 @@ class DiagnosticsViewModel(
     )
 
     fun formatReport(state: DiagnosticsUiState): String = buildString {
-        appendLine("Rafiq Diagnostics Report")
+        appendLine("RafiqSham Diagnostics Report")
         appendLine("========================")
         appendLine("server_mode: ${if (state.useFakeServer) "fake" else "real"}")
         appendLine("base_url: ${state.baseUrl ?: "none"}")

@@ -5,7 +5,7 @@ Usage (in server/):
     uv run python scripts/push_probe.py --endpoint https://ntfy.sh/<topic> [--p256dh KEY --auth SECRET]
 
 Without --p256dh/--auth a throwaway phone key pair is made: the push is still encrypted
-exactly as Rafiq sends it, so the ntfy app shows that a message arrived but cannot read it.
+exactly as RafiqSham sends it, so the ntfy app shows that a message arrived but cannot read it.
 That is enough to prove the endpoint, VAPID and encryption are accepted. The VAPID key is
 the server's own (<data_dir>/vapid_private.pem, created if missing); it is never printed.
 """

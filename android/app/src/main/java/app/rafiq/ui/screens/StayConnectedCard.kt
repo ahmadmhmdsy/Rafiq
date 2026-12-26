@@ -179,7 +179,7 @@ private fun BodyText(text: String, modifier: Modifier = Modifier) {
 internal fun needsAutostart(manufacturer: String): Boolean =
     manufacturer.lowercase() in setOf("xiaomi", "redmi", "poco")
 
-/** Opens the system list; Rafiq never requests the exemption itself. */
+/** Opens the system list; RafiqSham never requests the exemption itself. */
 internal fun openBatteryOptimizationSettings(context: Context) {
     val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
     val details = Intent(

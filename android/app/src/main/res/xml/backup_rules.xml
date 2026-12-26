@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Rafiq backup rules: keep session/pairing state, push endpoints, settings and cached
+<!-- RafiqSham backup rules: keep session/pairing state, push endpoints, settings and cached
      server data and logs out of cloud backups. A paired phone re-pairs instead of restoring tokens. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="." />

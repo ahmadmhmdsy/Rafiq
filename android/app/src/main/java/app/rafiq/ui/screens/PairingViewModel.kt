@@ -134,7 +134,7 @@ class PairingViewModel(
         viewModelScope.launch {
             draft.update { it.copy(isPairing = true, error = null) }
 
-            // Debug builds default to the fake server. A real link (a QR from `rafiq pair` or a
+            // Debug builds default to the fake server. A real link (a QR from `rafiqsham pair` or a
             // pasted Tailscale/LAN URL) must leave fake mode first, otherwise the fake backend
             // would answer health/pair. The fake "Fill test link" flow keeps fake mode on. If
             // pairing fails, restore fake mode so the test link is still available.

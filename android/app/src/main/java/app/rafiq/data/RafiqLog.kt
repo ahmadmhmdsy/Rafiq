@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
  *
  * The in-memory ring buffer is the source for the diagnostics screen; when a [Context] is
  * supplied each entry is also written to `filesDir/logs/rafiq.log` off the main thread and
- * emitted to logcat under `Rafiq/<tag>`. Every line starts with an ISO-8601 UTC date/time.
+ * emitted to logcat under `RafiqSham/<tag>`. Every line starts with an ISO-8601 UTC date/time.
  * Every write is redacted first; existing file lines are loaded on the writer thread so app
  * startup never blocks on disk. File failures are swallowed so logging can never take down
  * the app.
@@ -149,7 +149,7 @@ class RafiqLog(
     }
 
     private fun logToLogcat(level: String, tag: String, entry: String) {
-        val logTag = "Rafiq/$tag"
+        val logTag = "RafiqSham/$tag"
         try {
             when (level) {
                 "E" -> Log.e(logTag, entry)

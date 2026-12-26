@@ -31,7 +31,7 @@ import app.rafiq.ui.theme.RafiqDimens
 import app.rafiq.ui.theme.RafiqTheme
 
 /**
- * Settings card explaining whether Rafiq can post local notifications. When the OS gate is
+ * Settings card explaining whether RafiqSham can post local notifications. When the OS gate is
  * closed it offers the one action that can reopen it: the permission dialog while Android still
  * allows asking, or the system notification settings once only settings can re-enable it.
  */

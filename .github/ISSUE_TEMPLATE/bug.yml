@@ -22,7 +22,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Rafiq version
+      label: RafiqSham version
       description: Settings → About in the app
     validations:
       required: true
@@ -38,5 +38,5 @@ body:
   - type: textarea
     id: doctor
     attributes:
-      label: Output of `uv run rafiq doctor`
+      label: Output of `uv run rafiqsham doctor`
       description: Check it for private information first.
